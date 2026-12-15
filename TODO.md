@@ -1,4 +1,4 @@
-# Continuidad · Fase 3
+# Continuidad · Fase 4 (Congelado para auditoría Gemini Neon)
 
 ## Entregado
 
@@ -21,12 +21,19 @@
 - [x] Priorización adaptativa, cobertura de Browse y paginación entre ciclos con recuperación tras fallo.
 - [x] 91 pruebas y verificación de panel, contenedor, copia, restauración y repetibilidad. Mapa de auditoría en PREDICTION.md.
 
+- [x] Fase 4: Motor de aprendizaje persistente (`learning_schema` v1) con predicciones inmutables y aislamiento estricto de ámbitos (`personal`, `external`, `simulation`, `sandbox`).
+- [x] Fase 4: Modelos adaptativos jerárquicos ligeros (Empirical Bayes), detección de deriva/degradación/sesgo de selección, evaluación cronológica, versionado, modo sombra, rollback y activación manual experimental.
+- [x] Fase 4: Optimizador de capital multi-escenario (100 €–5.000 €+) de solo lectura, solver exacto branch-and-bound contrastado con aproximado, pruebas de estrés, HHI y correlación.
+- [x] Fase 4: Gestión inteligente de inventario con depreciación, punto de equilibrio y recomendaciones explicables sin edición automática externa.
+- [x] Fase 4: Descubrimiento abierto de mercados con equilibrio exploración/explotación, motor de decisiones explicables, simulador cronológico aislado y API/panel de rendimiento.
+- [x] Fase 4: Suite ampliada a 101 pruebas (91 conservadas + 10 nuevas) y documento `AUDIT_HANDOFF_PHASE_4.md` para auditoría independiente mediante Gemini Neon.
+
 ## Límites y siguientes comprobaciones
 
+- [ ] **CONGELADO PARA AUDITORÍA INDEPENDIENTE (Gemini Neon)**: Prohibido iniciar la Fase 5 hasta revisar los hallazgos de la auditoría, corregir problemas críticos y verificar las correcciones.
 - [ ] Validar la independencia de la censura, el sesgo de captación, el desfase entre primera observación y publicación y la estabilidad temporal en varias cohortes reales. Medir calibración por producto, plataforma y categoría frente a las referencias simples.
 - [ ] Estudiar el impacto de cambios de precio durante el seguimiento, la dependencia entre unidades de un vendedor y las correlaciones de cartera. Contrastar la búsqueda aproximada con óptimos exactos en muestras manejables.
 - [ ] Definir política de archivo para followup, límites de conservación por licencia y pruebas de carga sostenida con múltiples años de seguimiento.
-- [ ] Mantener la fase 4 sin iniciar hasta recibir la siguiente directiva. Preparar la auditoría externa al término de esa fase según las instrucciones del responsable.
 
 - [ ] Con permisos y claves de prueba, validar OAuth, campos opcionales, cuotas, categorías y recortes de página en el sandbox de eBay. Revisar condiciones de uso y autorización antes de producción. Wallapop continúa por archivo.
 - [ ] Medir cobertura de las páginas de 50 resultados con cambios simultáneos de catálogo, precisión de las coincidencias de producto y duplicados con fotos compartidas. Revisar el tratamiento de variaciones y costes de envío por ubicación. Contrastar las ventas declaradas.

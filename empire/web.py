@@ -16,10 +16,18 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from security import authorized
 
 from .adapters import Telegram
-from .domain import Settings
+from .domain import Model, Settings
 from .finance import Conflict, Movement
 from .intelligence import Intelligence, OpenAI
+from .inventory import InventoryMetaInput
+from .learning import DecisionInput, OutcomeInput, Scope
 from .monitor import Monitor
+from .simulator import (
+    SimEvent,
+    SimulationConfig,
+    compare_strategies,
+    simulate_chronological,
+)
 from .sources import configured, database_path
 from .storage import Store
 
@@ -27,7 +35,15 @@ Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-PUBLIC = {"/", "/app.js", "/tracking.js", "/analytics.js", "/style.css", "/health"}
+PUBLIC = {
+    "/",
+    "/app.js",
+    "/tracking.js",
+    "/analytics.js",
+    "/performance.js",
+    "/style.css",
+    "/health",
+}
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src https://i.ebayimg.com https://cdn.wallapop.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
@@ -147,6 +163,10 @@ def create_app():
     def tracking_script():
         return FileResponse(STATIC / "tracking.js", media_type="text/javascript")
 
+    @app.get("/performance.js")
+    def performance_script():
+        return FileResponse(STATIC / "performance.js", media_type="text/javascript")
+
     @app.get("/style.css")
     def style():
         return FileResponse(STATIC / "style.css")
@@ -240,5 +260,91 @@ def create_app():
             media_type="text/event-stream",
             headers={"X-Accel-Buffering": "no"},
         )
+
+    class SimulateRequest(Model):
+        events: list[SimEvent]
+        config: SimulationConfig = SimulationConfig()
+        as_of: str | None = None
+        compare: bool = False
+
+    class ModelEvalRequest(Model):
+        data_scope: Scope = "personal"
+        shadow: bool = False
+        auto_promote: bool = True
+
+    class ModelVersionRequest(Model):
+        version: Annotated[str, Query(max_length=60)] = ""
+
+    @app.get("/api/performance")
+    def performance(data_scope: Scope = "personal"):
+        return monitor.store.performance(data_scope=data_scope)
+
+    @app.get("/api/inventory/analysis")
+    def inventory_analysis():
+        return monitor.store.inventory_analysis()
+
+    @app.post("/api/inventory/meta")
+    async def inventory_meta(meta: InventoryMetaInput):
+        return await asyncio.to_thread(monitor.store.upsert_inventory_meta, meta)
+
+    @app.post("/api/decisions")
+    async def create_decision(data: DecisionInput):
+        try:
+            return await asyncio.to_thread(monitor.store.record_decision, data)
+        except ValueError:
+            return problem(409)
+
+    @app.post("/api/outcomes")
+    async def create_outcome(data: OutcomeInput):
+        try:
+            return await asyncio.to_thread(monitor.store.record_outcome, data)
+        except ValueError:
+            return problem(409)
+
+    @app.get("/api/models")
+    def list_models(data_scope: Scope = "personal"):
+        return monitor.store.models_overview(data_scope=data_scope)
+
+    @app.post("/api/models/evaluate")
+    async def evaluate_model(req: ModelEvalRequest):
+        return await asyncio.to_thread(
+            monitor.store.evaluate_model,
+            data_scope=req.data_scope,
+            shadow=req.shadow,
+            auto_promote=req.auto_promote,
+        )
+
+    @app.post("/api/models/rollback")
+    async def rollback_model(
+        version: Annotated[str, Query(min_length=1, max_length=60)],
+    ):
+        try:
+            return await asyncio.to_thread(monitor.store.rollback_model, version)
+        except ValueError:
+            return problem(404)
+
+    @app.post("/api/models/activate")
+    async def activate_model(
+        version: Annotated[str, Query(min_length=1, max_length=60)],
+    ):
+        try:
+            return await asyncio.to_thread(monitor.store.activate_model, version)
+        except ValueError:
+            return problem(404)
+
+    @app.get("/api/capital/scenarios")
+    def capital_scenarios():
+        return monitor.store.capital_scenarios()
+
+    @app.post("/api/simulate")
+    async def simulate(req: SimulateRequest):
+        if req.compare:
+            return compare_strategies(
+                req.events,
+                virtual_capital=req.config.virtual_capital,
+                reserve=req.config.reserve,
+                as_of=req.as_of,
+            )
+        return simulate_chronological(req.events, req.config, as_of=req.as_of)
 
     return app

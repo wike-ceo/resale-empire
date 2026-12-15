@@ -9,7 +9,19 @@ from pathlib import Path
 
 from security import notification_text
 
-from . import catalog, cohorts, demand, discovery, finance, intelligence, pagination
+from . import (
+    capital,
+    catalog,
+    cohorts,
+    demand,
+    discovery,
+    finance,
+    intelligence,
+    inventory,
+    learning,
+    models,
+    pagination,
+)
 from .domain import Listing, Settings, State
 
 SCHEMA = """
@@ -114,6 +126,7 @@ class Store:
                 1
             ]:
                 raise RuntimeError("Versión de análisis incompatible")
+            learning.ensure_learning_schema(db)
 
     @contextmanager
     def connection(self):
@@ -620,3 +633,176 @@ class Store:
                     (identity, size, (page - 1) * size),
                 )
             ]
+
+    def record_decision(self, data: learning.DecisionInput) -> dict:
+        with self.connection() as db:
+            return learning.record_decision(db, data)
+
+    def record_outcome(self, data: learning.OutcomeInput) -> dict:
+        with self.connection() as db:
+            return learning.record_outcome(db, data)
+
+    def inventory_analysis(self) -> dict:
+        with self.connection() as db:
+            cfg = self.settings(db)
+            return inventory.analyze_inventory(db, cfg)
+
+    def upsert_inventory_meta(self, meta: inventory.InventoryMetaInput) -> dict:
+        with self.connection() as db:
+            return inventory.upsert_inventory_meta(db, meta)
+
+    def models_overview(self, data_scope: learning.Scope = "personal") -> dict:
+        with self.connection() as db:
+            return {
+                **models.list_models(db),
+                "active": models.get_active_model(db),
+                "diagnostics": models.detect_diagnostics(db, data_scope=data_scope),
+            }
+
+    def evaluate_model(
+        self,
+        *,
+        data_scope: learning.Scope = "personal",
+        shadow: bool = False,
+        auto_promote: bool = True,
+    ) -> dict:
+        with self.connection() as db:
+            return models.train_and_evaluate(
+                db, data_scope=data_scope, shadow=shadow, auto_promote=auto_promote
+            )
+
+    def rollback_model(self, version: str) -> dict:
+        with self.connection() as db:
+            return models.rollback_model(db, version)
+
+    def activate_model(self, version: str) -> dict:
+        with self.connection() as db:
+            return models.activate_experimental_model(db, version)
+
+    def performance(self, data_scope: learning.Scope = "personal") -> dict:
+        """Commercial performance dashboard metrics (strictly read-only)."""
+        with self.connection() as db:
+            cfg = self.settings(db)
+            acct = finance.balance(db)
+            inv = inventory.analyze_inventory(db, cfg)
+            errs = learning.prediction_errors(db, data_scope=data_scope)
+            decs = learning.list_decisions(db, data_scope=data_scope, limit=50)
+            mod_info = models.list_models(db)
+            diag = models.detect_diagnostics(db, data_scope=data_scope)
+
+            # Capital evolution from journal.
+            evolution = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT stamp, kind, available, initial, delta FROM journal ORDER BY seq ASC LIMIT 200"
+                )
+            ]
+
+            # Category and platform profitability from closed personal outcomes.
+            by_cat: dict[str, dict] = {}
+            by_plat: dict[str, dict] = {}
+            days_list = []
+            for d in db.execute(
+                """SELECT d.category, d.platform, o.net_profit, o.actual_buy_price,
+                          o.actual_costs, o.actual_repairs, o.actual_days
+                   FROM decisions d
+                   JOIN outcomes o ON o.decision_id = d.decision_id
+                   WHERE d.data_scope = ? AND o.status = 'closed'""",
+                (data_scope,),
+            ).fetchall():
+                cost = (
+                    (d["actual_buy_price"] or 0)
+                    + (d["actual_costs"] or 0)
+                    + (d["actual_repairs"] or 0)
+                )
+                prof = d["net_profit"] or 0
+                if d["actual_days"] is not None:
+                    days_list.append(d["actual_days"])
+                for bucket, key in (
+                    (by_cat, d["category"] or "sin_categoria"),
+                    (by_plat, d["platform"] or "desconocida"),
+                ):
+                    entry = bucket.setdefault(
+                        key, {"trades": 0, "cost": 0, "profit": 0}
+                    )
+                    entry["trades"] += 1
+                    entry["cost"] += cost
+                    entry["profit"] += prof
+
+            for bucket in (by_cat, by_plat):
+                for entry in bucket.values():
+                    entry["roi"] = (
+                        round(entry["profit"] / entry["cost"], 4)
+                        if entry["cost"] > 0
+                        else 0.0
+                    )
+
+            realized_roi = (
+                round(acct["profit"] / acct["initial"], 4)
+                if acct["initial"] > 0
+                else 0.0
+            )
+            avg_sale_days = (
+                round(sum(days_list) / len(days_list), 1) if days_list else None
+            )
+
+            # Emerging markets from market_exploration.
+            emerging = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT * FROM market_exploration ORDER BY personal_profit DESC, opportunities_found DESC LIMIT 20"
+                )
+            ]
+
+            return {
+                "data_scope": data_scope,
+                "account": acct,
+                "realized_roi": realized_roi,
+                "avg_sale_days": avg_sale_days,
+                "capital_evolution": evolution,
+                "inventory_summary": inv["summary"],
+                "by_category": by_cat,
+                "by_platform": by_plat,
+                "prediction_errors": errs,
+                "models": {
+                    "active": models.get_active_model(db),
+                    "versions_count": len(mod_info["versions"]),
+                    "diagnostics": diag,
+                },
+                "emerging_markets": emerging,
+                "recent_recommendations": decs[:20],
+            }
+
+    def capital_scenarios(self, capitals: tuple[int, ...] | None = None) -> dict:
+        """Read-only multi-capital scenario analysis without modifying real balance."""
+        dash = self.dashboard(page=1, size=100, mode="all", order="score")
+        with self.connection() as db:
+            cfg = self.settings(db)
+            acct = finance.balance(db)
+        candidates = []
+        for row in dash.get("listings", []):
+            forecast = row.get("forecast")
+            if forecast and "cost" in row and "margin" in row:
+                candidates.append(
+                    {
+                        "id": row.get("external_id", row.get("id", "")),
+                        "title": row.get("title", ""),
+                        "category": row.get("category", ""),
+                        "cost": row["cost"],
+                        "margin": row["margin"],
+                        "risk_penalty": min(0.5, 0.1 * len(row.get("risk", []))),
+                        "forecast": forecast,
+                    }
+                )
+        tiers = capitals or capital.STANDARD_SCENARIOS_CENTS
+        return {
+            "real_balance_unchanged": True,
+            "current_available": acct["available"],
+            "current_initial": acct["initial"],
+            "scenarios": capital.multi_capital_scenarios(
+                candidates,
+                cfg,
+                capitals=tiers,
+                immobilized_cents=acct["invested"],
+            ),
+        }

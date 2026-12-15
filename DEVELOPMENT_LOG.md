@@ -79,3 +79,20 @@ Las pruebas cubren la aplicación local. No se conectaron cuentas, fuentes reale
 - Ruff, compileall, Node sobre los tres JavaScript, pip check y comprobación de diferencias Git correctos. pip-audit 2.10.1 no notificó vulnerabilidades conocidas en requirements.txt ni dev.txt. Sin nuevas dependencias.
 - Chromium 156.0.8078.79 pasó dos ejecuciones consecutivas a 390 y 1280 px después de corregir el refresco. Incluye intervalos, abstención, gráfico abierto al actualizar, cartera, ajustes y flujos de fases anteriores. La imagen resale-empire:phase3 se compiló con el montaje efímero de CA. Compose validado con config -q. Docker sin red externa, usuario 10001, raíz de solo lectura y sin capacidades. Salud healthy, consulta autenticada, siete fichas, tres escenarios y recurso JavaScript de analítica disponibles.
 - Las pruebas usan archivos y transportes simulados. Sin llamadas reales de prueba a plataformas, IA o Telegram. Sin despliegue, compras automáticas ni inicio de fase 4.
+
+## V1.0 · Fase 4 · rama work y PR #1 sobre 474fe85
+
+### Implementación
+
+- Se verificaron la rama `work` en `474fe85` y las 91 pruebas existentes antes de introducir cambios.
+- Se añadió la extensión SQLite `learning_schema` v1 (`empire/learning.py`) sin romper el esquema base v3 ni `analytics_schema` v1. Las predicciones originales son inmutables y los ámbitos (`personal`, `external`, `simulation`, `sandbox`) permanecen estrictamente separados. Las oportunidades descartadas nunca se interpretan como fallos ni las compras abiertas como ventas exitosas.
+- Se implementaron modelos adaptativos jerárquicos ligeros (`empire/models.py`) mediante regularización Empirical Bayes (sin redes neuronales ni GPU), detección de deriva, degradación y sesgo de selección, evaluación cronológica con puerta de promoción, versionado, modo sombra, rollback y activación manual experimental.
+- Se amplió el optimizador de capital (`empire/capital.py`) con escenarios multi-capital de solo lectura (100 € a 5.000 €+), solver exacto branch-and-bound contrastado frente al haz aproximado, reserva de liquidez, concentración HHI, correlación, pruebas de estrés y comparación reinversión vs efectivo.
+- Se añadió gestión inteligente de inventario (`empire/inventory.py`), descubrimiento abierto de mercados con equilibrio exploración/explotación (`empire/discovery.py`), explicabilidad de decisiones (`empire/decisions.py`), simulador cronológico aislado (`empire/simulator.py`), endpoints privados en `empire/web.py` y módulo de panel seguro `empire/static/performance.js`.
+- Se creó `AUDIT_HANDOFF_PHASE_4.md` para la auditoría independiente mediante Gemini Neon.
+
+### Verificación de fase 4
+
+- `python -m unittest discover -v`: 101 de 101 pruebas superadas (91 conservadas + 10 nuevas de Fase 4).
+- `python -m tests.prediction_demo`, `ruff check .`, `ruff format --check .`, `python -m compileall -q empire tests security.py`, `node --check` sobre los 4 JS, `python -m pip check`, `pip-audit --disable-pip --require-hashes -r requirements.txt -r dev.txt` (0 vulnerabilidades) y `docker compose config -q` superados.
+- Sin nuevas dependencias, sin compras reales, sin despliegues ni conexiones externas no autorizadas. Proyecto congelado para auditoría independiente (prohibido iniciar Fase 5).

@@ -66,4 +66,21 @@ El [contrato estadístico y la guía de auditoría](PREDICTION.md) detallan fór
 | empire/pagination.py, fleet.py, discovery.py, ebay.py | Páginas por búsqueda con cuotas, progreso persistente, prioridad adaptativa y cobertura aproximada |
 | empire/static/analytics.js | Análisis de ficha, revisión de indicios, oferta y ventas, estrategias, clasificaciones y asignación |
 
-La fase termina con revisión externa de la PR #1. Quedan abiertas la validación con datos reales autorizados y la auditoría independiente posterior prevista por el responsable del proyecto. No se inició la fase 4.
+La fase termina con revisión externa de la PR #1. Quedan abiertas la validación con datos reales autorizados y la auditoría independiente posterior prevista por el responsable del proyecto.
+
+## Fase 4 · Optimización comercial, rentabilidad y aprendizaje autónomo
+
+Implementada sobre la rama `work` (commit base `474fe85`). Se conserva el esquema SQLite v3 + `analytics_schema` v1 y se añade la extensión independiente `learning_schema` v1. El paquete completo de auditoría está en [AUDIT_HANDOFF_PHASE_4.md](AUDIT_HANDOFF_PHASE_4.md).
+
+| Área | Función |
+|---|---|
+| empire/learning.py | Extensión `learning_schema` v1, decisiones/resultados con predicciones originales inmutables y aislamiento estricto de ámbitos |
+| empire/models.py | Calibración jerárquica ligera (Empirical Bayes), deriva, degradación, sesgo de selección, evaluación cronológica, versionado, sombra y rollback |
+| empire/capital.py | Escenarios multi-capital (100 €–5.000 €+) de solo lectura, solver exacto branch-and-bound vs aproximado, estrés, HHI y correlación |
+| empire/inventory.py | Seguimiento inteligente de inventario, depreciación, punto de equilibrio y recomendaciones explicables sin edición externa automática |
+| empire/discovery.py | Descubrimiento abierto de mercados (no limitado a tecnología), clasificación multi-criterio y equilibrio exploración/explotación |
+| empire/decisions.py | Motor de decisiones explicables (`verificable`, `especulativa`, `revision_manual`) e impacto en inventario |
+| empire/simulator.py | Simulador cronológico independiente sin fuga futura, tasas realistas de compra/venta y aislamiento total del libro |
+| empire/web.py y empire/static/performance.js | API privada de rendimiento, inventario, modelos, escenarios y simulación; módulo de panel seguro |
+
+El proyecto queda congelado temporalmente para la auditoría independiente mediante Gemini Neon. Prohibido iniciar la Fase 5 hasta revisar los hallazgos y corregir problemas críticos.
