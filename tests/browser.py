@@ -43,6 +43,10 @@ def exercise(browser, base, token, width):
         "<img src=x onerror=alert(1)>"
     )
     expect(page.locator("img")).to_have_count(0)
+    expect(page.locator("article a").first).to_have_attribute(
+        "href", "https://es.wallapop.com/item/demo-0"
+    )
+    expect(page.locator("#alerts a")).to_have_attribute("rel", "noopener noreferrer")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("article button").first.click()
     expect(page.locator("#timeline")).to_contain_text("disponible")
@@ -56,6 +60,59 @@ def exercise(browser, base, token, width):
         page.locator("[name=categories]").fill(value)
         page.get_by_text("Guardar", exact=True).click()
         expect(page.locator("article")).to_have_count(n)
+    page.locator("#manage").click()
+    page.locator("#initial").fill("450")
+    page.locator("#amount").fill("480")
+    page.locator("#confirmTrade").click()
+    expect(page.locator("#balances")).to_contain_text("450,00")
+    expect(page.locator("#balances")).to_contain_text("480,00")
+    page.locator("#manage").click()
+    page.locator("#amount").fill("10")
+    page.locator("#confirmTrade").click()
+    expect(page.locator("#rangeInfo")).to_contain_text("suspendidas")
+    page.locator("#manage").click()
+    page.locator("#amount").fill("500")
+    page.locator("#confirmTrade").click()
+    expect(page.locator("#range")).to_contain_text("487,00")
+    page.locator("#edit").click()
+    for name, value in (
+        ("reserve", "20"),
+        ("other", "1"),
+        ("min_profit", "90"),
+        ("min_roi_bps", "12.34"),
+    ):
+        page.locator(f"[name={name}]").fill(value)
+    page.get_by_text("Guardar", exact=True).click()
+    expect(page.locator("#range")).to_contain_text("466,00")
+    page.locator("#mode").select_option("opportunity")
+    expect(page.locator("article")).to_have_count(0)
+    page.locator("#edit").click()
+    expect(page.locator("[name=min_roi_bps]")).to_have_value("12.34")
+    for name in ("reserve", "other", "min_profit", "min_roi_bps"):
+        page.locator(f"[name={name}]").fill("0")
+    page.get_by_text("Guardar", exact=True).click()
+    expect(page.locator("article")).to_have_count(1)
+    page.locator("#mode").select_option("all")
+    expect(page.locator("article")).to_have_count(7)
+    page.locator("#stockTitle").click()
+    page.locator("#addTrade").click()
+    page.locator("#unit").fill(f"manual-{width}")
+    page.locator("#amount").fill("80")
+    page.locator("#confirmTrade").click()
+    expect(page.locator("#range")).to_contain_text("407,00")
+    for label, amount, balance in (
+        ("Gasto", "20", "400,00"),
+        ("Vender", "120", "520,00"),
+    ):
+        page.get_by_role("button", name=label, exact=True).click()
+        page.locator("#amount").fill(amount)
+        page.locator("#confirmTrade").click()
+        expect(page.locator("#balances").locator("strong").first).to_contain_text(
+            balance
+        )
+    expect(page.locator("#stock")).to_contain_text("Beneficio 20,00")
+    expect(page.locator("#cashChart canvas")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#exit").click()
     expect(page.locator("#login")).to_be_visible()
     assert token not in page.content()
@@ -68,6 +125,7 @@ def exercise(browser, base, token, width):
 def run(directory):
     rows = json.loads(DEMO.read_text())
     rows[0]["title"] = "<img src=x onerror=alert(1)>"
+    rows[0]["url"] = "https://es.wallapop.com/item/demo-0"
     fixture = directory / "demo.json"
     fixture.write_text(json.dumps(rows))
     token = secrets.token_urlsafe(32)
@@ -77,6 +135,9 @@ def run(directory):
     base = f"http://127.0.0.1:{port}"
     env = dict(
         os.environ,
+        RESALE_TELEGRAM_ENABLED="0",
+        RESALE_EBAY_CSV="",
+        RESALE_WALLAPOP_JSON="",
         RESALE_TOKEN=token,
         RESALE_DB=str(directory / "db"),
         RESALE_FIXTURES=str(fixture),

@@ -20,3 +20,22 @@ El ZIP por commit de codeload.github.com produjo SHA-256 `fbb00854472a5766e47e50
 ### Límites
 
 Las pruebas cubren la aplicación local. No se conectaron cuentas, fuentes reales ni bots. No se compiló Android. No se ejecutó código de la referencia. Los límites de capacidad, entrega externa y validación comercial siguen en TODO.md.
+
+## V1.0 · Fase 1 · rama work y PR #1 sobre 02088c6
+
+### Cambios y decisiones
+
+- Migración automática v1→v2. El antiguo presupuesto inicializa ambos saldos y se conserva como tope independiente por compra. Las compras y los gastos son movimientos explícitos. Las ventas de mercado nunca abonan dinero en caja.
+- Libro transaccional por unidad con referencia única y control de revisión. Ajuste conjunto de capital inicial y disponible, cambios de filtros en caliente y reserva de caja separada de los costes.
+- Catálogo normalizado por procedencia y variante, detección de señuelos y riesgos, ventas con ventana de 90 días, medición de competencia, favoritos, liquidez y márgenes diarios. El origen sintético no obtiene confianza alta. Las estimaciones no constituyen ventas.
+- Exportaciones por archivo y carga de históricos. Al activar una exportación cambia la base predeterminada para separar la operación de la demo. Se conservan las credenciales fuera de SQLite.
+- Reanudación con estado deseado, cola opcional, reintentos, retención y copia/restauración. Dos pruebas de fase 0 fallaron inicialmente por inyección tardía del notificador. Se corrigió la activación de la cola al consultar y se conservaron las pruebas.
+
+### Verificación de fase 1
+
+- Antes de editar pasaron las 23 pruebas anteriores. Con Python 3.12.14, `python -m unittest discover -v` pasó 40 de 40 sin omisiones. Incluye ajustes independientes y conjuntos, duplicados, dos gastos concurrentes de compra, rollback, pérdidas, límites, señuelos, venta histórica, tendencia, caducidad, competencia, reserva, reintentos, pausa y migración.
+- `python -m tests.browser` pasó en Chromium 156.0.8078.79 a 390 y 1280 px. También se comprobó el ajuste de ambos saldos, suspensión, rango efectivo, compra, gasto, venta, gráficos y cierre.
+- Tres arranques locales de `python -m empire` con SQLite temporal verificaron pausa inicial, reanudación tras terminar el servidor y pausa después de detener el monitor manualmente. Un cargo de 80 € reenviado dejó 420 € y un asiento. Los comandos backup y restore de `python -m empire.maintenance` conservaron el saldo restaurado.
+- `python -m compileall -q empire tests security.py`, `node --check empire/static/app.js`, `ruff check .`, `ruff format --check .`, `python -m pip check` y `git diff --check` correctos. Los bloqueos de dependencias no cambiaron. pip-audit sobre requirements.txt y dev.txt no notificó vulnerabilidades conocidas.
+- Imagen resale-empire:phase1 compilada con la CA efímera descrita en README. Compose validado, prueba Docker sin red externa, usuario 10001, raíz de solo lectura y volumen temporal. Estado healthy y consulta autenticada con siete anuncios.
+- Sin compras reales, despliegues ni tráfico de pruebas a plataformas o Telegram. Las pruebas de conectores usan archivos de prueba, las de Telegram usan dobles de transporte y las auditorías de dependencias se realizan por separado.

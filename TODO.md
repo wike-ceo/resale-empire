@@ -1,16 +1,19 @@
-# Continuidad
+# Continuidad · Fase 1
 
-## Completado y comprobado
+## Entregado
 
-- [x] Demo multicategoría local, validación, monitor, SQLite, configuración persistente, panel móvil, SSE y alertas únicas.
-- [x] Presupuesto y gastos configurables, beneficio neto, rentabilidad, ponderaciones, señales de riesgo y bloqueo por baja confianza.
-- [x] Pruebas de seguridad, integración y navegador, auditorías de paquetes Python y arranque de contenedor sin privilegios.
+- [x] Conservar y verificar el flujo de fase 0, autenticación, SSE y panel adaptable.
+- [x] Ajustes independientes de capital, caja, inventario, gastos, ventas, beneficios e idempotencia.
+- [x] Límites dinámicos, reserva, ROI, costes adicionales, filtros y suspensión por saldo.
+- [x] Detección de señuelos, evidencia mínima de demanda y rotación, ranking, catálogo y análisis por variante y categoría.
+- [x] Enlaces validados, exportaciones autorizadas por archivo y cargas de ventas y precios históricos.
+- [x] Recuperación del monitor, cola persistente y Telegram opcional probado con transporte simulado.
+- [x] Migración v2, paginación, retención de observaciones, copia, restauración y verificación en navegador y contenedor.
 
-## Pendiente antes de usar datos reales
+## Límites y siguientes comprobaciones
 
-- [ ] Obtener autorización de la fuente y validar exhaustividad de cada instantánea. Las ventas de ejemplo son sintéticas.
-- [ ] Establecer trazabilidad y antigüedad de comparables, calibrar puntuaciones y revisar falsos positivos por categoría.
-- [ ] Antes de múltiples fuentes, usar claves compuestas y ensayar migración y restauración en una copia. Añadir retención para observaciones y paginación.
-- [ ] Si se habilitan integraciones externas, definir consentimiento, secretos, reintentos de entrega idempotentes y gestión de fallos. El adaptador Telegram actual solo tiene pruebas con transporte simulado.
-- [ ] Confirmar avisos y licencia antes de copiar componentes externos. Revisar periódicamente las dependencias y auditar la imagen base por separado.
-- [ ] Mantener Android, acceso remoto, inventario avanzado y modelos de IA fuera de la demo hasta su revisión específica.
+- [ ] Obtener permiso y muestras documentadas antes de automatizar accesos en línea a plataformas. Revisar cobertura, identidad, deduplicación entre proveedores y calidad de las ventas declaradas.
+- [ ] Medir con resultados reales la precisión por categoría de los umbrales, el plazo estimado y la detección de precios señuelo. Mantener revisión humana.
+- [ ] Ensayar entrega real solo con consentimiento, credenciales seguras y destino de prueba. Evaluar conciliación ante confirmaciones ambiguas o cortes durante el envío.
+- [ ] Medir rendimiento con históricos grandes y fijar política de archivo para ventas y contabilidad. Definir custodia, cifrado y periodicidad de copias.
+- [ ] Antes de múltiples operadores o acceso remoto, revisar sesiones, TLS, separación de libros, auditoría de imagen y privilegios. El producto sigue siendo local, de un solo proceso.

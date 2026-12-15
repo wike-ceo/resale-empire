@@ -8,13 +8,13 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
-<header><strong><span>RE</span> Resale Empire</strong><small>V1.0 · Demo local</small><button id="exit" hidden>Salir</button></header>
+<header><strong><span>RE</span> Resale Empire</strong><small>V1.0 · Inteligencia comercial</small><button id="exit" hidden>Salir</button></header>
 <main>
   <div id="notice" role="status"></div>
   <form id="login">
     <small>Área privada</small>
     <h1>Monitor de reventa</h1>
-    <p>Usa el token de este equipo para consultar los anuncios de demostración.</p>
+    <p>Usa el token de este equipo para consultar tu mercado e inventario.</p>
     <label>Token local<input id="token" type="password" required autocomplete="off" maxlength="128"></label>
     <button class="primary">Entrar al panel</button>
   </form>
@@ -23,17 +23,46 @@
       <button id="edit">Ajustes</button><button id="scan">Consultar ahora</button>
       <button class="primary" id="toggle">Iniciar monitor</button>
     </div></div>
+    <section class="balance">
+      <div class="bar"><h2>Capital</h2><button id="manage">Ajustar capital</button></div>
+      <div class="metrics" id="balances"></div>
+      <div class="bar"><strong id="range"></strong><small id="rangeInfo"></small></div>
+    </section>
     <div class="summary">
       <div><small>Monitor</small><strong id="running"></strong></div>
       <div><small>Última consulta válida</small><strong id="last"></strong></div>
       <div><small>Resultados de origen</small><strong id="count"></strong></div>
-      <div><small>Presupuesto</small><strong id="budget"></strong></div>
+      <div><small>Coste máximo por operación</small><strong id="budget"></strong></div>
     </div>
     <p id="health" role="status"></p>
-    <details open><summary id="alertTitle">Alertas</summary><div id="alerts"></div></details>
-    <h2 id="matches">Anuncios</h2><section id="cards"></section>
+    <div class="tools"><details><summary id="stockTitle">Inventario</summary>
+      <div class="controls"><button id="addTrade">Registrar compra manual</button></div>
+      <div id="stock"></div><div class="controls" id="stockPager"></div>
+      <h3>Saldo tras cada movimiento</h3><div id="cashChart"></div>
+      <h3>Últimos 50 movimientos</h3><div class="scroll" id="journal"></div>
+    </details>
+    <details><summary>Mercado y categorías</summary>
+      <p>Oferta activa y ventas verificadas de los últimos 90 días. La demo usa comparables sintéticos.</p>
+      <div id="sectors"></div>
+      <h3>Catálogo de productos</h3><div id="catalog"></div><div class="controls" id="catalogPager"></div>
+    </details>
+    </div><details open><summary id="alertTitle">Alertas</summary><small id="queue"></small><div id="alerts"></div><div class="controls" id="alertPager"></div></details>
+    <div class="bar"><h2 id="matches">Anuncios</h2><div class="controls">
+      <select aria-label="Mostrar" id="mode"><option value="all">Todo el mercado filtrado</option><option value="in_range">Dentro del rango</option><option value="opportunity">Oportunidades</option></select>
+      <select aria-label="Orden" id="order"><option value="score">Puntuación</option><option value="margin">Beneficio</option><option value="liquidity">Liquidez</option><option value="risk">Menor riesgo</option><option value="confidence">Confianza</option></select>
+    </div></div><section id="cards"></section><div class="controls" id="pager"></div>
   </section>
-  <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div></dialog>
+  <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div><div class="controls" id="historyPager"></div>
+      <h3>Ventas del producto</h3><div id="sales" class="scroll"></div><div class="controls" id="salePager"></div></dialog>
+  <dialog id="movement"><form id="movementForm">
+    <h2 id="movementTitle"></h2>
+    <p id="movementNote"></p>
+    <label id="initialField">Capital inicial (€)<input type="number" step="0.01" min="0" max="1000000" id="initial"></label>
+    <label id="itemField">Identificador único de la unidad<input id="unit" maxlength="80" pattern="[A-Za-z0-9_\-]+"></label>
+    <label><span id="amountLabel">Importe (€)</span><input type="number" step="0.01" min="0" max="1000000" id="amount" required></label>
+    <p role="alert" id="tradeError"></p>
+    <div class="controls"><button type="button" id="cancelTrade">Cancelar</button><button class="primary" id="confirmTrade">Registrar</button></div>
+  </form></dialog>
   <dialog id="settings"><form id="config"><h2>Configuración</h2>
     <p>Importes en euros. Separa las listas con comas o déjalas vacías para incluir todo.</p>
     <div id="fields"></div><p id="invalid" role="alert"></p>

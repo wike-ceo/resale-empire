@@ -35,12 +35,20 @@ class Evidence(Model):
     """Una venta comparable confirmada, nunca precio de anuncio."""
 
     sale_id: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+    sold_at: AwareDatetime | None = None
+    verified: bool = Field(default=False, strict=True)
     amount: Money = Field(gt=0)
     days: Annotated[int, Field(strict=True, ge=0, le=3650)] | None = None
 
 
 class Listing(Model):
     external_id: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+    platform: Literal["demo", "wallapop", "ebay"] = "demo"
+    origin: Literal["sintético", "observado"] = "sintético"
+    brand: Label | None = None
+    model: Label | None = None
+    variant: Label | None = None
+    price_confirmed: bool = Field(default=False, strict=True)
     title: Annotated[str, Field(min_length=1, max_length=150)]
     description: Annotated[str, Field(max_length=2000)]
     category: Label
@@ -49,6 +57,7 @@ class Listing(Model):
     state: State
     created: AwareDatetime
     updated: AwareDatetime
+    sold_at: AwareDatetime | None = None
     sale_price: Money | None = Field(default=None, gt=0)
     favorites: Annotated[int, Field(strict=True, ge=0)] | None = None
     url: str | None = None
@@ -68,9 +77,22 @@ class Listing(Model):
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
+        if (
+            self.url
+            and self.platform != "demo"
+            and ("/itm/" in self.url) != (self.platform == "ebay")
+        ):
+            raise ValueError("Destino de otra plataforma")
         if self.created > self.updated:
             raise ValueError("Fechas incoherentes")
-        if self.state != State.SOLD and self.sale_price is not None:
+        if (
+            self.sold_at is not None
+            and not self.created <= self.sold_at <= self.updated
+        ):
+            raise ValueError("Fecha de venta incoherente")
+        if self.state != State.SOLD and (
+            self.sale_price is not None or self.sold_at is not None
+        ):
             raise ValueError("Venta sin confirmar")
         if len({s.sale_id for s in self.sales}) != len(self.sales):
             raise ValueError("Comparables duplicados")
@@ -97,6 +119,13 @@ class Settings(Model):
     protection: Money = 300
     repair: Money = 0
     selling: Money = 500
+    reserve: Money = 0
+    other: Money = 0
+    min_profit: Money = 0
+    min_roi_bps: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] = 0
+    notifications: bool = Field(default=True, strict=True)
+    adaptive: bool = Field(default=True, strict=True)
+    retention: Annotated[int, Field(strict=True, ge=1, le=3650)] = 365
     interval: Annotated[int, Field(strict=True, ge=5, le=86400)] = 60
     query: Annotated[str, Field(max_length=100)] = ""
     categories: list[Label] = Field(default_factory=list, max_length=40)
@@ -126,59 +155,9 @@ class Analyst(Protocol):
     async def explain(self, item: Listing) -> str: ...
 
 
-def evaluate(item: Listing, cfg: Settings) -> dict:
-    text = f"{item.title} {item.description}".casefold()
-    risk = [w for w in cfg.risk_words if w.casefold() in text]
-    matches = (
-        cfg.query.casefold() in text
-        and (
-            not cfg.categories
-            or item.category.casefold() in {c.casefold() for c in cfg.categories}
-        )
-        and (not cfg.states or item.state in cfg.states)
-        and cfg.minimum <= item.price <= cfg.maximum
-    )
-    cost = item.price + cfg.shipping + cfg.protection + cfg.repair + cfg.selling
-    prices = sorted(s.amount for s in item.sales)
-    days = [s.days for s in item.sales if s.days is not None]
-    estimate = prices[(len(prices) - 1) // 4] if prices else None
-    margin = estimate - cost if estimate is not None else None
-    reliable = len(prices) >= 3 and prices[-1] <= prices[0] * 2
-    missing = []
-    if len(prices) < 3:
-        missing.append("Menos de tres ventas comparables")
-    elif not reliable:
-        missing.append("Precios dispersos")
-    if len(days) < 3:
-        missing.append("Rotación sin evidencia suficiente")
-    components = {
-        "margin": max(0, min(100, (margin or 0) * 200 // cost)),
-        "turnover": max(0, 100 - 2 * sum(days) // len(days)) if len(days) >= 3 else 0,
-        "safety": 0 if risk else 100,
-        "capital": max(0, 100 - cost * 100 // cfg.budget),
-        "quality": 100 if reliable else 0,
-    }
-    weights = cfg.weights.model_dump()
-    score = sum(components[k] * w for k, w in weights.items()) // sum(weights.values())
-    return {
-        "cost": cost,
-        "estimate": estimate,
-        "margin": margin,
-        "roi": round(100 * margin / cost, 2) if margin is not None else None,
-        "matches": matches,
-        "risk": risk,
-        "missing": missing,
-        "score": score,
-        "comparable_count": len(prices),
-        "days_mean": round(sum(days) / len(days), 1) if len(days) >= 3 else None,
-        "confidence": "suficiente" if reliable else "baja",
-        "opportunity": bool(
-            matches
-            and reliable
-            and not risk
-            and cost <= cfg.budget
-            and item.state == State.AVAILABLE
-            and (margin or 0) > 0
-            and score >= cfg.min_score
-        ),
-    }
+def evaluate(
+    item: Listing, cfg: Settings, available: int | None = None, *, supply: int = 1
+) -> dict:
+    from .market import valuation
+
+    return valuation(item, cfg, cfg.budget if available is None else available, supply)

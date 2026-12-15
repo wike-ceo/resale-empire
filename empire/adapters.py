@@ -20,7 +20,10 @@ class Fixtures:
             body = file.read(4_000_001)
         if len(body) > 4_000_000:
             raise ValueError("Instantánea demasiado grande")
-        return SNAPSHOT.validate_json(body)
+        rows = SNAPSHOT.validate_json(body)
+        if any(item.origin != "sintético" or item.platform != "demo" for item in rows):
+            raise ValueError("La demo solo admite datos sintéticos")
+        return rows
 
     async def fetch(self) -> list[Listing]:
         return await asyncio.to_thread(self._read)

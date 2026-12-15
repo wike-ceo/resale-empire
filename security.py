@@ -39,11 +39,14 @@ def listing_url(value: str) -> str:
         raise ValueError("Invalid listing URL")
     try:
         u = urlsplit(value)
+        ebay = u.hostname in {"www.ebay.es", "www.ebay.com", "ebay.es", "ebay.com"}
         valid = (
             u.scheme == "https"
-            and u.hostname in ALLOWED_HOSTS
+            and (ebay or u.hostname in ALLOWED_HOSTS)
             and u.netloc.lower() in {u.hostname, f"{u.hostname}:443"}
-            and re.fullmatch(r"/item/[a-zA-Z0-9_-]{1,256}", u.path)
+            and re.fullmatch(
+                r"/itm/[0-9]{6,20}" if ebay else r"/item/[a-zA-Z0-9_-]{1,256}", u.path
+            )
             and not u.query
             and not u.fragment
         )

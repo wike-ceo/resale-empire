@@ -19,6 +19,9 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.enterContext(
             patch.dict(
                 os.environ,
+                RESALE_TELEGRAM_ENABLED="0",
+                RESALE_EBAY_CSV="",
+                RESALE_WALLAPOP_JSON="",
                 RESALE_TOKEN=self.token,
                 RESALE_DB=str(Path(tmp) / "db"),
                 RESALE_FIXTURES=str(DEMO),
@@ -122,3 +125,82 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 500)
         self.assertNotIn(self.token, response.text)
         self.assertEqual(response.headers["cache-control"], "no-store")
+
+    async def test_authenticated_journal_and_paging(self):
+        path = "/api/movements"
+        body = {"kind": "available", "amount": 16000}
+        request = {"revision": 0, "request_id": "cash", "action": body}
+        self.assertEqual((await self.client.post(path, json=request)).status_code, 401)
+        self.assertEqual((await self.client.get("/api/sales/demo-0")).status_code, 401)
+        self.client.headers.update(self.headers)
+        await self.client.post("/api/scan")
+        for _ in range(2):
+            self.assertEqual(
+                (await self.client.post(path, json=request)).json()["revision"], 1
+            )
+        self.assertEqual(
+            (
+                await self.client.post(path, json=request | {"request_id": "stale"})
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            (await self.client.get("/api/dashboard?size=101")).status_code, 422
+        )
+        page = (await self.client.get("/api/dashboard?page=2&size=3")).json()
+        self.assertEqual(page["limits"]["maximum"], 14700)
+        self.assertEqual(len(page["rows"]), 3)
+        self.assertEqual(
+            len((await self.client.get("/api/sales/demo-0?size=2")).json()), 2
+        )
+        cfg = page["settings"] | {
+            "min_profit": 7701,
+            "min_roi_bps": 100,
+            "other": 40,
+            "reserve": 100,
+        }
+        await self.client.put("/api/settings", json=cfg)
+        result = (await self.client.get("/api/dashboard?mode=opportunity")).json()
+        self.assertEqual(result["limits"]["maximum"], 14560)
+        self.assertEqual(result["total"], 0)
+        self.assertEqual(result["settings"], cfg)
+
+    async def test_auto_resume_after_shutdown_but_not_explicit_stop(self):
+        first = create_app()
+        async with first.router.lifespan_context(first):
+            await first.state.monitor.start()
+        self.assertFalse(first.state.monitor.status()["running"])
+        second = create_app()
+        async with second.router.lifespan_context(second):
+            self.assertTrue(second.state.monitor.status()["running"])
+            await second.state.monitor.stop()
+        third = create_app()
+        async with third.router.lifespan_context(third):
+            self.assertFalse(third.state.monitor.status()["running"])
+
+    async def test_explicit_telegram_config_with_fake_transport(self):
+        events = []
+        dummy = "999:" + secrets.token_urlsafe(16)
+
+        def record(request):
+            events.append(request)
+            return httpx.Response(200, json={"ok": True})
+
+        with (
+            patch.dict(
+                os.environ,
+                RESALE_TELEGRAM_ENABLED="1",
+                RESALE_BOT_TOKEN=dummy,
+                RESALE_CHAT_ID="999",
+            ),
+            patch(
+                "empire.web.httpx.AsyncHTTPTransport",
+                return_value=httpx.MockTransport(record),
+            ),
+        ):
+            app = create_app()
+            async with app.router.lifespan_context(app):
+                await app.state.monitor.scan()
+                self.assertEqual(len(events), 1)
+                self.assertNotIn(dummy, str(app.state.monitor.store.dashboard()))
+                self.assertNotIn(dummy, str(app.state.monitor.status()))

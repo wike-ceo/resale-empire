@@ -15,6 +15,8 @@ class Monitor:
         self.store = store
         self.source = source
         self.notifier = notifier
+        self.store.queue_enabled = notifier is not None
+        self.delivery_lock = asyncio.Lock()
         self.task = None
         self.lock = asyncio.Lock()
         self.lifecycle = asyncio.Lock()
@@ -24,6 +26,7 @@ class Monitor:
 
     def status(self):
         return {
+            "notifications": self.notifier is not None,
             "running": self.task is not None and not self.task.done(),
             "busy": self.lock.locked(),
             "last_success": self.last_success,
@@ -41,11 +44,14 @@ class Monitor:
     async def start(self):
         async with self.lifecycle:
             if not self.status()["running"]:
+                await asyncio.to_thread(self.store.desired, True)
                 self.task = asyncio.create_task(self._run())
                 self.revision += 1
 
-    async def stop(self):
+    async def stop(self, *, shutdown=False):
         async with self.lifecycle:
+            if not shutdown:
+                await asyncio.to_thread(self.store.desired, False)
             if self.task:
                 self.task.cancel()
                 await asyncio.gather(self.task, return_exceptions=True)
@@ -69,12 +75,13 @@ class Monitor:
             self.revision += 1
             try:
                 snapshot = await self._fetch()
+                self.store.queue_enabled = self.notifier is not None
                 # A cancelled thread can still commit. Keep the lock until SQLite finishes.
                 write = asyncio.create_task(
                     asyncio.to_thread(self.store.ingest, snapshot)
                 )
                 try:
-                    alerts = await asyncio.shield(write)
+                    await asyncio.shield(write)
                 except asyncio.CancelledError:
                     await asyncio.gather(write, return_exceptions=True)
                     raise
@@ -82,12 +89,7 @@ class Monitor:
                 self.last_success = datetime.now(UTC).isoformat()
                 self.error = None
                 if self.notifier:
-                    for title, message in alerts:
-                        try:
-                            async with asyncio.timeout(6):
-                                await self.notifier.send(title, message)
-                        except Exception:
-                            self._fail("notificación")
+                    await self.flush()
             except (TimeoutError, ConnectionError):
                 self._fail("red")
             except (ValueError, FileNotFoundError):
@@ -97,6 +99,36 @@ class Monitor:
             finally:
                 self.revision += 1
         return True
+
+    async def flush(self):
+        if not self.notifier or self.delivery_lock.locked():
+            return
+        async with self.delivery_lock:
+            for _ in range(10):
+                due = await asyncio.to_thread(self.store.pending)
+                if not due:
+                    break
+                seq, attempts, message, status = due[0]
+                if message is not None:
+                    attempts += 1
+                    try:
+                        async with asyncio.timeout(6):
+                            await self.notifier.send(*message)
+                        status = "sent"
+                    except Exception:
+                        self._fail("notificación")
+                        status = "failed" if attempts >= 5 else "pending"
+                await asyncio.to_thread(self.store.delivered, seq, attempts, status)
+                self.revision += 1
+
+    async def delivery_worker(self):
+        while True:
+            await asyncio.sleep(5)
+            if not self.lock.locked():
+                try:
+                    await self.flush()
+                except Exception:
+                    self._fail("cola")
 
     def _fail(self, reason):
         self.error = reason

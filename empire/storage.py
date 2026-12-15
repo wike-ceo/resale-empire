@@ -1,13 +1,16 @@
 """One transaction per complete source snapshot. One local monitor per database."""
 
+import json
 import sqlite3
+import time
 from contextlib import closing, contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from security import notification_text
 
-from .domain import Listing, Settings, State, evaluate
+from . import catalog, finance
+from .domain import Listing, Settings, State
 
 SCHEMA = """
 BEGIN IMMEDIATE;
@@ -30,20 +33,50 @@ COMMIT;
 """
 
 
+V2 = """
+BEGIN IMMEDIATE;
+CREATE TABLE account(initial INTEGER NOT NULL, available INTEGER NOT NULL CHECK(available>=0),
+    revision INTEGER NOT NULL, running INTEGER NOT NULL);
+INSERT INTO account SELECT json_extract(body,'$.budget'),json_extract(body,'$.budget'),0,0 FROM config;
+CREATE TABLE journal(seq INTEGER PRIMARY KEY,request_id TEXT UNIQUE,payload TEXT NOT NULL,
+    stamp TEXT,kind TEXT,item TEXT,amount INTEGER,delta INTEGER,available INTEGER,initial INTEGER);
+CREATE TABLE inventory(item TEXT PRIMARY KEY,cost INTEGER NOT NULL,bought TEXT,proceeds INTEGER,sold TEXT);
+CREATE TABLE sales(origin TEXT, platform TEXT, reference TEXT,product TEXT NOT NULL,body TEXT NOT NULL,
+    PRIMARY KEY(origin,platform,reference));
+CREATE INDEX sales_by_product ON sales(product);
+CREATE TABLE outbox(seq INTEGER PRIMARY KEY REFERENCES opportunities(seq),
+    status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0);
+CREATE INDEX due_notifications ON outbox(status,due);
+ALTER TABLE opportunities ADD COLUMN origin TEXT NOT NULL DEFAULT 'sintético';
+ALTER TABLE opportunities ADD COLUMN url TEXT;
+ALTER TABLE observations ADD COLUMN price_status TEXT NOT NULL DEFAULT 'no confirmado';
+ALTER TABLE observations ADD COLUMN origin TEXT NOT NULL DEFAULT 'sintético';
+CREATE INDEX expiry ON observations(observed);
+CREATE INDEX by_stamp ON observations(id,observed DESC,seq DESC);
+PRAGMA user_version=2;
+COMMIT;
+"""
+
+
 class Store:
     def __init__(self, path: Path):
         self.path = path
+        self.queue_enabled = False
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
                 db.executescript(SCHEMA)
-            elif version != 1:
+                version = 1
+            if version == 1:
+                db.execute(
+                    "INSERT OR IGNORE INTO config VALUES(1,?)",
+                    (Settings().model_dump_json(),),
+                )
+                db.commit()
+                db.executescript(V2)
+            elif version != 2:
                 raise RuntimeError("Versión de esquema incompatible")
-            db.execute(
-                "INSERT OR IGNORE INTO config VALUES(1,?)",
-                (Settings().model_dump_json(),),
-            )
 
     @contextmanager
     def connection(self):
@@ -62,10 +95,24 @@ class Store:
     def configure(self, cfg: Settings):
         with self.connection() as db:
             db.execute("UPDATE config SET body=?", (cfg.model_dump_json(),))
+            db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
+            self.prune(db, cfg)
 
     def interval(self):
         with self.connection() as db:
             return self.settings(db).interval
+
+    def desired(self, running=None):
+        with self.connection() as db:
+            if running is not None:
+                db.execute("UPDATE account SET running=?", (running,))
+            return bool(db.execute("SELECT running FROM account").fetchone()[0])
+
+    def movement(self, operation: finance.Movement):
+        with self.connection() as db:
+            result = finance.apply(db, operation)
+            db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
+            return result
 
     @staticmethod
     def items(db):
@@ -73,6 +120,11 @@ class Store:
             key: Listing.model_validate_json(body)
             for key, body in db.execute("SELECT id,body FROM listings ORDER BY id")
         }
+
+    @staticmethod
+    def prune(db, cfg):
+        cutoff = (datetime.now(UTC) - timedelta(days=cfg.retention)).isoformat()
+        db.execute("DELETE FROM observations WHERE observed<?", (cutoff,))
 
     def ingest(self, snapshot: list[Listing]) -> list[tuple[str, str]]:
         received = {item.external_id: item for item in snapshot}
@@ -86,20 +138,27 @@ class Store:
             previous = self.items(db)
             for key, old in previous.items():
                 if key in received:
-                    if received[key].updated < old.updated:
-                        raise ValueError("Instantánea obsoleta")
+                    new = received[key]
+                    if new.updated < old.updated or (new.platform, new.origin) != (
+                        old.platform,
+                        old.origin,
+                    ):
+                        raise ValueError("Instantánea obsoleta o identidad distinta")
                 elif old.state in (State.AVAILABLE, State.RESERVED):
                     received[key] = old.model_copy(update={"state": State.UNKNOWN})
             present = {item.external_id for item in snapshot}
+            catalog.record_sales(db, snapshot)
+            values = catalog.analyze(db, previous | received, cfg)
             for key, item in received.items():
+                value = values[key]
                 if item != previous.get(key):
                     db.execute(
                         "INSERT INTO listings VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
                         (key, item.model_dump_json()),
                     )
                 db.execute(
-                    """INSERT INTO observations(id,observed,state,price,sale_price,favorites,present)
-                            VALUES(?,?,?,?,?,?,?)""",
+                    """INSERT INTO observations(id,observed,state,price,sale_price,favorites,present,price_status,origin)
+                            VALUES(?,?,?,?,?,?,?,?,?)""",
                     (
                         key,
                         observed,
@@ -108,13 +167,14 @@ class Store:
                         item.sale_price,
                         item.favorites,
                         key in present,
+                        value["price_status"],
+                        item.origin,
                     ),
                 )
-                value = evaluate(item, cfg)
                 if value["opportunity"]:
                     cursor = db.execute(
-                        """INSERT INTO opportunities(id,price,observed,title,cost,estimate,margin,score)
-                        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id,price) DO NOTHING""",
+                        """INSERT INTO opportunities(id,price,observed,title,cost,estimate,margin,score,origin,url)
+                        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id,price) DO NOTHING""",
                         (
                             key,
                             item.price,
@@ -124,53 +184,191 @@ class Store:
                             value["estimate"],
                             value["margin"],
                             value["score"],
+                            item.origin,
+                            item.url,
                         ),
                     )
                     if cursor.rowcount:
-                        notifications.append(
-                            notification_text(
-                                item.title,
-                                f"Margen estimado {value['margin'] / 100:.2f} EUR",
+                        notifications.append(self.message(item, value))
+                        if self.queue_enabled and cfg.notifications:
+                            db.execute(
+                                "INSERT INTO outbox(seq) VALUES(?)", (cursor.lastrowid,)
                             )
-                        )
+            self.prune(db, cfg)
         return notifications
 
-    def dashboard(self):
+    @staticmethod
+    def message(item, value):
+        text = f"{item.origin} · Margen estimado {value['margin'] / 100:.2f} EUR"
+        if item.url:
+            text += "\n" + item.url
+        return notification_text(item.title, text)
+
+    def pending(self):
+        with self.connection() as db:
+            db.execute("BEGIN")
+            candidates = db.execute(
+                """SELECT o.seq,o.id,o.price,q.attempts FROM opportunities o JOIN outbox q USING(seq)
+                WHERE q.status='pending' AND q.due<=? ORDER BY q.due,o.seq LIMIT 1""",
+                (time.time(),),
+            ).fetchall()
+            if not candidates:
+                return []
+            items = self.items(db)
+            cfg = self.settings(db)
+            if not cfg.notifications:
+                return []
+            values = catalog.analyze(db, items, cfg)
+            seq, key, price, attempts = candidates[0]
+            value = values[key]
+            if (
+                items[key].price != price
+                or value["owned"]
+                or items[key].state != State.AVAILABLE
+            ):
+                return [(seq, attempts, None, "cancelled")]
+            if not value["affordable"]:
+                return [(seq, attempts, None, "suspended")]
+            if not value["opportunity"]:
+                return [(seq, attempts, None, "cancelled")]
+            return [(seq, attempts, self.message(items[key], value), "pending")]
+
+    def delivered(self, seq, attempts, status):
+        with self.connection() as db:
+            db.execute(
+                "UPDATE outbox SET status=?, attempts=?,due=? WHERE seq=?",
+                (
+                    status,
+                    attempts,
+                    time.time() + min(3600, 5 * 2**attempts)
+                    if status == "pending"
+                    else 0,
+                    seq,
+                ),
+            )
+
+    def dashboard(
+        self,
+        page=1,
+        size=24,
+        mode="all",
+        order="score",
+        alert_page=1,
+        catalog_page=1,
+        stock_page=1,
+    ):
         with self.connection() as db:
             db.execute("BEGIN")
             cfg = self.settings(db)
+            account = finance.balance(db)
+            items = self.items(db)
+            values = catalog.analyze(db, items, cfg)
+            products, sectors = catalog.overview(items, values)
             rows = []
-            for item in self.items(db).values():
-                value = evaluate(item, cfg)
-                if value["matches"]:
-                    rows.append(
-                        {
-                            "item": item.model_dump(mode="json", exclude={"sales"}),
-                            "value": value,
-                        }
-                    )
-            rows.sort(
-                key=lambda r: (r["value"]["opportunity"], r["value"]["score"]),
-                reverse=True,
-            )
+            for key, item in items.items():
+                value = values[key]
+                if not value["matches"] or (mode != "all" and not value[mode]):
+                    continue
+                rows.append(
+                    {
+                        "item": item.model_dump(mode="json", exclude={"sales"}),
+                        "value": value,
+                    }
+                )
+
+            def ranking(row):
+                value = row["value"]
+                rank = {
+                    "score": value["score"],
+                    "margin": value["margin"],
+                    "liquidity": value["components"]["turnover"],
+                    "risk": -len(value["risk"]),
+                    "confidence": value["confidence"] != "baja",
+                }[order]
+                return value["opportunity"], rank is not None, rank, value["score"]
+
+            rows.sort(key=ranking, reverse=True)
+            selected = rows[(page - 1) * size : page * size]
+            for row in selected:
+                key = row["item"]["external_id"]
+                item = items[key]
+                if row["value"]["price_status"] == "confirmado":
+                    old = db.execute(
+                        """SELECT price FROM observations WHERE id=? AND present=1
+                       AND price_status='confirmado' AND price!=? ORDER BY observed DESC,seq DESC LIMIT 1""",
+                        (key, item.price),
+                    ).fetchone()
+                    if old:
+                        row["value"]["change"] = item.price - old[0]
+                if item.favorites is not None:
+                    old = db.execute(
+                        """SELECT favorites FROM observations WHERE id=? AND present=1
+                       AND favorites IS NOT NULL AND favorites!=? ORDER BY observed DESC,seq DESC LIMIT 1""",
+                        (key, item.favorites),
+                    ).fetchone()
+                    if old:
+                        row["value"]["favorites_delta"] = item.favorites - old[0]
             alerts = [
                 dict(row)
                 for row in db.execute(
-                    "SELECT * FROM opportunities ORDER BY seq DESC LIMIT 50"
+                    """SELECT o.*,q.status AS delivery FROM opportunities o
+                LEFT JOIN outbox q USING(seq) ORDER BY o.seq DESC LIMIT 50 OFFSET ?""",
+                    ((alert_page - 1) * 50,),
                 )
             ]
             return {
                 "settings": cfg.model_dump(mode="json"),
-                "rows": rows,
+                "rows": selected,
+                "total": len(rows),
                 "alerts": alerts,
+                "alert_count": db.execute(
+                    "SELECT COUNT(*) FROM opportunities"
+                ).fetchone()[0],
+                "queue": dict(
+                    db.execute("SELECT status,count(*) FROM outbox GROUP BY status")
+                ),
+                "capital": account,
+                "limits": finance.limits(cfg, account["available"]),
+                "inventory": list(finance.inventory(db, stock_page, size)),
+                "journal": [
+                    dict(r)
+                    for r in db.execute(
+                        "SELECT stamp,kind,item,amount,delta,available,initial FROM journal ORDER BY seq DESC LIMIT 50"
+                    )
+                ],
+                "catalog": products[(catalog_page - 1) * size : catalog_page * size],
+                "product_count": len(products),
+                "sectors": sectors,
             }
 
-    def history(self, key: str):
+    def history(self, key: str, page=1, size=100):
         with self.connection() as db:
             return [
                 dict(row)
                 for row in db.execute(
-                    "SELECT * FROM observations WHERE id=? ORDER BY seq DESC LIMIT 100",
-                    (key,),
+                    "SELECT * FROM observations WHERE id=? ORDER BY observed DESC,seq DESC LIMIT ? OFFSET ?",
+                    (key, size, (page - 1) * size),
+                )
+            ]
+
+    def sales(self, key: str, page=1, size=100):
+        with self.connection() as db:
+            row = db.execute("SELECT body FROM listings WHERE id=?", (key,)).fetchone()
+            if not row:
+                return []
+            items = self.items(db)
+            known = {
+                tuple(json.loads(r[0]))
+                for r in db.execute("SELECT DISTINCT product FROM sales")
+            }
+            known.update(catalog.product(i) for i in items.values() if i.model)
+            identity = json.dumps(catalog.identify({key: items[key]}, known)[key])
+            return [
+                dict(json.loads(body), platform=platform, origin=origin)
+                for origin, platform, body in db.execute(
+                    """SELECT origin,platform,body FROM sales
+                       WHERE product=? ORDER BY julianday(json_extract(body,'$.sold_at')) DESC,reference
+                       LIMIT ? OFFSET ?""",
+                    (identity, size, (page - 1) * size),
                 )
             ]

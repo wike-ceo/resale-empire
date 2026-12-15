@@ -4,9 +4,10 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, Request
+import httpx
+from fastapi import FastAPI, Query, Request
 from fastapi import Path as Param
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -14,11 +15,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
-from .adapters import Fixtures
+from .adapters import Telegram
 from .domain import Settings
+from .finance import Conflict, Movement
 from .monitor import Monitor
+from .sources import configured, database_path
 from .storage import Store
 
+Page = Annotated[int, Query(ge=1, le=1_000_000)]
+Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 PUBLIC = {"/", "/app.js", "/style.css", "/health"}
@@ -42,18 +47,34 @@ def create_app():
         raise RuntimeError(
             "Configura RESALE_TOKEN (32-128 caracteres base64url sin relleno)"
         )
-    database = Path(os.environ.get("RESALE_DB", "data/empire.sqlite3"))
-    source = Fixtures(
-        Path(os.environ.get("RESALE_FIXTURES", ROOT.parent / "fixtures/demo.json"))
-    )
-    monitor = Monitor(Store(database), source)
+    database = database_path(os.environ)
+    source = configured(os.environ, ROOT.parent / "fixtures/demo.json")
+    transport = notifier = None
+    if os.environ.get("RESALE_TELEGRAM_ENABLED") == "1":
+        transport = httpx.AsyncHTTPTransport(trust_env=False)
+        notifier = Telegram(
+            os.environ.get("RESALE_BOT_TOKEN", ""),
+            os.environ.get("RESALE_CHAT_ID", ""),
+            transport,
+        )
+    monitor = Monitor(Store(database), source, notifier)
 
     @asynccontextmanager
     async def lifespan(app):
+        worker = None
         try:
+            if await asyncio.to_thread(monitor.store.desired):
+                await monitor.start()
+            if notifier:
+                worker = asyncio.create_task(monitor.delivery_worker())
             yield
         finally:
-            await monitor.stop()
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+            await monitor.stop(shutdown=True)
+            if transport:
+                await transport.aclose()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -88,9 +109,8 @@ def create_app():
             ):
                 return problem(413)
             if (
-                request.method == "PUT"
-                and headers.get("content-type", "").split(";")[0] != "application/json"
-            ):
+                request.method == "PUT" or request.url.path == "/api/movements"
+            ) and headers.get("content-type", "").split(";")[0] != "application/json":
                 return problem(415)
         try:
             response = await call_next(request)
@@ -123,12 +143,47 @@ def create_app():
         return {"ok": True}
 
     @app.get("/api/dashboard")
-    def dashboard():
-        return {**monitor.store.dashboard(), "health": monitor.status()}
+    def dashboard(
+        page: Page = 1,
+        size: Size = 24,
+        mode: Literal["all", "in_range", "opportunity"] = "all",
+        order: Literal["score", "risk", "confidence", "liquidity", "margin"] = "score",
+        alert_page: Page = 1,
+        catalog_page: Page = 1,
+        stock_page: Page = 1,
+    ):
+        return {
+            **monitor.store.dashboard(
+                page, size, mode, order, alert_page, catalog_page, stock_page
+            ),
+            "health": monitor.status(),
+        }
+
+    @app.post("/api/movements")
+    async def movement(operation: Movement):
+        try:
+            account = await asyncio.to_thread(monitor.store.movement, operation)
+        except Conflict:
+            return problem(409)
+        monitor.revision += 1
+        monitor.wake.set()
+        return account
 
     @app.get("/api/history/{key}")
-    def history(key: Annotated[str, Param(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]):
-        return monitor.store.history(key)
+    def history(
+        key: Annotated[str, Param(pattern=r"^[a-zA-Z0-9_-]{1,80}$")],
+        page: Page = 1,
+        size: Size = 100,
+    ):
+        return monitor.store.history(key, page, size)
+
+    @app.get("/api/sales/{key}")
+    def sales(
+        key: Annotated[str, Param(pattern=r"^[a-zA-Z0-9_-]{1,80}$")],
+        page: Page = 1,
+        size: Size = 100,
+    ):
+        return monitor.store.sales(key, page, size)
 
     @app.put("/api/settings")
     async def configure(cfg: Settings):

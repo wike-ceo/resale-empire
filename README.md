@@ -1,6 +1,6 @@
-# Resale Empire V1.0 · Fase 0
+# Resale Empire V1.0 · Fase 1 · Inteligencia comercial
 
-Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. La demo funciona sin cuentas externas, GPU ni modelos de IA. No consulta Wallapop, envía mensajes ni realiza compras.
+Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. Por defecto, la demo funciona sin cuentas externas, GPU ni modelos de IA. Sin activar conectores, no hay consultas externas, envíos ni compras.
 
 ## Instalación y demo local
 
@@ -21,23 +21,66 @@ python -m empire
 3. Repite la consulta y abre **Ver historial**. Verás dos observaciones y una sola alerta. En **Ajustes** prueba la categoría LEGO y después vacía el filtro.
 4. **Iniciar monitor** consulta inmediatamente y repite cada 60 segundos de forma predeterminada. **Detener monitor** interrumpe el ciclo. **Salir** borra la sesión del navegador y deja intacto el proceso. Termina el servidor con Ctrl+C y ejecuta `unset RESALE_TOKEN`.
 
+## Capital e inventario
+
+En **Ajustar capital** puedes modificar el inicial y el disponible a la vez o dejar uno intacto. La referencia histórica y la caja se guardan por separado. Ambos parten de 500 € en una base nueva. La migración desde fase 0 usa el antiguo presupuesto como punto de partida. Comprueba los importes antes de operar. El dinero es un registro contable local introducido por el operador. No hay integración bancaria ni ejecución de pagos.
+
+1. Abre una ficha y pulsa **Registrar compra**, o usa **Inventario y movimientos → Registrar compra manual** con un identificador único por unidad. Introduce el desembolso real.
+2. Registra cada gasto efectivo una sola vez. Si incluiste el envío al comprar, no lo vuelvas a registrar. Los costes estimados de la configuración solo se emplean para analizar oportunidades.
+3. En **Vender**, registra el dinero cobrado. La venta cierra la unidad. El coste acumulado deja de estar invertido. El importe cobrado se suma a la caja y al total recuperado. El beneficio realizado es el cobro menos compra y gastos, incluidas las pérdidas. Los ajustes de caja quedan fuera del beneficio.
+4. Por ejemplo, con 500 € disponibles, una compra de 80 € y un gasto de 20 € dejan 400 € en caja y 100 € invertidos. Una venta por 120 € deja 520 € en caja, 120 € recuperados y 20 € de beneficio.
+
+Cada petición de movimiento lleva una referencia y la revisión del saldo. Los reenvíos idénticos no duplican el cargo. Si dos pestañas parten de la misma revisión, solo puede escribir una. Ante un 409 revisa los últimos movimientos y abre de nuevo el formulario. El gráfico incluye hasta 50 movimientos. El histórico completo queda en SQLite.
+
 ## Configuración
 
-| Variable | Uso |
+| Variable de entorno | Uso |
 |---|---|
 | `RESALE_TOKEN` | Obligatoria. De 32 a 128 caracteres base64url sin relleno. Reinicia para rotarla. |
-| `RESALE_DB` | Ruta local privada. Por defecto `data/empire.sqlite3`. Usa un archivo nuevo para aislar una demo. |
-| `RESALE_FIXTURES` | Archivo JSON local. Por defecto `fixtures/demo.json`. Usa una copia para simular cambios. |
+| `RESALE_DB` | Ruta privada. Por defecto `data/empire.sqlite3` para la demo y `data/market.sqlite3` al activar exportaciones. Mantén separados ambos libros. |
+| `RESALE_FIXTURES` | Archivo sintético local. Por defecto `fixtures/demo.json`. |
+| `RESALE_WALLAPOP_JSON`, `RESALE_EBAY_CSV` | Exportaciones normalizadas y autorizadas. Activar cualquiera sustituye la demo. |
+| `RESALE_TELEGRAM_ENABLED` | Solo el valor `1` activa el transporte externo. |
+| `RESALE_BOT_TOKEN`, `RESALE_CHAT_ID` | Secretos del proceso para Telegram. Se necesitan solo al activar el transporte. |
 
-El panel acepta euros. En JSON y SQLite los importes son **céntimos enteros**. El presupuesto inicial de 500 € se aplica al coste total de cada oportunidad. Los gastos configurados son importes fijos por anuncio. Los filtros de categoría y estado admiten listas separadas por comas. Estados admitidos: disponible, reservado, vendido confirmado, retirado y desconocido. Las palabras de riesgo bloquean alertas y se muestran en la ficha. Las alertas anteriores permanecen aunque cambies filtros.
+**Ajustes** guarda los precios mínimo y máximo, coste máximo por operación, reserva, gastos fijos, beneficio mínimo, ROI mínimo, pesos, intervalo, retención y filtros. Se usan euros en la pantalla y céntimos enteros en los contratos. El ROI mínimo se guarda en puntos básicos (1 % equivale a 100). La búsqueda adaptativa aplica estas reglas:
 
-Cada archivo representa una instantánea completa de hasta 1.000 anuncios y 4 MB. Sigue el esquema de `empire/domain.py`. Usa identificadores estables, fechas con zona, precio positivo y EUR. Para probar una rebaja, cambia `price` y avanza `updated` en la copia. Reemplaza el archivo de forma atómica. Un anuncio disponible o reservado que desaparece pasa a desconocido. Una consulta fallida conserva el estado anterior. Solo una confirmación explícita acredita una venta. Las observaciones incluyen favoritos si el origen los facilita.
+- Caja libre = máximo entre cero y disponible menos reserva.
+- Gastos = envío + protección + reparación + venta + otros.
+- Techo anunciado = el menor entre el precio máximo y el tope de operación menos gastos. Con adaptación activa el tope se limita también a la caja libre. La reserva se conserva en caja, sin imputarla como gasto.
+- Aunque desactives la adaptación, una operación que exceda la caja libre no dispara alertas. El panel actualiza las valoraciones al guardar. El monitor activo vuelve a consultar. En pausa puedes ejecutar **Consultar ahora** para generar nuevas alertas.
 
-### Cómo se decide una alerta
+**Todo el mercado filtrado** conserva anuncios fuera de presupuesto para analizarlos. **Dentro del rango** aplica el techo y **Oportunidades** exige además liquidez, seguridad, coste asumible y rentabilidad. Los filtros de estado aceptan disponible, reservado, vendido confirmado, retirado y desconocido. Las alertas anteriores permanecen aunque cambies filtros. La paginación cubre catálogo, anuncios, alertas, inventario, ventas y observaciones. Las fichas admiten enlaces HTTPS directos validados.
 
-- `sales` contiene ventas comparables confirmadas por la fuente, simuladas aquí. La estimación toma el cuartil inferior por índice redondeado hacia abajo. Se necesita un mínimo de tres identificadores distintos y un máximo que no supere el doble del mínimo para confiar en la estimación.
-- El margen resta todos los costes. La rentabilidad divide ese margen por el coste. La puntuación pondera margen, rotación, seguridad, capital disponible y calidad con pesos iniciales 40, 15, 15, 10 y 20. Solo se puntúa rotación con al menos tres duraciones observadas. Las fórmulas están en `evaluate`. Son heurísticas sin calibración comercial.
-- Se exige coincidencia con filtros, disponibilidad, confianza suficiente, ausencia de señales de riesgo, margen positivo, coste dentro del presupuesto y puntuación mínima de 65 por defecto. Se guarda una oportunidad por identificador y precio. La interfaz muestra las últimas 50 alertas y hasta 100 observaciones por anuncio.
+### Cómo se valora el mercado
+
+La identidad combina origen, categoría, marca, modelo y variante normalizados. Cuando falta el modelo, una coincidencia completa y unívoca del título con una identidad conocida se marca como inferida. La demo y los datos observados tienen conjuntos de comparables distintos. El indicador de popularidad compara favoritos cuando hay tres anuncios con ese dato. La competencia cuenta precios confirmados inferiores. **Mercado y categorías** destaca también márgenes positivos antes de aplicar límites de caja y filtros.
+
+La detección de señuelos cruza texto, valor típico, importes simbólicos y categoría. Clasifica el precio como confirmado, sospechoso, no confirmado o señuelo. Una ganga explícitamente confirmada puede pasar incluso por 0,01 €. Expresiones como «precio por privado» invalidan el precio anunciado aunque esté marcado como confirmado. Solo los confirmados contribuyen a la mediana de oferta y al gráfico de precios. Un precio de anuncio nunca se usa como venta.
+
+Para obtener confianza alta en datos observados se requieren modelo identificado, precio confirmado, ausencia de señales de riesgo y ventas verificadas de los últimos 90 días. Debe haber al menos tres ventas, tantas como ofertas activas de ese producto, tres duraciones documentadas con media de hasta 90 días y un máximo que no supere el doble del mínimo. Las fechas y la verificación dependen del proveedor autorizado. El programa no certifica por sí solo las transacciones. La confianza de la demo puede ser simulada o baja. Sus ventas sin fecha solo sirven para la simulación.
+
+El motor estima la reventa por el cuartil inferior de ventas y el plazo por la media de duraciones. La tendencia de ventas compara las medianas de los últimos 45 días y los 45 anteriores si hay tres ventas en cada tramo. El margen resta todos los costes. El ROI lo divide por el coste. Para el rendimiento diario se usa al menos un día. Los pesos iniciales de margen, rotación, seguridad, capital y calidad son 40, 15, 15, 10 y 20. El umbral inicial es 65/100. Los valores estimados son heurísticos. El inventario calcula beneficios realizados a partir de los movimientos del operador.
+
+### Notificaciones y recuperación
+
+Las alertas internas se registran una vez por identificador y precio. Para Telegram configura las tres variables privadas en un gestor de secretos y activa la opción del panel. Si configuras el bot en una demo, podrá enviar anuncios sintéticos. Sin credenciales, deja el transporte desconectado. No se encolan retroactivamente alertas anteriores a su activación.
+
+La cola persistente revalida cada oportunidad antes de enviar. Una falta de fondos suspende la entrega hasta que cambien los saldos o la configuración. Las entregas fallidas tienen hasta cinco intentos con esperas de 10, 20, 40 y 80 segundos. El trabajador consulta la cola cada cinco segundos y puede continuar entregas pendientes con el monitor parado. Para pausar los envíos desmarca Telegram en Ajustes. Un corte entre aceptación por el proveedor y confirmación local puede repetir un mensaje.
+
+El monitor arranca en pausa en una base nueva y recuerda si estaba activo al cerrar el proceso. **Detener monitor** conserva la pausa. El host debe arrancar el servicio tras reiniciar la máquina.
+
+### Mantenimiento local
+
+Antes de actualizar una base existente crea una copia. Usa rutas privadas de confianza. La copia emplea la API de SQLite y valida integridad y claves externas. La restauración exige un archivo de destino nuevo, deja el monitor en pausa y cancela entregas pendientes para evitar reenvíos. Conserva el original hasta validar la copia.
+
+```bash
+python -m empire.maintenance backup data/copia.sqlite3 --db data/empire.sqlite3
+python -m empire.maintenance restore data/copia.sqlite3 --db data/restaurada.sqlite3
+export RESALE_DB=data/restaurada.sqlite3
+```
+
+La retención se aplica al guardar ajustes y en cada consulta válida. El valor predeterminado es 365 días. Reducirlo elimina las observaciones más antiguas. Los asientos, las ventas verificadas, las oportunidades y la última ficha se conservan. Consulta [formatos e importación](IMPORTS.md) para trabajar con fuentes autorizadas.
 
 ## Pruebas y análisis
 
@@ -62,7 +105,7 @@ La prueba de navegador requiere Chromium en PATH o el Chromium correspondiente d
 Con el token exportado, ejecuta `docker compose up --build` y después `docker compose down`. El volumen conserva los datos. Solo se publica el puerto de bucle local. Si un proxy autorizado requiere una CA adicional, usa el almacén de confianza validado del host durante la compilación, por ejemplo en Linux:
 
 ```bash
-docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase0 .
+docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase1 .
 ```
 
 ## Diagnóstico y límites
@@ -70,6 +113,6 @@ docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-emp
 - Si el arranque falla, revisa el formato del token, que el puerto 3000 esté libre y que la carpeta de datos sea escribible. No compartas la variable ni el resultado de inspeccionar el entorno.
 - Ante un 401 vuelve a introducir el token actual. Ante un 403 usa el origen local exacto. Los proxies, accesos remotos y CORS externo quedan fuera del diseño.
 - Si aparecen cero resultados, revisa los filtros y la última consulta válida. Un fallo de datos requiere verificar el JSON, los identificadores, las fechas y los importes. Una consulta simultánea devuelve 409.
-- Un solo proceso por base. El monitor arranca en pausa. No hay retención automática de historial, TLS remoto, usuarios múltiples ni fuentes reales. Telegram es un adaptador desconectado probado con mocks. Android queda fuera de esta entrega.
+- Un solo proceso por base. Sin acceso remoto, usuarios múltiples, cliente Android ni consultas automáticas a plataformas de compraventa. La integración con Telegram se ha comprobado con transporte simulado.
 
 Consulta [seguridad](SECURITY.md), [plan](PROJECT_MASTER_PLAN.md), [registro](DEVELOPMENT_LOG.md) y [pendientes](TODO.md).
