@@ -33,6 +33,18 @@ class Provider(Protocol):
     async def extract(self, text: str, photo: str | None) -> tuple[Extraction, int]: ...
 
 
+class InvalidExtraction(ValueError):
+    def __init__(self, tokens):
+        super().__init__("Extracción inválida")
+        self.tokens = tokens
+
+
+def validated_usage(tokens):
+    if type(tokens) is not int or not 1 <= tokens <= 10000000:
+        raise InvalidExtraction(0)
+    return tokens
+
+
 class OpenAI:
     name = "openai/gpt-4o-mini"
 
@@ -76,9 +88,14 @@ class OpenAI:
             )
             response.raise_for_status()
             payload = response.json()
-            return Extraction.model_validate_json(
-                payload["choices"][0]["message"]["content"]
-            ), int(payload["usage"]["total_tokens"])
+            tokens = validated_usage(payload["usage"]["total_tokens"])
+            try:
+                extraction = Extraction.model_validate_json(
+                    payload["choices"][0]["message"]["content"]
+                )
+            except (ValueError, TypeError, KeyError, IndexError) as exc:
+                raise InvalidExtraction(tokens) from exc
+            return extraction, tokens
 
 
 def rules(item):
@@ -215,7 +232,8 @@ class Intelligence:
             tokens = 0
             try:
                 async with asyncio.timeout(9):
-                    answer, tokens = await self.provider.extract(text, photo)
+                    answer, reported = await self.provider.extract(text, photo)
+                    tokens = validated_usage(reported)
                 fields = {
                     k: v
                     for k, v in answer.model_dump().items()
@@ -223,6 +241,8 @@ class Intelligence:
                 }
                 if photo:
                     fields["photo_quality"] = answer.photo_quality
+            except InvalidExtraction as error:
+                tokens = error.tokens
             except Exception:
                 fields = None
             await asyncio.to_thread(self.finish, *ticket, fields, tokens)

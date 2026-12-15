@@ -4,11 +4,22 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
+
+from security import clean_text
 
 from .domain import Model, Money, Settings
 
 Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+
+
+def printable(text):
+    if clean_text(text) != text:
+        raise ValueError("Caracteres no permitidos")
+    return text
+
+
+Note = Annotated[str, Field(min_length=3, max_length=240), AfterValidator(printable)]
 
 
 class Adjustment(Model):
@@ -23,15 +34,33 @@ class Reconcile(Model):
 
 
 class Trade(Model):
-    kind: Literal["buy", "expense", "sell"]
+    kind: Literal["expense", "sell", "repair", "maintenance", "return"]
     item: Key
     amount: Money = Field(gt=0)
+
+
+class Purchase(Model):
+    kind: Literal["buy"]
+    item: Key
+    amount: Money = Field(gt=0)
+    strategy: Literal["rápida", "equilibrada", "margen"] = "rápida"
+    prediction: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)] | None = None
+
+
+class Incident(Model):
+    kind: Literal["incident"]
+    item: Key
+    note: Note
+    amount: Annotated[int, Field(strict=True, ge=0, le=0)] = 0
 
 
 class Movement(Model):
     request_id: Key
     revision: Annotated[int, Field(strict=True, ge=0)]
-    action: Annotated[Adjustment | Reconcile | Trade, Field(discriminator="kind")]
+    action: Annotated[
+        Adjustment | Reconcile | Trade | Purchase | Incident,
+        Field(discriminator="kind"),
+    ]
 
 
 class Conflict(ValueError):
@@ -99,10 +128,26 @@ def apply(db: sqlite3.Connection, operation: Movement):
                 "INSERT INTO inventory(item,cost,bought) VALUES(?,?,?)",
                 (item, amount, now),
             )
+            from .commercial import buy
+
+            buy(db, action)
             cash -= amount
+        elif action.kind == "return":
+            if not stock or stock["proceeds"] != amount:
+                raise Conflict("Se requiere devolución íntegra de la venta vigente")
+            from .learning import invalidate
+
+            invalidate(db, item)
+            cash -= amount
+            db.execute(
+                "UPDATE inventory SET proceeds=NULL,sold=NULL WHERE item=?", (item,)
+            )
+        elif action.kind == "incident":
+            if not stock:
+                raise Conflict("Falta unidad")
         elif not stock or stock["proceeds"] is not None:
             raise Conflict("La unidad no está en inventario")
-        elif action.kind == "expense":
+        elif action.kind in ("expense", "repair", "maintenance"):
             db.execute("UPDATE inventory SET cost=cost+? WHERE item=?", (amount, item))
             cash -= amount
         else:
@@ -111,7 +156,7 @@ def apply(db: sqlite3.Connection, operation: Movement):
                 (amount, now, item),
             )
             cash += amount
-    if cash < 0:
+    if cash < 0 or cash > 100_000_000:
         raise Conflict("Saldo insuficiente")
     db.execute(
         "UPDATE account SET initial=?,available=?,revision=revision+1", (initial, cash)

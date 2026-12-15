@@ -141,7 +141,8 @@ class Browse:
                 )
             except (TypeError, ValueError, OverflowError):
                 delay = 60
-            raise Unavailable("cuota", max(delay, 60))
+            # A malformed header must not overflow the persistent retry timestamp.
+            raise Unavailable("cuota", min(253402300799, max(delay, 60)))
         if response.status_code in (401, 403):
             raise Unavailable("autorización", 300)
         if response.status_code != 200:
@@ -222,7 +223,12 @@ class Browse:
                     or total < 0
                     or data.get("warnings")
                     or data.get("errors")
+                    or type(data.get("offset", 0)) is not int
                     or data.get("offset", 0) != offset
+                    or (
+                        "limit" in data
+                        and (type(data["limit"]) is not int or data["limit"] != 50)
+                    )
                     or not isinstance(rows, list)
                     or len(rows) > 50
                     or (not rows and total > offset)
@@ -243,6 +249,7 @@ class Browse:
                     "total": total,
                     "offset": offset,
                     "more": more,
+                    "short_page": more and len(rows) < 50,
                     "limit": cfg.browse_pages * 50,
                     "ids": [i.external_id for i in valid],
                     "partial": bool(

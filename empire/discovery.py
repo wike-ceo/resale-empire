@@ -3,13 +3,26 @@
 import hashlib
 import json
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .domain import Search, State
 from .finance import limits
 from .market import normalize, scope
 
-SEEDS = ("consolas", "herramientas", "LEGO", "videojuegos", "móviles", "electrónica")
+SEEDS = (
+    "consolas",
+    "herramientas",
+    "LEGO",
+    "videojuegos",
+    "móviles",
+    "electrónica",
+    "electrodomésticos",
+    "muebles",
+    "coleccionismo",
+    "fotografía",
+    "instrumentos musicales",
+    "deporte",
+)
 
 
 def key(search):
@@ -99,14 +112,87 @@ def candidates(items, values, cfg, cash, db=None):
             }
         )
     if db is not None:
+        coverage = {
+            (r[0], "sandbox" if "sandbox.ebay.com" in r[3] else "observado"): min(
+                1, r[1] / r[2]
+            )
+            for r in db.execute(
+                "SELECT query,json_array_length(seen),total,signature FROM browse_progress WHERE total>0"
+            )
+        }
         output.extend(historical(db, groups))
+        cutoff = (datetime.now(UTC) - timedelta(days=90)).isoformat()
+        frequency = {
+            (o, c): n
+            for o, c, n in db.execute(
+                "SELECT origin,category,count(distinct item) FROM predictions WHERE stamp>=? GROUP BY origin,category",
+                (cutoff,),
+            )
+        }
+        personal = {
+            c: (n, profit, cost)
+            for c, n, profit, cost in db.execute("""SELECT json_extract(identity,'$[1]'),count(*),sum(proceeds-cost),sum(cost)
+          FROM inventory JOIN purchases USING(item) WHERE origin='observado' AND prediction IS NOT NULL AND sold IS NOT NULL GROUP BY 1""")
+        }
+        for candidate in output:
+            cat = normalize(candidate["search"]["category"])
+            origin = candidate["origin"]
+            n, profit, cost = (
+                personal.get(cat, (0, 0, 0)) if origin == "observado" else (0, 0, 0)
+            )
+            hits = frequency.get((origin, cat), 0)
+            evidence = min(1, candidate["sales"] / 12)
+            adjustment = min(1, max(-1, profit / cost)) * n / (n + 12) if cost else 0
+            fraction = (
+                coverage.get((key(Search(**candidate["search"])), origin))
+                if origin != "sintético"
+                else None
+            )
+            if fraction is not None:
+                evidence *= fraction
+            candidate.update(
+                sample_fraction=fraction,
+                frequency=hits,
+                personal=n,
+                personal_roi=round(100 * profit / cost, 1) if cost else None,
+                coverage="muestra local parcial",
+                quality=round(100 * evidence),
+            )
+            candidate["score"] = max(
+                0,
+                min(
+                    100,
+                    round(
+                        candidate["score"] * 0.90
+                        + min(5, hits)
+                        + 5 * evidence
+                        + 10 * adjustment
+                    ),
+                ),
+            )
     output.sort(
         key=lambda c: (not c["search"]["experimental"], c["score"]), reverse=True
     )
     distinct = {}
     for candidate in output:
-        distinct.setdefault(key(Search(**candidate["search"])), candidate)
-    return list(distinct.values())[: cfg.candidates]
+        distinct.setdefault(
+            (candidate["origin"], key(Search(**candidate["search"]))), candidate
+        )
+    # Give each market a first slot before adding more variants.
+    buckets = defaultdict(list)
+    for candidate in distinct.values():
+        buckets[candidate["origin"], normalize(candidate["search"]["category"])].append(
+            candidate
+        )
+    out = []
+    while len(out) < cfg.candidates and buckets:
+        for cat in list(buckets):
+            out.append(buckets[cat].pop(0))
+            if not buckets[cat]:
+                del buckets[cat]
+            if len(out) == cfg.candidates:
+                break
+    return out
 
 
 def plan(cfg, discovered, mode):
@@ -131,7 +217,7 @@ def plan(cfg, discovered, mode):
     return list(unique.values())
 
 
-def select(searches, last, now, tick, share, bonuses=None):
+def select(searches, last, now, tick, share, bonuses=None, recent=()):
     # Allocate fractional slots over time, lend idle slots when a pool is empty.
     experiment = (tick + 1) * share // 100 > tick * share // 100
     due = [
@@ -141,6 +227,23 @@ def select(searches, last, now, tick, share, bonuses=None):
     ]
     if not due:
         return None
+
+    def sector(s):
+        return normalize(s.category) or s.category_id or normalize(s.term)
+
+    sectors = {key(s): sector(s) for s in searches}
+    if (
+        len(recent) == 2
+        and sectors.get(recent[0])
+        and sectors.get(recent[0]) == sectors.get(recent[1])
+    ):
+        alternatives = [
+            s
+            for s in due
+            if sector(s) != sectors[recent[0]] and s.experimental == experiment
+        ]
+        if alternatives:
+            due = alternatives
 
     def rank(s):
         k = key(s)
@@ -168,6 +271,13 @@ def rich_alert(item, value):
         "Precio confirmado y coste dentro del capital libre",
         "Margen y rentabilidad superiores o iguales a los mínimos",
     ]
+    if "exposure" in value:
+        reasons.extend(
+            [
+                value["priority_reason"],
+                "Muestra parcial, venta incierta. Verifica los límites de inventario en el panel.",
+            ]
+        )
     return {
         "platform": item.platform,
         "photo": item.image_url,
@@ -250,7 +360,6 @@ def track(db, cfg, items, values, cash):
 
 def historical(db, occupied):
     """Cold start from verified sales without assuming present supply, price or profit."""
-    from datetime import timedelta
 
     from .domain import Evidence
 

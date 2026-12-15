@@ -20,6 +20,11 @@ function barList(box,values,format=String) {
 
 function analyticsCard(card,item,v) {
   const {demand:d,forecast:f,strategies}=v;
+  card.append(node("strong",v.classification+" · v"+v.model),
+    node("small",v.priority_reason),
+    node("small","Caja necesaria "+percent(v.exposure.cash_fraction)+" · En producto "+money(v.exposure.product)+" · En categoría "+money(v.exposure.category)),
+    node("small","Beneficio según modelo "+money(v.personal_margin)+" · "+(v.invalidation.join(" · ")||"Muestra parcial, venta incierta")));
+  if(v.conditional) card.append(node("small","Tras "+duration(v.conditional.age)+" de seguimiento, venta en 7 días adicionales · "+band(v.conditional.p7)));
   if (v.hints.length || v.risk.length || v.duplicate) {
     const review=node("details","");
     review.className="forecast";
@@ -112,11 +117,13 @@ function renderAnalytics(data) {
     }
     const alt=plan.best_single;
     if (alt) target.append(node("p","Mejor compra individual · "+alt.title+" · "+money(alt.expected)+" esperados con "+money(alt.cost)));
+    target.append(node("p","Mantenimiento "+money(plan.holding)+" · Riesgo ponderado "+money(plan.risk_amount)+" · Resultado con caída del "+plan.stress_percent+" % en salida neta "+money(plan.stress)),
+      node("small",plan.correlations.length?plan.correlations.map(c=>c.a[3]+" / "+c.b[3]+" · r ajustada "+c.r+" en "+c.weeks+" semanas").join(" · "):"Correlación sin evidencia suficiente"));
     for (const x of plan.picks) {
       target.append(node("strong",x.title+" · "+money(x.cost)+" · "+x.category),
         node("small",x.factors.join(" · ")) ,
         node("small","Margen si se vende "+money(x.margin)+" · Venta a 30 días · "+band(x.probability)+" · "+duration(x.days)),
-        node("small","Beneficio esperado "+money(x.expected)+" · "+money(x.daily)+"/día · Coste de oportunidad "+money(x.hurdle)+" · Penalización por riesgo "+percent(x.risk_penalty)));
+        node("small","Beneficio esperado "+money(x.expected)+" · "+money(x.daily)+"/día · ROI estimado "+x.expected_roi+" % · Coste de oportunidad "+money(x.hurdle)+" · Penalización por riesgo "+percent(x.risk_penalty)));
     }
   }
   const pages=el("pageReport");

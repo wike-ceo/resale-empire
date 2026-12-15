@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from math import ceil
 from statistics import median
 
-from .cohorts import cohorts
+from .cohorts import age_days, cohorts
 from .domain import Evidence, State
 from .market import deductions
-from .portfolio import allocate
-from .survival import estimate
+from .portfolio import allocate, correlations
+from .survival import conditional, estimate
 
 WINDOWS = (7, 14, 30, 60, 90)
 
@@ -140,7 +140,7 @@ def net_scenarios(scenarios, v, cfg, own_ask):
     return result
 
 
-def analyze(db, items, values, cfg, cash, selected):
+def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
     now = datetime.now(UTC)
     samples = cohorts(db, now.timestamp())
     sales = defaultdict(list)
@@ -227,6 +227,18 @@ def analyze(db, items, values, cfg, cash, selected):
                     else None
                 }
                 v["forecast"] = model
+                landmark = (
+                    age_days(db, item, identity, now.timestamp())
+                    if item.state == State.AVAILABLE
+                    else None
+                )
+                if landmark is not None:
+                    residual = conditional(samples[identity], landmark)
+                    v["conditional"] = {
+                        "age": round(landmark, 3),
+                        "units": residual["units"],
+                        "p7": residual["horizons"]["7"],
+                    }
                 v["strategies"] = net_scenarios(
                     scenarios,
                     v,
@@ -241,6 +253,8 @@ def analyze(db, items, values, cfg, cash, selected):
                     f"Estabilidad {v['stability']}/100",
                     f"{v['comparable_count']} ventas comparables en la muestra",
                     f"{model['censored']} censuras",
+                    f"Modelo v{v['model']}, capital en categoría {v['exposure']['category'] / 100:.2f} €",
+                    "Prioridad por utilidad ajustada por euro, liquidez y riesgo",
                 ]
                 if item.feed == "browse":
                     factors.append("Cobertura de búsqueda limitada")
@@ -251,7 +265,9 @@ def analyze(db, items, values, cfg, cash, selected):
                         "title": item.title,
                         "category": category,
                         "cost": v["cost"],
-                        "margin": v["margin"],
+                        "margin": min(v["personal_margin"], v["margin"]),
+                        "product": identity,
+                        "exposure": v["exposure"],
                         "forecast": model,
                         "factors": factors,
                         "risk_penalty": min(
@@ -266,6 +282,16 @@ def analyze(db, items, values, cfg, cash, selected):
         {"origin": o, "category": c, "count": len(m), "median": median(m)}
         for (o, c), m in categories.items()
     ]
+    returns = correlations(sales, now)
+    portfolios = {}
+    for origin, options in candidates.items():
+        small = len(options) <= 15
+        best = allocate(options, cash, cfg, exact=small, changes=returns)
+        portfolios[origin] = best
+        if benchmark and small:
+            bounded = allocate(options, cash, cfg, changes=returns)
+            best["exact_utility"] = best["utility"]
+            best["gap"] = round(best["utility"] - bounded["utility"], 2)
     return {
         "as_of": now.isoformat(),
         "coverage": "Muestra local parcial",
@@ -274,5 +300,5 @@ def analyze(db, items, values, cfg, cash, selected):
         "trends": sorted(changes, key=lambda x: x["emerging"] is True, reverse=True)[
             :12
         ],
-        "portfolios": {o: allocate(c, cash, cfg) for o, c in candidates.items()},
+        "portfolios": portfolios,
     }

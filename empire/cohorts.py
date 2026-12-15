@@ -43,6 +43,25 @@ class Record(Model):
 RECORDS = TypeAdapter(Annotated[list[Record], Field(max_length=10000)])
 
 
+def unit_key(item):
+    return json.dumps(
+        [item.origin, "shared", item.shared_ref]
+        if item.shared_ref
+        else [item.origin, item.platform, item.external_id]
+    )
+
+
+def age_days(db, item, identity, until):
+    row = db.execute(
+        """SELECT min(observed),max(observed),max(sold) FROM followup
+      WHERE unit=? AND product=? AND known<=?""",
+        (unit_key(item), json.dumps(identity), until),
+    ).fetchone()
+    if row[2] is None and row[0] is not None and row[1] > row[0]:
+        return (row[1] - row[0]) / 86400
+    return None
+
+
 def append(db, item, identity, known, trace, *, strict=False):
     """Only direct observations advance follow-up. Never censor at the query clock."""
     observed = item.updated.timestamp()
@@ -60,11 +79,7 @@ def append(db, item, identity, known, trace, *, strict=False):
         if strict:
             raise ValueError("Observación sin seguimiento válido")
         return False
-    unit = json.dumps(
-        [item.origin, "shared", item.shared_ref]
-        if item.shared_ref
-        else [item.origin, item.platform, item.external_id]
-    )
+    unit = unit_key(item)
     key = json.dumps(identity)
     row = (unit, known, observed, key, item.price, sold, trace)
     previous = db.execute(

@@ -49,7 +49,7 @@ function renderListing(item, evaluation, showHistory) {
   controls.append(button);
   photo(controls,item.image_url);
   if (item.url) controls.append(link(item));
-  if (!evaluation.owned && item.state==="disponible") controls.append(action("Registrar compra",()=>movement("buy",item.external_id,item.price)));
+  if (!evaluation.owned && item.state==="disponible") controls.append(action("Registrar compra",()=>movement("buy",item.external_id,item.price,evaluation.decision==="discard"?null:evaluation.prediction)));
   if (evaluation.opportunity) card.append(node("strong","Oportunidad · "+evaluation.confidence));
   analyticsCard(card,item,evaluation);
   card.append(controls);
@@ -63,6 +63,7 @@ const date = iso => iso ? new Date(iso).toLocaleString("es-ES") : "Sin consultas
 function logout() {
   session?.abort.abort();
   session = dashboard = null;
+  resetCommercial();
   refreshId++;
   el("settings").close();
   el("history").close();
@@ -124,6 +125,7 @@ async function refresh() {
   renderBusiness(next);
   renderTracking(next);
   renderAnalytics(next);
+  renderCommercial(next);
   const {health, rows, alerts, settings} = next;
   el("desk").hidden = el("exit").hidden = false;
   el("login").hidden = true;
@@ -139,6 +141,7 @@ async function refresh() {
   el("alerts").replaceChildren(...alerts.map(a => {
     const line=node("p",[date(a.observed),a.origin,a.title,"Margen estimado "+money(a.margin),a.score+"/100"].join(" · "));
     alertDetails(line,a);
+    decisionControls(line,a);
     if (a.url) line.append(link(a));
     return line;
   }));
@@ -261,7 +264,7 @@ el("config").addEventListener("submit", async event => {
   }
 });
 const paging = {page:1, alert_page:1, catalog_page:1, stock_page:1};
-const kinds = {adjust:"Ajuste manual",initial:"Capital inicial", available:"Capital disponible", buy:"Compra", expense:"Gasto", sell:"Venta"};
+const kinds = {incident:"Incidencia",repair:"Reparación",maintenance:"Mantenimiento",return:"Devolución",adjust:"Ajuste manual",initial:"Capital inicial", available:"Capital disponible", buy:"Compra", expense:"Gasto", sell:"Venta"};
 
 function action(text, handler) {
   const button = node("button", text);
@@ -348,6 +351,7 @@ function renderBusiness(data) {
     if (unit.sold) text.push("Venta "+money(unit.proceeds),"Beneficio "+money(unit.profit),
       unit.roi+" %",money(unit.daily)+"/día");
     line.append(node("p",text.join(" · ")));
+    stockDetails(line,unit);
     if (!unit.sold) line.append(action("Gasto",()=>movement("expense",unit.item)),
       action("Vender",()=>movement("sell",unit.item)));
     return line;
@@ -387,13 +391,23 @@ function renderBusiness(data) {
 }
 
 let draft;
-function movement(kind,item="",amount=null) {
+function movement(kind,item="",amount=null,prediction=null) {
   const adjust = kind==="adjust";
-  draft={kind,request_id:crypto.randomUUID(),revision:dashboard.capital.revision};
+  el("incidentField").hidden=kind!=="incident";
+  el("incident").required=kind==="incident";
+  el("incident").value="";
+  el("strategyField").hidden=kind!=="buy";
+  el("strategy").value="rápida";
+  el("amount").parentElement.hidden=kind==="incident";
+  el("amount").disabled=kind==="incident";
+  el("amount").readOnly=kind==="return";
+  draft={kind,prediction,request_id:crypto.randomUUID(),revision:dashboard.capital.revision};
   el("movementTitle").textContent=adjust?"Ajustar capital":kinds[kind]+" · "+(item||"nueva unidad");
   el("movementNote").textContent=adjust?
     "El capital inicial es una referencia histórica. Solo el disponible limita las compras. Este ajuste no cuenta como beneficio.":
     "Registra el importe efectivo una sola vez. No se ejecutan compras ni pagos externos.";
+  if(kind==="return") el("movementNote").textContent="Se descontará el ingreso íntegro y se reabrirá la unidad. Las devoluciones vinculadas a ventas de aprendizaje invalidan los modelos anteriores.";
+  if(kind==="buy") el("movementNote").textContent+=prediction?" Se conservará la predicción "+prediction+".":" Sin predicción seleccionada.";
   el("tradeError").textContent="";
   el("initialField").hidden=!adjust;
   el("initial").required=adjust;
@@ -416,6 +430,8 @@ el("movementForm").addEventListener("submit",async event=>{
   const amount=Math.round(Number(el("amount").value)*100);
   const change=kind==="adjust"?{kind,initial:Math.round(Number(el("initial").value)*100),available:amount}:
     {kind,amount,item:el("unit").value};
+  if(kind==="incident") Object.assign(change,{note:el("incident").value,amount:0});
+  if(kind==="buy") Object.assign(change,{strategy:el("strategy").value,prediction:draft.prediction});
   el("confirmTrade").disabled=true;
   try {
     await api("movements","POST",{request_id,revision,action:change});

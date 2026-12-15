@@ -17,6 +17,13 @@ class Followup:
     asking: int
 
 
+def conditional(cohort, age):
+    """Residual lifetime at a confirmed follow-up landmark, excluding the focal censor."""
+    return estimate(
+        [Followup(r.days - age, r.sold, r.asking) for r in cohort if r.days > age]
+    )
+
+
 def estimate(cohort):
     """Kaplan–Meier with pointwise log-log Greenwood bands and support gates."""
     n = len(cohort)

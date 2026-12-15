@@ -61,7 +61,15 @@ class Fleet:
                     "SELECT query,demand,roi,hits,runs,cursor,capped FROM browse_progress"
                 )
             }
-            job = discovery.select(pool, last, now, tick, cfg.exploration, bonuses)
+            recent_jobs = [
+                r[0]
+                for r in db.execute(
+                    "SELECT query FROM browse_calls ORDER BY seq DESC LIMIT 2"
+                )
+            ]
+            job = discovery.select(
+                pool, last, now, tick, cfg.exploration, bonuses, recent_jobs
+            )
             if job:
                 self.offset = pagination.resume(
                     db, job, self.browse.signature(job, cfg, cash), cfg, now

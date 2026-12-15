@@ -117,3 +117,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#006954}
 .sampleBar meter{flex:1;min-width:30px}
 .sampleBar strong{margin:0 0 0 auto;white-space:nowrap}
 #pageReport{overflow-wrap:anywhere;max-height:300px;overflow:auto}
+#performance,#simulator,#stock,#alerts{overflow-wrap:anywhere;min-width:0}
+#performance small,#stock small,#simulator strong,#alerts small{display:block;margin:6px 0}
+#replayFile{max-width:100%;min-width:0}
+#simulator label,#simulator form{min-width:0;max-width:100%}
+#reasonDialog input:not([type=checkbox]){width:100%}

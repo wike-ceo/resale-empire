@@ -16,10 +16,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from security import authorized
 
 from .adapters import Telegram
+from .commercial import Decision
 from .domain import Settings
 from .finance import Conflict, Movement
 from .intelligence import Intelligence, OpenAI
+from .learning import ModelChange
 from .monitor import Monitor
+from .simulation import Replay, Scenario, compare
 from .sources import configured, database_path
 from .storage import Store
 
@@ -27,7 +30,15 @@ Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-PUBLIC = {"/", "/app.js", "/tracking.js", "/analytics.js", "/style.css", "/health"}
+PUBLIC = {
+    "/",
+    "/app.js",
+    "/tracking.js",
+    "/analytics.js",
+    "/commercial.js",
+    "/style.css",
+    "/health",
+}
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src https://i.ebayimg.com https://cdn.wallapop.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
@@ -96,7 +107,9 @@ def create_app():
         headers = request.headers
         origin = headers.get("origin")
         if (
-            origin is not None and origin != str(request.base_url).rstrip("/")
+            len(headers.getlist("origin")) > 1
+            or origin is not None
+            and origin != str(request.base_url).rstrip("/")
         ) or headers.get("sec-fetch-site") == "cross-site":
             return problem(403)
         private = request.url.path not in PUBLIC or request.method != "GET"
@@ -108,15 +121,27 @@ def create_app():
         if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
             size = headers.get("content-length", "")
             if (
-                not size.isdecimal()
+                len(headers.getlist("content-length")) != 1
+                or not size.isdecimal()
                 or len(size) > 6
                 or int(size) > 65536
                 or "transfer-encoding" in headers
             ):
                 return problem(413)
             if (
-                request.method == "PUT" or request.url.path == "/api/movements"
-            ) and headers.get("content-type", "").split(";")[0] != "application/json":
+                request.method == "PUT"
+                or request.url.path
+                in {
+                    "/api/movements",
+                    "/api/decisions",
+                    "/api/models",
+                    "/api/simulate",
+                    "/api/capital",
+                }
+            ) and (
+                len(headers.getlist("content-type")) != 1
+                or headers.get("content-type", "").split(";")[0] != "application/json"
+            ):
                 return problem(415)
         try:
             response = await call_next(request)
@@ -142,6 +167,10 @@ def create_app():
     @app.get("/analytics.js")
     def analytics_script():
         return FileResponse(STATIC / "analytics.js", media_type="text/javascript")
+
+    @app.get("/commercial.js")
+    def commercial_script():
+        return FileResponse(STATIC / "commercial.js", media_type="text/javascript")
 
     @app.get("/tracking.js")
     def tracking_script():
@@ -185,6 +214,39 @@ def create_app():
         monitor.revision += 1
         monitor.wake.set()
         return account
+
+    @app.post("/api/decisions")
+    async def decision(cmd: Decision):
+        try:
+            await asyncio.to_thread(store.decide, cmd)
+        except Conflict:
+            return problem(409)
+        monitor.revision += 1
+        monitor.wake.set()
+        return {"ok": True}
+
+    @app.post("/api/models")
+    async def models(cmd: ModelChange):
+        try:
+            result = await asyncio.to_thread(store.change_model, cmd)
+        except Conflict:
+            return problem(409)
+        monitor.revision += 1
+        monitor.wake.set()
+        return result
+
+    @app.post("/api/simulate")
+    def simulate(data: Replay):
+        return compare(data)
+
+    scenario_lock = asyncio.Lock()
+
+    @app.post("/api/capital")
+    async def capital(data: Scenario):
+        if scenario_lock.locked():
+            return problem(429)
+        async with scenario_lock:
+            return await asyncio.to_thread(store.scenarios, data.amount)
 
     @app.get("/api/history/{key}")
     def history(

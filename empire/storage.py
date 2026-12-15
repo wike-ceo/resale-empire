@@ -9,8 +9,19 @@ from pathlib import Path
 
 from security import notification_text
 
-from . import catalog, cohorts, demand, discovery, finance, intelligence, pagination
+from . import (
+    catalog,
+    cohorts,
+    commercial,
+    demand,
+    discovery,
+    finance,
+    intelligence,
+    learning,
+    pagination,
+)
 from .domain import Listing, Settings, State
+from .survival import estimate
 
 SCHEMA = """
 BEGIN IMMEDIATE;
@@ -114,12 +125,15 @@ class Store:
                 1
             ]:
                 raise RuntimeError("Versión de análisis incompatible")
+            commercial.migrate(db)
 
     @contextmanager
     def connection(self):
         with closing(sqlite3.connect(self.path, timeout=3)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA recursive_triggers=ON")
             with db:
                 yield db
 
@@ -165,8 +179,58 @@ class Store:
     def movement(self, operation: finance.Movement):
         with self.connection() as db:
             result = finance.apply(db, operation)
+            if db.total_changes == 0:  # Retry already acknowledged by the journal.
+                return result
+            if (
+                operation.action.kind == "sell"
+                and result["revision"] == operation.revision + 1
+            ):
+                count = db.execute(
+                    "SELECT COUNT(*) FROM inventory JOIN purchases USING(item) WHERE sold IS NOT NULL AND prediction IS NOT NULL AND origin='observado'"
+                ).fetchone()[0]
+                if count >= 20 and count % 5 == 0:
+                    learning.propose(db)
             db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
             return result
+
+    def scenarios(self, amount):
+        results = []
+        with self.connection() as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            cfg = self.settings(db)
+            items = self.live_items(db)
+            for cash in sorted(
+                {10000, 25000, 50000, 100000, 200000, 500000, 1000000, amount}
+            ):
+                values = catalog.analyze(db, items, cfg, cash=cash)
+                report = demand.analyze(
+                    db, items, values, cfg, cash, set(), benchmark=True
+                )
+                portfolios = {}
+                for origin, plan in report["portfolios"].items():
+                    portfolios[origin] = {
+                        k: v
+                        for k, v in plan.items()
+                        if k
+                        not in (
+                            "picks",
+                            "best_single",
+                            "recovery_curve",
+                            "correlations",
+                        )
+                    }
+                    portfolios[origin]["units"] = len(plan["picks"])
+                results.append({"cash": cash, "portfolios": portfolios})
+        return results
+
+    def decide(self, cmd):
+        with self.connection() as db:
+            commercial.decide(db, cmd)
+
+    def change_model(self, cmd):
+        with self.connection() as db:
+            return learning.change(db, cmd)
 
     @staticmethod
     def items(db):
@@ -231,12 +295,12 @@ class Store:
         received = {item.external_id: item for item in snapshot}
         if len(received) != len(snapshot):
             raise ValueError("Identificador duplicado en origen")
-        observed = datetime.now(UTC).isoformat()
         notifications = []
         new_alerts = set()
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             cfg = self.settings(db)
+            observed = datetime.now(UTC).isoformat()
             previous = self.live_items(db, received)
             complete = getattr(snapshot, "complete", None)
             query = getattr(snapshot, "query", None)
@@ -280,6 +344,24 @@ class Store:
             present = {item.external_id for item in snapshot}
             catalog.record_sales(db, getattr(snapshot, "sale_sources", snapshot))
             values = catalog.analyze(db, previous | received, cfg)
+            # Register the entire batch before computing any frozen outcome.
+            for key, item in received.items():
+                value = values[key]
+                if (
+                    key in present
+                    and not value["duplicate"]
+                    and not value["risk"]
+                    and item.origin != "sandbox"
+                ):
+                    cohorts.append(
+                        db,
+                        item,
+                        value["identity"],
+                        datetime.fromisoformat(observed).timestamp(),
+                        item.feed,
+                    )
+            samples = None
+            models = learning.pair(db)
             for key, item in received.items():
                 value = values[key]
                 prior = previous.get(key)
@@ -314,19 +396,6 @@ class Store:
                         prior.state if prior and prior.state != item.state else None,
                     ),
                 )
-                if (
-                    key in present
-                    and not value["duplicate"]
-                    and not value["risk"]
-                    and item.origin != "sandbox"
-                ):
-                    cohorts.append(
-                        db,
-                        item,
-                        value["identity"],
-                        datetime.fromisoformat(observed).timestamp(),
-                        item.feed,
-                    )
                 if value["opportunity"]:
                     # Re-alert only on a new low, not a rebound or oscillation.
                     if db.execute(
@@ -353,12 +422,40 @@ class Store:
                         ),
                     )
                     if cursor.rowcount:
+                        if samples is None:
+                            samples = cohorts.cohorts(
+                                db, datetime.fromisoformat(observed).timestamp()
+                            )
+                        commercial.freeze(
+                            db,
+                            cursor.lastrowid,
+                            item,
+                            value,
+                            cfg,
+                            observed,
+                            models,
+                            estimate(samples[value["identity"]]),
+                        )
                         new_alerts.add(key)
                         notifications.append(self.message(item, value))
                         if self.queue_enabled and cfg.notifications:
                             db.execute(
                                 "INSERT INTO outbox(seq) VALUES(?)", (cursor.lastrowid,)
                             )
+            for unit, identity in db.execute(
+                "SELECT item,identity FROM inventory JOIN purchases USING(item) WHERE sold IS NULL"
+            ):
+                v = values.get(unit)
+                if (
+                    v
+                    and identity == json.dumps(v["identity"])
+                    and v["comparable_count"] >= 3
+                    and v["estimate"] is not None
+                ):
+                    db.execute(
+                        "INSERT OR REPLACE INTO marks VALUES(?,?,?)",
+                        (unit, observed[:10], v["estimate"]),
+                    )
             current_supply = {
                 values[key]["identity"]: values[key]["supply"] for key in received
             }
@@ -427,7 +524,7 @@ class Store:
     def delivered(self, seq, attempts, status):
         with self.connection() as db:
             db.execute(
-                "UPDATE outbox SET status=?, attempts=?,due=? WHERE seq=?",
+                "UPDATE outbox SET status=?, attempts=?,due=? WHERE seq=? AND status='pending'",
                 (
                     status,
                     attempts,
@@ -552,9 +649,14 @@ class Store:
                 )
             ]
             for alert in alerts:
+                commercial.attach(db, alert)
                 if alert["detail"]:
                     alert["detail"] = json.loads(alert["detail"])
+            stock = list(finance.inventory(db, stock_page, size))
+            performance = commercial.performance(db, stock, values, cfg)
             return {
+                "performance": performance,
+                "models": learning.report(db),
                 "analytics": intelligence_report,
                 "coverage": pagination.summary(db),
                 "watches": watches,
@@ -565,6 +667,10 @@ class Store:
                     (time.time() - 86400,),
                 ).fetchone()[0],
                 "ai_stats": intelligence.stats(db),
+                "ai_unreported": db.execute(
+                    "SELECT count(*) FROM ai_calls WHERE tokens=0 AND month=?",
+                    (datetime.now(UTC).strftime("%Y-%m"),),
+                ).fetchone()[0],
                 "settings": cfg.model_dump(mode="json"),
                 "rows": selected,
                 "total": len(rows),
@@ -577,7 +683,7 @@ class Store:
                 ),
                 "capital": account,
                 "limits": finance.limits(cfg, account["available"]),
-                "inventory": list(finance.inventory(db, stock_page, size)),
+                "inventory": stock,
                 "journal": [
                     dict(r)
                     for r in db.execute(

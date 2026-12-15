@@ -47,7 +47,7 @@ def record(db, job, page, values, new_alerts):
     demand = max((v["comparable_count"] for v in current), default=0)
     roi = max([0] + [v["roi"] for v in current if v["opportunity"]])
     cursor = page["offset"] + 50 if more else 0
-    capped = cursor >= page["limit"] or stalled
+    capped = cursor >= page["limit"] or stalled or page.get("short_page", False)
     db.execute(
         """INSERT OR REPLACE INTO browse_progress
         (query,term,signature,cursor,total,started,seen,partial,runs,hits,demand,roi,last_page,updated,capped)

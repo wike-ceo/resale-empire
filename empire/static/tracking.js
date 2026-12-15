@@ -1,5 +1,7 @@
 // Configuration is serialized explicitly. No secrets enter these controls.
 const trackingLabels = {
+  product_limit:"Exposición por producto (€)", category_limit:"Exposición por categoría (€)",
+  risk_budget:"Tope de riesgo ponderado (€)", holding_daily:"Mantenimiento diario por unidad (€)", stress_percent:"Caída simulada de la salida neta (%)",
   commission_bps:"Comisión de venta (%)",depreciation_bps:"Depreciación prevista (%)",
   hurdle_bps:"Coste de oportunidad a 30 días (%)",browse_pages:"Páginas por búsqueda eBay",
   allocation:"Tope acumulado para nuevas compras (€)",
@@ -13,9 +15,9 @@ const trackingLabels = {
   minimum:"Mínimo (€)", maximum:"Máximo (€)", budget:"Coste máximo (€)",
   min_profit:"Beneficio mínimo (€)", min_roi_bps:"ROI mínimo (%)"
 };
-const policyKeys=["commission_bps","depreciation_bps","hurdle_bps","browse_pages","discovery","exploration","candidates","browse_interval","browse_daily","ai","ai_daily","ai_budget","ai_reserve","ai_photos"];
-const moneyFields=["commission_bps","depreciation_bps","hurdle_bps","allocation","ai_budget","ai_reserve","minimum","maximum","budget","min_profit","min_roi_bps"];
-const bounds={commission_bps:[0,100],depreciation_bps:[0,100],hurdle_bps:[0,100],browse_pages:[1,200],exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
+const policyKeys=["category_limit","product_limit","risk_budget","holding_daily","stress_percent","commission_bps","depreciation_bps","hurdle_bps","browse_pages","discovery","exploration","candidates","browse_interval","browse_daily","ai","ai_daily","ai_budget","ai_reserve","ai_photos"];
+const moneyFields=["category_limit","product_limit","risk_budget","holding_daily","commission_bps","depreciation_bps","hurdle_bps","allocation","ai_budget","ai_reserve","minimum","maximum","budget","min_profit","min_roi_bps"];
+const bounds={stress_percent:[0,100],commission_bps:[0,100],depreciation_bps:[0,100],hurdle_bps:[0,100],browse_pages:[1,200],exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
 function policyInput(key,value,required=true) {
   const box=node("label",trackingLabels[key]);
   const options=key==="platform"?{all:"Todas",wallapop:"Wallapop",ebay:"eBay",demo:"Demo"}:
@@ -58,14 +60,14 @@ function addRow(search,data={}) {
   const row=node("div","");
   row.className="ruleRow";
   const values=search?{query:"",category:"",category_id:"",interval:300,platform:"all",experimental:false,...data}:
-    {category:"",allocation:null,minimum:null,maximum:null,budget:null,min_profit:null,min_roi_bps:null,...data};
+    {category:"",product_limit:null,category_limit:null,allocation:null,minimum:null,maximum:null,budget:null,min_profit:null,min_roi_bps:null,...data};
   for (const [k,v] of Object.entries(values)) row.append(policyInput(k,v,search));
   row.append(action("Quitar",()=>row.remove()));
   el(search?"searchRows":"limitRows").append(row);
 }
 
 function editPolicy(cfg) {
-  el("policy").replaceChildren(...policyKeys.map(k=>policyInput(k,cfg[k])));
+  el("policy").replaceChildren(...policyKeys.map(k=>policyInput(k,cfg[k],!["category_limit","product_limit","risk_budget"].includes(k))));
   el("searchRows").replaceChildren();
   el("limitRows").replaceChildren();
   for (const q of cfg.searches) addRow(true,q);
@@ -86,7 +88,7 @@ function renderTracking(data) {
   const {health,ai_stats:ai,settings}=data;
   el("usage").textContent="eBay "+health.ebay_mode+" · "+data.browse_usage+"/"+settings.browse_daily+
     " consultas en 24 h · IA "+(settings.ai==="rules"?"local":health.ai_available?"OpenAI":"sin clave")+
-    " · Mes: "+ai.calls+" llamadas · "+ai.tokens+" tokens · "+money(ai.reserved)+" de "+money(settings.ai_budget)+
+    " · Mes: "+ai.calls+" llamadas · "+ai.tokens+" tokens comunicados · "+data.ai_unreported+" llamadas sin consumo informado · "+money(ai.reserved)+" de "+money(settings.ai_budget)+
     " reservados · "+ai.failures+" errores · "+ai.hits+" aciertos de caché acumulados";
   el("sources").replaceChildren(...data.connectors.map(c=>node("p",
     [c.name,date(c.stamp),c.calls+" ciclos",c.items+" resultados",c.ms+" ms",c.failures+" fallos",c.partial?"ventana parcial":"",c.error].filter(Boolean).join(" · "))));
@@ -104,6 +106,7 @@ function renderTracking(data) {
       node("small",c.origin+" · "+(q.experimental?"Experimental":"Consolidada")),
       node("p",c.sales+" ventas · "+(c.active==null?"oferta desconocida":c.active+" activos")+" · Liquidez "+c.liquidity+"/100"),
       node("small","Margen estimado "+money(c.margin)+" · "+(c.affordable==null?"Sin precio de compra":c.affordable?"Dentro del límite":"Fuera de rango")));
+    row.append(node("small",[c.coverage,c.sample_fraction==null?"Cobertura desconocida":"Ventana "+percent(c.sample_fraction),"Evidencia "+c.quality+"/100",c.frequency+" oportunidades en 90 días",c.personal+" cierres personales",c.personal_roi==null?"":"ROI "+c.personal_roi+" %"].filter(Boolean).join(" · ")));
     return row;
   }));
   if (!data.discovery.length) el("prospects").append(node("p",settings.discovery?"Esperando candidatos.":"Descubrimiento desactivado."));

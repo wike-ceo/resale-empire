@@ -169,8 +169,37 @@ def exercise(browser, base, token, width):
         )
     expect(page.locator("#stock")).to_contain_text("Beneficio 20,00")
     expect(page.locator("#cashChart canvas")).to_be_visible()
+    page.locator("#performance summary").click()
+    expect(page.locator("#results")).to_contain_text("ROI")
+    page.get_by_role("button", name="Evaluar candidato").click()
+    expect(page.locator("#modelStatus")).to_contain_text("insuficientes")
+    page.locator("#simulator summary").click()
+    page.locator("#capitalForm button").click()
+    expect(page.locator("#scenarios")).to_contain_text("Brecha de utilidad")
+    from tests.test_strategies import history
+
+    page.locator("#replayFile").set_input_files(
+        {
+            "name": "test.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(history()).encode(),
+        }
+    )
+    page.locator("#replayForm button").click()
+    expect(page.locator("#replayResult")).to_contain_text("Reinvertir")
+    for kind, expected in (("Descartar", "Reabrir"), ("Reabrir", "Descartar")):
+        page.get_by_role("button", name=kind, exact=True).click()
+        page.locator("#reason").fill("Revisión local")
+        page.locator("#reasonForm button").last.click()
+        expect(page.get_by_role("button", name=expected, exact=True)).to_be_visible()
+    page.locator("#stock").get_by_role("button", name="Incidencia").first.click()
+    page.locator("#incident").fill("Prueba local")
+    page.locator("#confirmTrade").click()
+    expect(page.locator("#stock")).to_contain_text("Prueba local")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#exit").click()
+    expect(page.locator("#replayResult")).to_be_empty()
+    expect(page.locator("#results")).to_be_empty()
     expect(page.locator("#login")).to_be_visible()
     assert token not in page.content()
     assert page.evaluate("localStorage.length + sessionStorage.length") == 0

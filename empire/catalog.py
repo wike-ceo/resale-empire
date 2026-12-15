@@ -98,7 +98,7 @@ def identify(items, identities):
     return matched
 
 
-def analyze(db, items, cfg):
+def analyze(db, items, cfg, *, cash=None):
     """Build the product index once per snapshot instead of querying for each ad."""
     sales = defaultdict(list)
     for row in db.execute("SELECT product,body FROM sales"):
@@ -147,7 +147,7 @@ def analyze(db, items, cfg):
             k: json.loads(body)
             for k, body in db.execute("SELECT digest,body FROM ai_cache")
         }
-    cash = balance(db)["available"]
+    cash = balance(db)["available"] if cash is None else cash
     values = {}
     samples = {}
     for key, item in items.items():
@@ -193,6 +193,9 @@ def analyze(db, items, cfg):
         if value["owned"] or value["duplicate"] or value["risk"]:
             value["opportunity"] = False
         values[key] = value
+    from .commercial import annotate
+
+    annotate(db, items, values, cfg, cash)
     return values
 
 

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/analytics.js"></script>
   <script defer src="/tracking.js"></script>
+  <script defer src="/commercial.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -40,6 +41,23 @@
     <details id="intelligence"><summary>Demanda, liquidez y asignación de capital</summary>
       <div id="analytics"></div>
     </details>
+    <details id="performance"><summary>Rendimiento, inventario y aprendizaje</summary>
+      <div id="results"></div>
+      <h3>Versiones y evaluación cronológica</h3>
+      <p>La evaluación requiere ventas personales vinculadas. Cada activación o restauración se confirma manualmente.</p>
+      <div id="models"></div><p id="modelStatus" role="status"></p>
+    </details>
+    <details id="simulator"><summary>Escenarios y simulación independiente</summary>
+      <p>Las simulaciones usan caja virtual. No generan movimientos ni entrenan modelos.</p>
+      <form id="capitalForm" class="controls"><label>Saldo adicional a comparar (€)<input type="number" step="0.01" min="0.01" max="1000000" required value="10000" id="virtualCash"></label>
+      <button>Comparar capitales</button></form>
+      <div id="scenarios" role="status"></div>
+      <h3>Reproducción cronológica</h3>
+      <p>Archivo JSON de eventos según IMPORTS.md. Importes del archivo en céntimos. Para más de 64 KiB utiliza la herramienta local.</p>
+      <form id="replayForm"><label>Histórico local<input type="file" id="replayFile" accept=".json" required></label>
+        <button>Simular estrategias</button></form>
+      <div id="replayResult" role="status"></div>
+    </details>
     <details id="tracking"><summary>Seguimiento y descubrimiento</summary>
       <p id="usage"></p><div id="sources"></div><div id="pageReport"></div>
       <h3>Candidatos de búsqueda</h3><div id="prospects"></div>
@@ -63,11 +81,20 @@
   </section>
   <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div><div class="controls" id="historyPager"></div>
       <h3>Ventas del producto</h3><div id="sales" class="scroll"></div><div class="controls" id="salePager"></div></dialog>
+  <dialog id="reasonDialog"><form id="reasonForm">
+    <h2 id="reasonTitle"></h2>
+    <label>Motivo<input id="reason" minlength="3" maxlength="200" required></label>
+    <label id="experimentalField"><input id="experimental" type="checkbox">Acepto activar un modelo experimental sin mejora demostrada</label>
+    <p role="alert" id="reasonError"></p>
+    <button id="cancelReason" type="button">Cancelar</button><button>Confirmar</button>
+  </form></dialog>
   <dialog id="movement"><form id="movementForm">
     <h2 id="movementTitle"></h2>
     <p id="movementNote"></p>
     <label id="initialField">Capital inicial (€)<input type="number" step="0.01" min="0" max="1000000" id="initial"></label>
     <label id="itemField">Identificador único de la unidad<input id="unit" maxlength="80" pattern="[A-Za-z0-9_\-]+"></label>
+    <label id="strategyField">Estrategia de reventa<select id="strategy"><option>rápida</option><option>equilibrada</option><option>margen</option></select></label>
+    <label id="incidentField">Descripción de la incidencia<input id="incident" minlength="3" maxlength="240"></label>
     <label><span id="amountLabel">Importe (€)</span><input type="number" step="0.01" min="0" max="1000000" id="amount" required></label>
     <p role="alert" id="tradeError"></p>
     <div class="controls"><button type="button" id="cancelTrade">Cancelar</button><button class="primary" id="confirmTrade">Registrar</button></div>
@@ -81,6 +108,7 @@
     <div id="limitRows"></div><button id="addLimit" type="button">Añadir categoría</button>
     <h3>Descubrimiento y análisis opcional</h3>
     <p>La IA externa requiere clave y presupuesto. Puede enviar título y descripción al proveedor. Las fotos requieren autorización adicional. La reserva es un límite contable por llamada.</p>
+    <p>Los límites de exposición incluyen el coste acumulado del inventario abierto. Déjalos vacíos para no imponer un tope. El riesgo se aproxima con el coste ponderado por la penalización.</p>
     <p>La comisión porcentual se suma al gasto fijo de venta. La depreciación reduce la reventa estimada. El coste de oportunidad mensual solo interviene en la asignación.</p><div id="policy"></div><p id="invalid" role="alert"></p>
     <div class="controls"><button type="button" id="cancel">Cancelar</button><button class="primary">Guardar</button></div>
   </form></dialog>

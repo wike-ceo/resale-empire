@@ -155,6 +155,8 @@ class Search(Model):
 
 
 class CategoryLimit(Model):
+    product_limit: Money | None = None
+    category_limit: Money | None = None
     allocation: Money | None = None
     minimum: Money | None = None
     maximum: Money | None = None
@@ -174,6 +176,11 @@ class CategoryLimit(Model):
 
 
 class Settings(Model):
+    product_limit: Money | None = None
+    category_limit: Money | None = None
+    holding_daily: Money = 0
+    stress_percent: Weight = 25
+    risk_budget: Money | None = None
     commission_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
     depreciation_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
     hurdle_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0

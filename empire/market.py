@@ -239,6 +239,13 @@ def valuation(
         "stability": round(100 * prices[0] / prices[-1]) if len(prices) >= 3 else None,
         "cost": cost,
         "estimate": estimate,
+        "targets": [
+            estimate,
+            prices[(len(prices) - 1) // 2],
+            prices[(3 * (len(prices) - 1) + 3) // 4],
+        ]
+        if prices
+        else [],
         "deductions": deductions(estimate, cfg) if estimate is not None else None,
         "margin": margin,
         "typical": typical,
