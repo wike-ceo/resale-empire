@@ -22,6 +22,7 @@ def identify(data, platform):
     if (
         data.get("origin", "observado") != "observado"
         or data.get("platform", platform) != platform
+        or data.get("feed", "file") != "file"
     ):
         raise ValueError("Origen incoherente")
     item = Listing.model_validate({**data, "platform": platform, "origin": "observado"})
@@ -72,9 +73,12 @@ class EbayExport:
             if len(rows) >= 1000 or None in raw or None in raw.values():
                 raise ValueError("Datos truncados")
             row = {k: v for k, v in raw.items() if v or k in required}
-            for field in ("price", "favorites", "sale_price"):
+            for field in ("price", "favorites", "sale_price", "delivery"):
                 if field in row:
                     row[field] = int(row[field])
+            for field in ("defects", "accessories", "category_ids"):
+                if field in row:
+                    row[field] = json.loads(row[field])
             if "price_confirmed" in row:
                 if row["price_confirmed"] not in ("true", "false"):
                     raise ValueError("Confirmación inválida")
@@ -98,20 +102,36 @@ class Combined:
 
 
 def database_path(env):
-    market = env.get("RESALE_WALLAPOP_JSON") or env.get("RESALE_EBAY_CSV")
+    if env.get("RESALE_EBAY_MODE") == "sandbox":
+        return Path(env.get("RESALE_DB", "data/sandbox.sqlite3"))
+    market = (
+        env.get("RESALE_WALLAPOP_JSON")
+        or env.get("RESALE_EBAY_CSV")
+        or env.get("RESALE_EBAY_MODE") == "production"
+    )
     return Path(
         env.get("RESALE_DB", "data/market.sqlite3" if market else "data/empire.sqlite3")
     )
 
 
-def configured(env, demo):
-    sources = []
+def configured(env, demo, store):
+    from .ebay import Browse
+    from .fleet import Fleet
+
+    mode = env.get("RESALE_EBAY_MODE", "off")
+    browse = None
+    if mode != "off":
+        prefix = "RESALE_EBAY_" + mode.upper()
+        browse = Browse(mode, env.get(prefix + "_ID"), env.get(prefix + "_SECRET"))
+    sources = {}
     for name, adapter in (
         ("RESALE_WALLAPOP_JSON", WallapopExport),
         ("RESALE_EBAY_CSV", EbayExport),
     ):
         if env.get(name):
-            sources.append(adapter(Path(env[name])))
-    if sources:
-        return Combined(*sources)
-    return Fixtures(Path(env.get("RESALE_FIXTURES", demo)))
+            sources["ebay" if adapter is EbayExport else "wallapop"] = adapter(
+                Path(env[name])
+            )
+    if not sources and not browse:
+        sources["demo"] = Fixtures(Path(env.get("RESALE_FIXTURES", demo)))
+    return Fleet(store, sources, browse)

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Resale Empire · Monitor</title>
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/tracking.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -35,6 +36,10 @@
       <div><small>Coste máximo por operación</small><strong id="budget"></strong></div>
     </div>
     <p id="health" role="status"></p>
+    <details id="tracking"><summary>Seguimiento y descubrimiento</summary>
+      <p id="usage"></p><div id="sources"></div>
+      <h3>Candidatos de búsqueda</h3><div id="prospects"></div>
+    </details>
     <div class="tools"><details><summary id="stockTitle">Inventario</summary>
       <div class="controls"><button id="addTrade">Registrar compra manual</button></div>
       <div id="stock"></div><div class="controls" id="stockPager"></div>
@@ -48,8 +53,8 @@
     </details>
     </div><details open><summary id="alertTitle">Alertas</summary><small id="queue"></small><div id="alerts"></div><div class="controls" id="alertPager"></div></details>
     <div class="bar"><h2 id="matches">Anuncios</h2><div class="controls">
-      <select aria-label="Mostrar" id="mode"><option value="all">Todo el mercado filtrado</option><option value="in_range">Dentro del rango</option><option value="opportunity">Oportunidades</option></select>
-      <select aria-label="Orden" id="order"><option value="score">Puntuación</option><option value="margin">Beneficio</option><option value="liquidity">Liquidez</option><option value="risk">Menor riesgo</option><option value="confidence">Confianza</option></select>
+      <select id="watch" aria-label="Búsqueda"></select><select aria-label="Mostrar" id="mode"><option value="all">Todo el mercado filtrado</option><option value="in_range">Dentro del rango</option><option value="opportunity">Oportunidades</option></select>
+      <select aria-label="Orden" id="order"><option value="score">Puntuación</option><option value="new">Más recientes</option><option value="margin">Beneficio</option><option value="liquidity">Liquidez</option><option value="risk">Menor riesgo</option><option value="confidence">Confianza</option></select>
     </div></div><section id="cards"></section><div class="controls" id="pager"></div>
   </section>
   <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div><div class="controls" id="historyPager"></div>
@@ -65,7 +70,14 @@
   </form></dialog>
   <dialog id="settings"><form id="config"><h2>Configuración</h2>
     <p>Importes en euros. Separa las listas con comas o déjalas vacías para incluir todo.</p>
-    <div id="fields"></div><p id="invalid" role="alert"></p>
+    <div id="fields"></div>
+    <h3>Búsquedas independientes</h3><div id="searchRows"></div>
+    <button id="addSearch" type="button">Añadir búsqueda</button>
+    <h3>Límites por categoría</h3><p>Los campos vacíos heredan los límites generales.</p>
+    <div id="limitRows"></div><button id="addLimit" type="button">Añadir categoría</button>
+    <h3>Descubrimiento y análisis opcional</h3>
+    <p>La IA externa requiere clave y presupuesto. Puede enviar título y descripción al proveedor. Las fotos requieren autorización adicional. La reserva es un límite contable por llamada.</p>
+    <div id="policy"></div><p id="invalid" role="alert"></p>
     <div class="controls"><button type="button" id="cancel">Cancelar</button><button class="primary">Guardar</button></div>
   </form></dialog>
 </main>

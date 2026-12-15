@@ -18,13 +18,35 @@ def normalize(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", ascii_folded))
 
 
+def scope(cfg, category):
+    for name, rule in cfg.category_limits.items():
+        if normalize(name) == normalize(category):
+            return cfg.model_copy(update=rule.model_dump(exclude_none=True))
+    return cfg
+
+
 def product(item):
+    variant = normalize(item.variant or "")
+    traits = (
+        normalize(item.condition or ""),
+        normalize(item.version or ""),
+        normalize(item.warranty or ""),
+        sorted(normalize(a) for a in item.accessories),
+        sorted(normalize(d) for d in item.defects),
+    )
+    if any(traits):
+        labels = ("estado", "versión", "garantía", "accesorios", "daños")
+        variant += " | " + " · ".join(
+            f"{label}: {', '.join(val) if isinstance(val, list) else val}"
+            for label, val in zip(labels, traits, strict=True)
+            if val
+        )
     return (
         item.origin,
         normalize(item.category),
         normalize(item.brand or ""),
         normalize(item.model) if item.model else normalize(item.title),
-        normalize(item.variant or ""),
+        variant,
     )
 
 
@@ -113,9 +135,13 @@ def market_sample(item: Listing):
 def valuation(
     item: Listing, cfg: Settings, available: int, supply: int, *, sample=None
 ):
+    cfg = scope(cfg, item.category)
+    if item.delivery is not None:
+        cfg = cfg.model_copy(update={"shipping": max(item.delivery, cfg.shipping)})
     prices, days, typical, trend = sample if sample is not None else market_sample(item)
     status, hints, risk = signals(item, typical)
     text = normalize(item.title + " " + item.description)
+    risk.extend(item.defects)
     risk.extend(w for w in cfg.risk_words if normalize(w) and normalize(w) in text)
     matches = (
         normalize(cfg.query) in text
@@ -165,8 +191,9 @@ def valuation(
     score = sum(components[k] * w for k, w in weights.items()) // sum(weights.values())
     confidence = "baja"
     if reliable:
-        confidence = "simulada" if item.origin == "sintético" else "alta"
+        confidence = "alta" if item.origin == "observado" else "simulada"
     return {
+        "stability": round(100 * prices[0] / prices[-1]) if len(prices) >= 3 else None,
         "cost": cost,
         "estimate": estimate,
         "margin": margin,

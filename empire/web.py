@@ -18,6 +18,7 @@ from security import authorized
 from .adapters import Telegram
 from .domain import Settings
 from .finance import Conflict, Movement
+from .intelligence import Intelligence, OpenAI
 from .monitor import Monitor
 from .sources import configured, database_path
 from .storage import Store
@@ -26,9 +27,9 @@ Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-PUBLIC = {"/", "/app.js", "/style.css", "/health"}
+PUBLIC = {"/", "/app.js", "/tracking.js", "/style.css", "/health"}
 HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src https://i.ebayimg.com https://cdn.wallapop.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
@@ -48,7 +49,10 @@ def create_app():
             "Configura RESALE_TOKEN (32-128 caracteres base64url sin relleno)"
         )
     database = database_path(os.environ)
-    source = configured(os.environ, ROOT.parent / "fixtures/demo.json")
+    store = Store(database, initial_minimum=1000)
+    source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
+    api_key = os.environ.get("RESALE_OPENAI_KEY")
+    ai = Intelligence(store, OpenAI(api_key) if api_key else None)
     transport = notifier = None
     if os.environ.get("RESALE_TELEGRAM_ENABLED") == "1":
         transport = httpx.AsyncHTTPTransport(trust_env=False)
@@ -57,7 +61,7 @@ def create_app():
             os.environ.get("RESALE_CHAT_ID", ""),
             transport,
         )
-    monitor = Monitor(Store(database), source, notifier)
+    monitor = Monitor(store, source, notifier, ai)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -73,6 +77,8 @@ def create_app():
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)
             await monitor.stop(shutdown=True)
+            if source.browse:
+                await source.browse.client.aclose()
             if transport:
                 await transport.aclose()
 
@@ -133,6 +139,10 @@ def create_app():
     def script():
         return FileResponse(STATIC / "app.js", media_type="text/javascript")
 
+    @app.get("/tracking.js")
+    def tracking_script():
+        return FileResponse(STATIC / "tracking.js", media_type="text/javascript")
+
     @app.get("/style.css")
     def style():
         return FileResponse(STATIC / "style.css")
@@ -147,14 +157,17 @@ def create_app():
         page: Page = 1,
         size: Size = 24,
         mode: Literal["all", "in_range", "opportunity"] = "all",
-        order: Literal["score", "risk", "confidence", "liquidity", "margin"] = "score",
+        order: Literal[
+            "new", "score", "risk", "confidence", "liquidity", "margin"
+        ] = "score",
         alert_page: Page = 1,
         catalog_page: Page = 1,
         stock_page: Page = 1,
+        watch: Annotated[str, Query(max_length=20)] = "",
     ):
         return {
             **monitor.store.dashboard(
-                page, size, mode, order, alert_page, catalog_page, stock_page
+                page, size, mode, order, alert_page, catalog_page, stock_page, watch
             ),
             "health": monitor.status(),
         }

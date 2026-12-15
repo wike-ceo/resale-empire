@@ -21,7 +21,10 @@ class Fixtures:
         if len(body) > 4_000_000:
             raise ValueError("Instantánea demasiado grande")
         rows = SNAPSHOT.validate_json(body)
-        if any(item.origin != "sintético" or item.platform != "demo" for item in rows):
+        if any(
+            item.origin != "sintético" or item.platform != "demo" or item.feed != "file"
+            for item in rows
+        ):
             raise ValueError("La demo solo admite datos sintéticos")
         return rows
 

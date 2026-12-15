@@ -19,6 +19,8 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.enterContext(
             patch.dict(
                 os.environ,
+                RESALE_OPENAI_KEY="",
+                RESALE_EBAY_MODE="off",
                 RESALE_TELEGRAM_ENABLED="0",
                 RESALE_EBAY_CSV="",
                 RESALE_WALLAPOP_JSON="",

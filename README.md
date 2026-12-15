@@ -1,6 +1,8 @@
-# Resale Empire V1.0 · Fase 1 · Inteligencia comercial
+# Resale Empire V1.0 · Fase 2 · Monitorización inteligente multiplataforma
 
 Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. Por defecto, la demo funciona sin cuentas externas, GPU ni modelos de IA. Sin activar conectores, no hay consultas externas, envíos ni compras.
+
+**Novedades de fase 2** · [Guía de monitorización, permisos y límites](MONITORING.md). El panel permite programar búsquedas, explorar categorías, seguir cambios y acotar el consumo de eBay e IA. La demo y los importadores funcionan sin claves de terceros. Los servicios externos se han comprobado con respuestas simuladas. Antes de abrir una base de fase 1, guarda una copia para la migración automática a SQLite v3.
 
 ## Instalación y demo local
 
@@ -37,16 +39,18 @@ Cada petición de movimiento lleva una referencia y la revisión del saldo. Los 
 | Variable de entorno | Uso |
 |---|---|
 | `RESALE_TOKEN` | Obligatoria. De 32 a 128 caracteres base64url sin relleno. Reinicia para rotarla. |
-| `RESALE_DB` | Ruta privada. Por defecto `data/empire.sqlite3` para la demo y `data/market.sqlite3` al activar exportaciones. Mantén separados ambos libros. |
+| `RESALE_DB` | Ruta privada. Por defecto `data/empire.sqlite3` para la demo y `data/market.sqlite3` para producción o exportaciones. El sandbox usa `data/sandbox.sqlite3`. Mantén separados los libros. |
 | `RESALE_FIXTURES` | Archivo sintético local. Por defecto `fixtures/demo.json`. |
 | `RESALE_WALLAPOP_JSON`, `RESALE_EBAY_CSV` | Exportaciones normalizadas y autorizadas. Activar cualquiera sustituye la demo. |
+| `RESALE_EBAY_MODE` | `off` por defecto. Los valores `sandbox` y `production` requieren las claves correspondientes de la [guía](MONITORING.md). |
+| `RESALE_OPENAI_KEY` | Opcional. Requiere selección del proveedor y presupuesto en el panel para llamar al servicio. |
 | `RESALE_TELEGRAM_ENABLED` | Solo el valor `1` activa el transporte externo. |
 | `RESALE_BOT_TOKEN`, `RESALE_CHAT_ID` | Secretos del proceso para Telegram. Se necesitan solo al activar el transporte. |
 
-**Ajustes** guarda los precios mínimo y máximo, coste máximo por operación, reserva, gastos fijos, beneficio mínimo, ROI mínimo, pesos, intervalo, retención y filtros. Se usan euros en la pantalla y céntimos enteros en los contratos. El ROI mínimo se guarda en puntos básicos (1 % equivale a 100). La búsqueda adaptativa aplica estas reglas:
+En bases nuevas el mínimo editable es 10 €. Las bases anteriores conservan el valor guardado. **Ajustes** guarda los precios mínimo y máximo, coste máximo por operación, reserva, gastos fijos, beneficio mínimo, ROI mínimo, pesos, intervalo, retención y filtros. Se usan euros en la pantalla y céntimos enteros en los contratos. El ROI mínimo se guarda en puntos básicos (1 % equivale a 100). La búsqueda adaptativa aplica las siguientes reglas.
 
 - Caja libre = máximo entre cero y disponible menos reserva.
-- Gastos = envío + protección + reparación + venta + otros.
+- Gastos = el mayor entre el envío previsto y la tarifa comunicada + protección + reparación + venta + otros.
 - Techo anunciado = el menor entre el precio máximo y el tope de operación menos gastos. Con adaptación activa el tope se limita también a la caja libre. La reserva se conserva en caja, sin imputarla como gasto.
 - Aunque desactives la adaptación, una operación que exceda la caja libre no dispara alertas. El panel actualiza las valoraciones al guardar. El monitor activo vuelve a consultar. En pausa puedes ejecutar **Consultar ahora** para generar nuevas alertas.
 
@@ -54,9 +58,9 @@ Cada petición de movimiento lleva una referencia y la revisión del saldo. Los 
 
 ### Cómo se valora el mercado
 
-La identidad combina origen, categoría, marca, modelo y variante normalizados. Cuando falta el modelo, una coincidencia completa y unívoca del título con una identidad conocida se marca como inferida. La demo y los datos observados tienen conjuntos de comparables distintos. El indicador de popularidad compara favoritos cuando hay tres anuncios con ese dato. La competencia cuenta precios confirmados inferiores. **Mercado y categorías** destaca también márgenes positivos antes de aplicar límites de caja y filtros.
+La identidad combina origen, categoría, marca, modelo, variante, estado, versión, accesorios, garantía y desperfectos normalizados. Cuando falta el modelo, una coincidencia completa y unívoca del título con una identidad conocida se marca como inferida. La demo y los datos observados tienen conjuntos de comparables distintos. El indicador de popularidad compara favoritos cuando hay tres anuncios con ese dato. La competencia cuenta precios confirmados inferiores. **Mercado y categorías** destaca también márgenes positivos antes de aplicar límites de caja y filtros.
 
-La detección de señuelos cruza texto, valor típico, importes simbólicos y categoría. Clasifica el precio como confirmado, sospechoso, no confirmado o señuelo. Una ganga explícitamente confirmada puede pasar incluso por 0,01 €. Expresiones como «precio por privado» invalidan el precio anunciado aunque esté marcado como confirmado. Solo los confirmados contribuyen a la mediana de oferta y al gráfico de precios. Un precio de anuncio nunca se usa como venta.
+La detección de señuelos cruza texto, valor típico, importes simbólicos y categoría. Clasifica el precio como confirmado, sospechoso, no confirmado o señuelo. Una ganga explícitamente confirmada puede pasar incluso por 0,01 € si ajustas el mínimo. Expresiones como «precio por privado» invalidan el precio anunciado aunque esté marcado como confirmado. Solo los confirmados contribuyen a la mediana de oferta y al gráfico de precios. Un precio de anuncio nunca se usa como venta.
 
 Para obtener confianza alta en datos observados se requieren modelo identificado, precio confirmado, ausencia de señales de riesgo y ventas verificadas de los últimos 90 días. Debe haber al menos tres ventas, tantas como ofertas activas de ese producto, tres duraciones documentadas con media de hasta 90 días y un máximo que no supere el doble del mínimo. Las fechas y la verificación dependen del proveedor autorizado. El programa no certifica por sí solo las transacciones. La confianza de la demo puede ser simulada o baja. Sus ventas sin fecha solo sirven para la simulación.
 
@@ -64,7 +68,7 @@ El motor estima la reventa por el cuartil inferior de ventas y el plazo por la m
 
 ### Notificaciones y recuperación
 
-Las alertas internas se registran una vez por identificador y precio. Para Telegram configura las tres variables privadas en un gestor de secretos y activa la opción del panel. Si configuras el bot en una demo, podrá enviar anuncios sintéticos. Sin credenciales, deja el transporte desconectado. No se encolan retroactivamente alertas anteriores a su activación.
+Las alertas nuevas incorporan prioridad, evaluación, motivos y enlaces disponibles. Se repiten solo ante un mínimo inferior para la misma unidad. Para Telegram configura las tres variables privadas en un gestor de secretos y activa la opción del panel. Si configuras el bot en una demo, podrá enviar anuncios sintéticos. Sin credenciales, deja el transporte desconectado. No se encolan retroactivamente alertas anteriores a su activación.
 
 La cola persistente revalida cada oportunidad antes de enviar. Una falta de fondos suspende la entrega hasta que cambien los saldos o la configuración. Las entregas fallidas tienen hasta cinco intentos con esperas de 10, 20, 40 y 80 segundos. El trabajador consulta la cola cada cinco segundos y puede continuar entregas pendientes con el monitor parado. Para pausar los envíos desmarca Telegram en Ajustes. Un corte entre aceptación por el proveedor y confirmación local puede repetir un mensaje.
 
@@ -93,6 +97,7 @@ python -m compileall -q empire tests security.py
 ruff check .
 ruff format --check .
 node --check empire/static/app.js
+node --check empire/static/tracking.js
 python -m tests.browser
 pip-audit --disable-pip --require-hashes -r requirements.txt
 pip-audit --disable-pip --require-hashes -r dev.txt
@@ -102,10 +107,10 @@ La prueba de navegador requiere Chromium en PATH o el Chromium correspondiente d
 
 ## Docker opcional
 
-Con el token exportado, ejecuta `docker compose up --build` y después `docker compose down`. El volumen conserva los datos. Solo se publica el puerto de bucle local. Si un proxy autorizado requiere una CA adicional, usa el almacén de confianza validado del host durante la compilación, por ejemplo en Linux:
+Con el token exportado, ejecuta `docker compose up --build` y después `docker compose down`. El volumen conserva los datos. Compose hereda las claves opcionales de eBay, IA y Telegram que estén presentes en la sesión. Evita exportar secretos ajenos a la instalación. La política de reinicio es `unless-stopped`. Solo se publica el puerto de bucle local. Si un proxy autorizado requiere una CA adicional, usa el almacén de confianza validado del host durante la compilación, por ejemplo en Linux:
 
 ```bash
-docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase1 .
+docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase2 .
 ```
 
 ## Diagnóstico y límites
@@ -113,6 +118,6 @@ docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-emp
 - Si el arranque falla, revisa el formato del token, que el puerto 3000 esté libre y que la carpeta de datos sea escribible. No compartas la variable ni el resultado de inspeccionar el entorno.
 - Ante un 401 vuelve a introducir el token actual. Ante un 403 usa el origen local exacto. Los proxies, accesos remotos y CORS externo quedan fuera del diseño.
 - Si aparecen cero resultados, revisa los filtros y la última consulta válida. Un fallo de datos requiere verificar el JSON, los identificadores, las fechas y los importes. Una consulta simultánea devuelve 409.
-- Un solo proceso por base. Sin acceso remoto, usuarios múltiples, cliente Android ni consultas automáticas a plataformas de compraventa. La integración con Telegram se ha comprobado con transporte simulado.
+- Un solo proceso por base, acceso local y un operador. El único conector de mercado en línea es eBay Browse con activación explícita. Cubre hasta los 50 resultados más recientes por consulta. Las ventas verificadas requieren una fuente histórica autorizada. No hay integración bancaria ni cliente Android.
 
 Consulta [seguridad](SECURITY.md), [plan](PROJECT_MASTER_PLAN.md), [registro](DEVELOPMENT_LOG.md) y [pendientes](TODO.md).

@@ -11,13 +11,13 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field, TypeAdapter
 
 from . import catalog
-from .domain import Evidence, Label, Model
+from .domain import Evidence, Label, Model, Traits
 from .market import normalize, signals
 from .sources import bounded, database_path, identify
 from .storage import Store
 
 
-class HistoricSale(Model):
+class HistoricSale(Traits):
     platform: Literal["wallapop", "ebay"]
     origin: Literal["observado"]
     currency: Literal["EUR"]
@@ -114,7 +114,7 @@ def copy_database(source: Path, destination: Path, *, restore=False):
         sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)
     ) as src:
         src.execute("PRAGMA trusted_schema=OFF")
-        if src.execute("PRAGMA user_version").fetchone()[0] not in (1, 2):
+        if src.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3):
             raise ValueError("Versión de esquema desconocida")
         destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -153,9 +153,15 @@ def main():
     parser.add_argument("--db", type=Path, default=database_path(os.environ))
     args = parser.parse_args()
     if args.action == "import-sales":
-        print("Ventas nuevas:", import_sales(Store(args.db), args.path))
+        print(
+            "Ventas nuevas:",
+            import_sales(Store(args.db, initial_minimum=1000), args.path),
+        )
     elif args.action == "import-prices":
-        print("Observaciones nuevas:", import_prices(Store(args.db), args.path))
+        print(
+            "Observaciones nuevas:",
+            import_prices(Store(args.db, initial_minimum=1000), args.path),
+        )
     elif args.action == "restore":
         copy_database(args.path, args.db, restore=True)
     else:

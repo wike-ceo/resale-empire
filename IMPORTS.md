@@ -1,14 +1,14 @@
 # Fuentes e históricos
 
-Trabaja desde la raíz y con el entorno virtual del README. Solo importa archivos cuya procedencia y uso estén autorizados. Estos son contratos locales de intercambio. Requieren normalizar previamente los formatos de cada proveedor. No se incluyen credenciales, scraping ni llamadas a Wallapop o eBay.
+Trabaja desde la raíz y con el entorno virtual del README. Solo importa archivos cuya procedencia y uso estén autorizados. Estos son contratos locales de intercambio. Requieren normalizar previamente los formatos de cada proveedor. Los importadores no consultan servicios externos. La conexión opcional a [eBay Browse](MONITORING.md) es independiente.
 
 ## Instantáneas completas
 
-Define una o ambas variables y reinicia el proceso para cambiar las fuentes. El monitor lee de nuevo los archivos en cada ciclo. Actualiza el archivo con una sustitución atómica. Una exportación representa **toda** la oferta monitorizada de esa plataforma. Evita mezclar series con coberturas distintas. Con varias fuentes la lectura es conjunta. Si una falla no se confirma ninguna. Una instantánea vacía válida sí puede convertir disponibles y reservados en desconocidos. La desaparición nunca prueba una venta.
+Define una o ambas variables y reinicia el proceso para cambiar las fuentes. El monitor lee de nuevo los archivos en cada ciclo. Actualiza el archivo con una sustitución atómica. Una exportación representa **toda** la oferta monitorizada de esa plataforma. Evita mezclar series con coberturas distintas. El monitor lee las fuentes en paralelo y aísla los fallos por archivo. Cada instantánea válida actualiza su propia cobertura. Una instantánea vacía válida sí puede convertir disponibles y reservados en desconocidos. La desaparición nunca prueba una venta.
 
 | Variable | Contrato |
 |---|---|
-| `RESALE_FIXTURES` | Lista JSON de anuncios sintéticos. Ver fixtures/demo.json. Solo se usa sin exportaciones activas. |
+| `RESALE_FIXTURES` | Lista JSON de anuncios sintéticos. Ver fixtures/demo.json. Solo se usa sin exportaciones ni Browse. |
 | `RESALE_WALLAPOP_JSON` | Lista JSON de anuncios de origen observado. Usa los campos de Listing en empire/domain.py, sin prefijo en external_id. |
 | `RESALE_EBAY_CSV` | CSV separado por comas con cabecera. Los campos mínimos se indican abajo. Usa enteros decimales para precios y favoritos, y true o false para confirmar precios. |
 
@@ -19,6 +19,13 @@ external_id,title,description,price,currency,category,state,created,updated,bran
 Son obligatorios los nueve primeros campos. Cada archivo admite hasta 4 MB y 1.000 anuncios. UTF-8, EUR, importes en céntimos, fechas ISO 8601 con zona horaria, identificadores alfanuméricos con guion o guion bajo. Queda reservado espacio para los prefijos internos `wallapop_` y `ebay_` dentro de los 80 caracteres. Las direcciones admiten HTTPS en Wallapop para /item/slug y eBay España o .com para /itm/id numérico. No se admiten consultas, redirecciones como destino arbitrario ni parámetros de seguimiento.
 
 El campo `price_confirmed` se omite o vale false si no consta confirmación. Usa `sale_price` solo con el estado vendido confirmado. Usa `sold_at` para la fecha explícita de venta. Una venta observada sin fecha se muestra en su ficha y no alimenta la demanda reciente. El JSON admite `sales` como lista de comparables. Los campos son los mismos que para `sale` en la tabla siguiente. No dupliques una transacción con otro identificador.
+
+## Datos opcionales de fase 2
+
+- `condition`, `version` y `warranty` son textos cortos. `accessories` y `defects` son listas de hasta 12 etiquetas. Usa los mismos atributos en las ventas para que las comparaciones respeten el estado y equipamiento. Una característica desconocida se omite.
+- `category_ids` es una lista de ID numéricos como cadenas. En CSV las listas se codifican como JSON dentro de la celda con el escape propio de CSV. `delivery` es un coste en céntimos. `image_url` admite enlaces HTTPS directos sin consulta a imágenes JPG, JPEG, PNG o WebP de los dos CDN admitidos.
+- `shared_ref` identifica una misma unidad publicada en varias plataformas. No uses aquí un código común de modelo. Para que un CSV coincida con Browse usa como external_id el número de anuncio eBay, con sufijo de guion bajo y número de variación cuando sea distinto de cero. El origen de los archivos comerciales es observado. Omite `feed` o usa `file`.
+- El monitor descarta las versiones de archivo anteriores a una observación de Browse de esa unidad. Un archivo que retrocede respecto a su propia versión se aísla en ese ciclo. Publica siempre instantáneas completas y coherentes.
 
 ## Importación histórica
 
@@ -31,7 +38,7 @@ python -m empire.maintenance import-prices data/precios.json --db data/market.sq
 
 | Registro | Campos |
 |---|---|
-| Venta histórica | platform (wallapop o ebay), origin (observado), currency (EUR), category, model, opcionalmente brand y variant, y objeto sale |
+| Venta histórica | platform (wallapop o ebay), origin (observado), currency (EUR), category, model, objeto sale y opcionalmente brand, variant y atributos de estado y equipamiento |
 | Objeto sale | sale_id único por plataforma, amount positivo, verified igual a true, sold_at no futura y days opcional de 0 a 3650 |
 | Precio histórico | platform, observed con zona y objeto listing completo de ese anuncio, sin prefijo. Debe corresponder a una ficha actual ya importada. La fecha respeta la retención y la versión de la ficha. |
 

@@ -3,8 +3,10 @@
 import json
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta
 from statistics import median
 
+from . import discovery, intelligence
 from .domain import Evidence, State
 from .finance import balance
 from .market import market_sample, normalize, product, valuation
@@ -53,13 +55,19 @@ def identify(items, identities):
     for identity in identities:
         origin, category, brand, model, variant = identity
         if brand and model:
-            alias = " ".join(part for part in (brand, model, variant) if part)
-            aliases[origin, category, alias].add(identity)
+            base, _, features = variant.partition(" | ")
+            alias = " ".join(part for part in (brand, model, base) if part)
+            aliases[origin, category, alias, features].add(identity)
     matched = {}
     for key, item in items.items():
         identity = product(item)
         if not item.model:
-            options = aliases[item.origin, identity[1], normalize(item.title)]
+            options = aliases[
+                item.origin,
+                identity[1],
+                normalize(item.title),
+                identity[4].partition(" | ")[2],
+            ]
             if len(options) == 1:
                 choice = next(iter(options))
                 if (not item.brand or identity[2] == choice[2]) and (
@@ -79,9 +87,26 @@ def analyze(db, items, cfg):
     identities = identify(
         items, set(sales) | {product(i) for i in items.values() if i.model}
     )
+    primary = {}
+    duplicates = {}
+    for k, i in sorted(items.items(), key=lambda entry: (entry[1].price, entry[0])):
+        ref = discovery.crosspost(i)
+        if ref and i.state == State.AVAILABLE:
+            first = primary.setdefault(ref, k)
+            if first != k:
+                duplicates[k] = first
+    owned = {discovery.crosspost(items[k]) for k in stock if k in items} - {None}
     supply = Counter(
-        identities[k] for k, i in items.items() if i.state == State.AVAILABLE
+        identities[k]
+        for k, i in items.items()
+        if i.state == State.AVAILABLE and k not in duplicates
     )
+    cache = {}
+    if cfg.ai != "rules":
+        cache = {
+            k: json.loads(body)
+            for k, body in db.execute("SELECT digest,body FROM ai_cache")
+        }
     cash = balance(db)["available"]
     values = {}
     samples = {}
@@ -102,8 +127,25 @@ def analyze(db, items, cfg):
         )
         value["identity"] = identity
         value["inferred"] = inferred
-        value["owned"] = key in stock
-        if key in stock:
+        if item.feed == "browse" and datetime.now(UTC) - item.updated > timedelta(
+            hours=24
+        ):
+            value["missing"].append("Sin confirmar en Browse durante 24 horas")
+            value["opportunity"] = False
+            value["confidence"] = "baja"
+        value["owned"] = key in stock or discovery.crosspost(item) in owned
+        value["duplicate"] = duplicates.get(key)
+        value["analysis"] = intelligence.rules(item)
+        value["suggestions"] = (
+            cache.get(intelligence.fingerprint(item, cfg.ai_photos), {})
+            if cache
+            else {}
+        )
+        for field in ("defect", "counterfeit", "bait"):
+            if field in value["suggestions"]:
+                value["risk"].append("Revisar: " + value["suggestions"][field])
+                value["confidence"] = "baja"
+        if value["owned"] or value["duplicate"] or value["risk"]:
             value["opportunity"] = False
         values[key] = value
     return values
@@ -117,7 +159,11 @@ def overview(items, values):
     sectors = {}
     for identity, keys in groups.items():
         origin, category, brand, model, variant = identity
-        active = [k for k in keys if items[k].state == State.AVAILABLE]
+        active = [
+            k
+            for k in keys
+            if items[k].state == State.AVAILABLE and not values[k]["duplicate"]
+        ]
         prices = sorted(
             items[k].price for k in active if values[k]["price_status"] == "confirmado"
         )

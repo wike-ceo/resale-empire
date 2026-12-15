@@ -77,7 +77,9 @@ def redact_config(value):
             k: "[REDACTED]"
             if str(k).lower().replace("-", "_") in SECRET_KEYS
             or re.search(
-                r"token|secret|password|api[_-]?key|credential", str(k), re.IGNORECASE
+                r"token|secret|password|(?:openai|api)[_-]?key|credential|chat_id|ebay_(?:sandbox|production)_id",
+                str(k),
+                re.IGNORECASE,
             )
             else redact_config(v)
             for k, v in value.items()
@@ -90,3 +92,17 @@ def redact_config(value):
 def notification_text(title: str, description: str) -> tuple[str, str]:
     """Plain text only. Consumers must never interpolate into shell/HTML code."""
     return clean_text(title, 120), clean_text(description, 1000)
+
+
+def photo_url(value: str) -> str:
+    """Only direct HTTPS images on supported CDNs. The server never fetches them."""
+    if (
+        not re.fullmatch(
+            r"https://(?:i\.ebayimg\.com|cdn\.wallapop\.com)/[a-zA-Z0-9_/$.-]{1,450}\.(?:jpg|jpeg|png|webp)",
+            value,
+            re.IGNORECASE,
+        )
+        or ".." in value
+    ):
+        raise ValueError("Imagen no permitida")
+    return value

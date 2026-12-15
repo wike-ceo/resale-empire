@@ -60,6 +60,34 @@ def exercise(browser, base, token, width):
         page.locator("[name=categories]").fill(value)
         page.get_by_text("Guardar", exact=True).click()
         expect(page.locator("article")).to_have_count(n)
+    page.locator("#tracking summary").click()
+    expect(page.locator("#sources")).to_contain_text("demo")
+    expect(page.locator("#prospects")).to_contain_text("Consolas")
+    page.locator("#edit").click()
+    expect(page.locator("[name=minimum]")).to_have_value("10")
+    page.locator("#addSearch").click()
+    page.locator("#searchRows [data-field=query]").last.fill("guitarra")
+    page.locator("#addLimit").click()
+    page.locator("#limitRows [data-field=category]").last.fill("Consolas")
+    page.locator("#limitRows [data-field=maximum]").last.fill("119")
+    page.locator("#policy [data-field=exploration]").fill("35")
+    page.locator("#policy [data-field=ai_budget]").fill("2")
+    page.get_by_text("Guardar", exact=True).click()
+    expect(page.locator("article")).to_have_count(6)
+    page.locator("#edit").click()
+    expect(page.locator("#policy [data-field=exploration]")).to_have_value("35")
+    expect(page.locator("#policy [data-field=ai_budget]")).to_have_value("2")
+    page.locator("#limitRows button").click()
+    page.get_by_text("Guardar", exact=True).click()
+    expect(page.locator("article")).to_have_count(7)
+    page.locator("#watch").select_option(index=1)
+    expect(page.locator("article")).to_have_count(1)
+    page.locator("#watch").select_option(index=0)
+    expect(page.locator("article")).to_have_count(7)
+    page.locator("#edit").click()
+    page.locator("#searchRows button").click()
+    page.get_by_text("Guardar", exact=True).click()
+    expect(page.locator("#settings")).not_to_be_visible()
     page.locator("#manage").click()
     page.locator("#initial").fill("450")
     page.locator("#amount").fill("480")
@@ -135,6 +163,8 @@ def run(directory):
     base = f"http://127.0.0.1:{port}"
     env = dict(
         os.environ,
+        RESALE_OPENAI_KEY="",
+        RESALE_EBAY_MODE="off",
         RESALE_TELEGRAM_ENABLED="0",
         RESALE_EBAY_CSV="",
         RESALE_WALLAPOP_JSON="",

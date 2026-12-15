@@ -35,3 +35,19 @@ Implementada sobre la base de fase 0. La lectura de datos está separada de las 
 | empire/web.py y empire/static/ | API privada de movimientos, históricos y panel de análisis y gestión de capital |
 
 La siguiente decisión comercial depende de obtener fuentes autorizadas con ventas y duraciones trazables. La validación actual cubre cálculos y flujos con entradas controladas. La capacidad predictiva sigue sin calibrar.
+
+## Fase 2 · Monitorización inteligente multiplataforma
+
+La aplicación sigue siendo local. El flujo de operación y sus límites se describen en [MONITORING.md](MONITORING.md). El flujo original de instantáneas permanece disponible para adaptadores simples.
+
+| Área | Responsabilidad actual |
+|---|---|
+| empire/fleet.py y empire/monitor.py | Ciclos sin solapamiento, archivos concurrentes, turnos Browse, aislamiento de errores, cuotas persistentes y métricas por conector |
+| empire/ebay.py | OAuth de aplicación, búsqueda de precio fijo en EBAY_ES, validación de identidad y enlaces, separación de entornos, espera del proveedor |
+| empire/discovery.py | Selección de mercados por evidencia, reparto de capacidad, identificación de publicaciones repetidas, velocidad de favoritos y detalle de alertas |
+| empire/intelligence.py | Reglas locales, interfaz Provider, OpenAI opcional, evidencia textual, foto bajo autorización, reserva antes de llamar y caché |
+| empire/catalog.py y empire/market.py | Comparables estrictos, límites por categoría, riesgos y confianza independiente de la popularidad |
+| empire/storage.py | Esquema v3, observaciones y cobertura por consulta, archivo de fichas de Browse, revalidación de alertas y salud de conectores |
+| empire/static/tracking.js | Planificación, proveedores, controles presupuestarios, candidatos, métricas y fotografías bajo demanda |
+
+El objetivo siguiente es validar cobertura y precisión con fuentes autorizadas y medir comportamiento prolongado. La prueba local de carga y las integraciones con respuestas simuladas permiten reproducir decisiones sin acceder a cuentas externas.

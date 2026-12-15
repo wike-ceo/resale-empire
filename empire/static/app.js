@@ -14,6 +14,7 @@ function renderListing(item, evaluation, showHistory) {
   const card = document.createElement("article");
   card.append(node("small", item.category + " · " + item.state), node("h3", item.title),
     node("p", item.description));
+  insight(card,item,evaluation);
   const stats = document.createElement("dl");
   for (const [label, amount] of [["Anuncio", item.price], ["Coste total", evaluation.cost],
     ["Reventa estimada", evaluation.estimate], ["Margen neto", evaluation.margin],
@@ -44,6 +45,7 @@ function renderListing(item, evaluation, showHistory) {
   const controls=node("div","");
   controls.className="controls";
   controls.append(button);
+  photo(controls,item.image_url);
   if (item.url) controls.append(link(item));
   if (!evaluation.owned && item.state==="disponible") controls.append(action("Registrar compra",()=>movement("buy",item.external_id,item.price)));
   if (evaluation.opportunity) card.append(node("strong","Oportunidad · "+evaluation.confidence));
@@ -65,6 +67,7 @@ function logout() {
   el("movementForm").reset();
   draft=null;
   paging.page=paging.alert_page=paging.catalog_page=paging.stock_page=1;
+  for (const id of ["watch","usage","sources","prospects","policy","searchRows","limitRows"]) el(id).replaceChildren();
   el("mode").value="all";
   el("order").value="score";
   for (const id of ["movementTitle","movementNote","tradeError","balances","range","rangeInfo","sales","queue","stock","stockTitle","cashChart","journal","sectors","catalog","catalogPager","stockPager","alertPager","pager","historyPager","salePager"]) el(id).replaceChildren();
@@ -111,11 +114,12 @@ async function historyFor(id,page=1,salePage=1) {
 
 async function refresh() {
   const request = ++refreshId;
-  const params=new URLSearchParams({...paging,mode:el("mode").value,order:el("order").value});
+  const params=new URLSearchParams({...paging,watch:el("watch").value,mode:el("mode").value,order:el("order").value});
   const next = await api("dashboard?"+params);
   if (request !== refreshId) return;
   dashboard = next;
   renderBusiness(next);
+  renderTracking(next);
   const {health, rows, alerts, settings} = next;
   el("desk").hidden = el("exit").hidden = false;
   el("login").hidden = true;
@@ -130,13 +134,14 @@ async function refresh() {
   el("alertTitle").textContent = "Alertas registradas (" + next.alert_count + ")";
   el("alerts").replaceChildren(...alerts.map(a => {
     const line=node("p",[date(a.observed),a.origin,a.title,"Margen estimado "+money(a.margin),a.score+"/100"].join(" · "));
+    alertDetails(line,a);
     if (a.url) line.append(link(a));
     return line;
   }));
   el("matches").textContent = "Anuncios filtrados (" + next.total + ")";
   el("cards").replaceChildren(...rows.map(({item,value}) => renderListing(item,value,historyFor)));
   if (!rows.length) el("cards").append(node("p",health.last_success ?
-    "Sin coincidencias. Revisa los filtros." : "Pulsa «Consultar ahora» para cargar los datos de ejemplo."));
+    "Sin coincidencias. Revisa los filtros." : "Pulsa «Consultar ahora» para consultar las fuentes configuradas."));
 }
 
 async function watch(active) {
@@ -217,6 +222,7 @@ el("edit").addEventListener("click", () => {
     wrapper.append(input);
     el("fields").append(wrapper);
   }
+  editPolicy(cfg);
   el("settings").showModal();
 });
 el("config").addEventListener("submit", async event => {
@@ -231,7 +237,9 @@ el("config").addEventListener("submit", async event => {
     else cfg[key] = Number(value);
   }
   try {
+    Object.assign(cfg,collectPolicy());
     await api("settings","PUT",cfg);
+    el("watch").value="";
     paging.page=1;
     el("settings").close();
     await refresh();
@@ -407,7 +415,10 @@ el("movementForm").addEventListener("submit",async event=>{
   } finally { el("confirmTrade").disabled=false; }
 });
 
-for (const name of ["mode","order"]) el(name).addEventListener("change",()=>{
+for (const name of ["watch","mode","order"]) el(name).addEventListener("change",()=>{
   paging.page=1;
   refresh().catch(report);
 });
+
+el("addSearch").addEventListener("click",()=>addRow(true));
+el("addLimit").addEventListener("click",()=>addRow(false));

@@ -39,3 +39,23 @@ Las pruebas cubren la aplicación local. No se conectaron cuentas, fuentes reale
 - `python -m compileall -q empire tests security.py`, `node --check empire/static/app.js`, `ruff check .`, `ruff format --check .`, `python -m pip check` y `git diff --check` correctos. Los bloqueos de dependencias no cambiaron. pip-audit sobre requirements.txt y dev.txt no notificó vulnerabilidades conocidas.
 - Imagen resale-empire:phase1 compilada con la CA efímera descrita en README. Compose validado, prueba Docker sin red externa, usuario 10001, raíz de solo lectura y volumen temporal. Estado healthy y consulta autenticada con siete anuncios.
 - Sin compras reales, despliegues ni tráfico de pruebas a plataformas o Telegram. Las pruebas de conectores usan archivos de prueba, las de Telegram usan dobles de transporte y las auditorías de dependencias se realizan por separado.
+
+## V1.0 · Fase 2 · rama work y PR #1 sobre 415f1c4
+
+### Implementación
+
+- Se verificaron la rama de trabajo, la PR abierta y las 40 pruebas originales antes de modificar código. Se consultó la especificación Browse 1.20.4, OAuth y límites de eBay. No se encontraron credenciales para validar servicios reales.
+- Migración automática v2→v3 con conservación de ajustes, saldos e historial. El servidor y la CLI inicializan las bases nuevas con mínimo de 10 €. Los contratos internos permiten un mínimo cero. Las pruebas conservan la cobertura de precios simbólicos.
+- Planificador por consulta, exploración con reparto de turnos, recuperación y cuotas en SQLite. El monitor ejecuta fuentes en paralelo. Se preserva el estado de fuentes fallidas y se tratan las respuestas recortadas como observaciones parciales. Se corrigió el conflicto entre CSV de eBay atrasado y ficha de Browse más reciente. Se separó la validación previa de las exportaciones.
+- Cambios de disponibilidad y precio, crecimiento de favoritos, agrupación por características, deduplicación y nuevos mínimos de alerta. Se incorporó el archivo de fichas de Browse transcurridas 24 horas sin confirmación. Se corrigió una prueba que usaba una publicación antigua como observación actual y se añadió cobertura específica de caducidad y reaparición.
+- Extracción local y proveedor opcional de IA. Los campos propuestos no generan comparables. Los costes se reservan incluso ante error. Las fotografías del panel se solicitan por acción del operador. El formulario gestiona intervalos, exploración, límites por categoría y consumo. La prueba del selector se adaptó al título hostil que ya usaba el ensayo de XSS.
+- La documentación de operación y las restricciones conocidas están en MONITORING.md, IMPORTS.md, SECURITY.md y TODO.md.
+
+### Verificación de fase 2
+
+- Python 3.12.14, `python -m unittest discover -v` completó 65 de 65 en 7,772 s. Se mantienen las 40 anteriores y se añaden 25. La prueba de 1.000 anuncios sintéticos midió 0,161 s de ingesta y 0,222 s de generación de la primera página de 24 anuncios en esa ejecución local. El umbral de regresión conjunto es 10 s. No mide carga sostenida.
+- Se comprobó el recorrido desde tres ventas de prueba hasta búsqueda automática, comparación, prioridad y entrega simulada. También se ensayaron 401, 429, respuesta duplicada o parcial, caída simultánea, caché de IA, presupuesto, selección de fragmentos literales y rechazo de fotos no permitidas. Las pruebas de terceros usan dobles de transporte.
+- `python -m tests.browser` pasó en Chromium 156.0.8078.79 a 390 y 1280 px. La prueba añadió edición de búsqueda, límite por categoría, cuota experimental, presupuesto de IA y persistencia de ajustes.
+- Ruff, compileall, comprobación de sintaxis de ambos JavaScript y pip check correctos. pip-audit sobre requirements.txt y dev.txt no notificó vulnerabilidades conocidas. Sin cambios de dependencias.
+- Imagen resale-empire:phase2 compilada con la CA temporal del host. Compose validado con config -q. Contenedor efímero sin red externa, raíz de solo lectura, usuario 10001, sin capacidades, salud healthy y consulta autenticada de siete anuncios.
+- Sin pruebas de red con cuentas de eBay, OpenAI o Telegram, sin compra ni despliegue. Los resultados controlados no acreditan precisión comercial ni funcionamiento indefinido.

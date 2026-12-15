@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from security import clean_text, listing_url
+from security import clean_text, listing_url, photo_url
 
 Money = Annotated[int, Field(strict=True, ge=0, le=100_000_000)]
 Label = Annotated[str, Field(min_length=1, max_length=80)]
@@ -41,10 +41,31 @@ class Evidence(Model):
     days: Annotated[int, Field(strict=True, ge=0, le=3650)] | None = None
 
 
-class Listing(Model):
+class Traits(Model):
+    condition: Label | None = None
+    version: Label | None = None
+    warranty: Label | None = None
+    accessories: list[Label] = Field(default_factory=list, max_length=12)
+    defects: list[Label] = Field(default_factory=list, max_length=12)
+
+
+class Listing(Traits):
+    category_ids: list[Annotated[str, Field(pattern=r"^[0-9]{1,12}$")]] = Field(
+        default_factory=list, max_length=32
+    )
+    image_url: str | None = None
+    shared_ref: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] | None = None
+    feed: Literal["file", "browse"] = "file"
+    delivery: Money | None = None
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_image(cls, value):
+        return photo_url(value) if value is not None else None
+
     external_id: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
     platform: Literal["demo", "wallapop", "ebay"] = "demo"
-    origin: Literal["sintético", "observado"] = "sintético"
+    origin: Literal["sintético", "observado", "sandbox"] = "sintético"
     brand: Label | None = None
     model: Label | None = None
     variant: Label | None = None
@@ -113,7 +134,59 @@ class Weights(Model):
         return self
 
 
+class Search(Model):
+    query: Annotated[str, Field(max_length=80)] = ""
+    category: Annotated[str, Field(max_length=80)] = ""
+    category_id: Annotated[str, Field(pattern=r"^[0-9]{1,12}$")] | None = None
+    platform: Literal["all", "ebay", "wallapop", "demo"] = "all"
+    interval: Annotated[int, Field(strict=True, ge=5, le=86400)] = 300
+    experimental: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def valid(self) -> Self:
+        if not (self.category or self.query or self.category_id):
+            raise ValueError("Búsqueda vacía")
+        return self
+
+    @property
+    def term(self):
+        return self.query or ("" if self.category_id else self.category)
+
+
+class CategoryLimit(Model):
+    minimum: Money | None = None
+    maximum: Money | None = None
+    budget: Money | None = None
+    min_profit: Money | None = None
+    min_roi_bps: Money | None = None
+
+    @model_validator(mode="after")
+    def valid(self) -> Self:
+        if (
+            self.minimum is not None
+            and self.maximum is not None
+            and self.minimum > self.maximum
+        ):
+            raise ValueError("Rango inválido")
+        return self
+
+
 class Settings(Model):
+    searches: list[Search] = Field(default_factory=list, max_length=40)
+    category_limits: dict[Label, CategoryLimit] = Field(
+        default_factory=dict, max_length=40
+    )
+    discovery: bool = Field(default=True, strict=True)
+    exploration: Weight = 20
+    candidates: Annotated[int, Field(strict=True, ge=1, le=20)] = 6
+    browse_daily: Annotated[int, Field(strict=True, ge=1, le=5000)] = 1000
+    browse_interval: Annotated[int, Field(strict=True, ge=20, le=86400)] = 120
+    ai: Literal["rules", "openai"] = "rules"
+    ai_photos: bool = Field(default=False, strict=True)
+    ai_budget: Money = 0
+    ai_reserve: Money = Field(default=5, gt=0)
+    ai_daily: Annotated[int, Field(strict=True, ge=0, le=1000)] = 10
+
     budget: Money = Field(default=50_000, gt=0)
     shipping: Money = 500
     protection: Money = 300
@@ -142,6 +215,16 @@ class Settings(Model):
     def ranges(self) -> Self:
         if self.minimum > self.maximum:
             raise ValueError("Rango inválido")
+        from .market import normalize
+
+        names = {normalize(name) for name in self.category_limits}
+        if len(names) != len(self.category_limits) or "" in names:
+            raise ValueError("Categoría vacía o repetida")
+        for rule in self.category_limits.values():
+            low = rule.minimum if rule.minimum is not None else self.minimum
+            high = rule.maximum if rule.maximum is not None else self.maximum
+            if low > high:
+                raise ValueError("Rango de categoría inválido")
         return self
 
 

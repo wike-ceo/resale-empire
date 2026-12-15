@@ -9,7 +9,7 @@ from pathlib import Path
 
 from security import notification_text
 
-from . import catalog, finance
+from . import catalog, discovery, finance, intelligence
 from .domain import Listing, Settings, State
 
 SCHEMA = """
@@ -58,8 +58,33 @@ COMMIT;
 """
 
 
+V3 = """
+BEGIN IMMEDIATE;
+ALTER TABLE listings ADD COLUMN browse_until REAL;
+CREATE INDEX live_listings ON listings(browse_until);
+CREATE TABLE connectors(name TEXT PRIMARY KEY,calls INTEGER,failures INTEGER,items INTEGER,
+    ms INTEGER,error TEXT,stamp TEXT,next_try REAL,partial INTEGER);
+CREATE TABLE browse_calls(seq INTEGER PRIMARY KEY AUTOINCREMENT,query TEXT,stamp REAL,experimental INTEGER,term TEXT);
+CREATE INDEX browse_time ON browse_calls(stamp);
+CREATE TABLE watch_state(id TEXT PRIMARY KEY,stamp TEXT,matches INTEGER,runs INTEGER);
+CREATE TABLE coverage(query TEXT,id TEXT,PRIMARY KEY(query,id));
+CREATE INDEX coverage_by_id ON coverage(id);
+CREATE TABLE ai_calls(seq INTEGER PRIMARY KEY,month TEXT,digest TEXT,stamp REAL,reserve INTEGER,
+    tokens INTEGER DEFAULT 0,status TEXT DEFAULT 'error');
+CREATE INDEX ai_time ON ai_calls(stamp);
+CREATE TABLE ai_cache(digest TEXT,provider TEXT,body TEXT,hits INTEGER DEFAULT 0,PRIMARY KEY(digest,provider));
+ALTER TABLE opportunities ADD COLUMN detail TEXT;
+ALTER TABLE opportunities ADD COLUMN fingerprint TEXT;
+CREATE UNIQUE INDEX alert_crosspost ON opportunities(fingerprint,price);
+ALTER TABLE observations ADD COLUMN price_change INTEGER;
+ALTER TABLE observations ADD COLUMN previous_state TEXT;
+PRAGMA user_version=3;
+COMMIT;
+"""
+
+
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, initial_minimum=0):
         self.path = path
         self.queue_enabled = False
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -71,11 +96,14 @@ class Store:
             if version == 1:
                 db.execute(
                     "INSERT OR IGNORE INTO config VALUES(1,?)",
-                    (Settings().model_dump_json(),),
+                    (Settings(minimum=initial_minimum).model_dump_json(),),
                 )
                 db.commit()
                 db.executescript(V2)
-            elif version != 2:
+                version = 2
+            if version == 2:
+                db.executescript(V3)
+            elif version != 3:
                 raise RuntimeError("Versión de esquema incompatible")
 
     @contextmanager
@@ -98,9 +126,26 @@ class Store:
             db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
             self.prune(db, cfg)
 
+    def discovered(self, db, cfg):
+        items = self.live_items(db)
+        return discovery.candidates(
+            items,
+            catalog.analyze(db, items, cfg),
+            cfg,
+            finance.balance(db)["available"],
+            db,
+        )
+
+    def current(self):
+        with self.connection() as db:
+            return self.settings(db)
+
     def interval(self):
         with self.connection() as db:
-            return self.settings(db).interval
+            cfg = self.settings(db)
+            return min(
+                cfg.interval, *([s.interval for s in cfg.searches] or [cfg.interval])
+            )
 
     def desired(self, running=None):
         with self.connection() as db:
@@ -122,9 +167,51 @@ class Store:
         }
 
     @staticmethod
+    def live_items(db, refresh=()):
+        """Keep old Browse listings in the archive, outside current market analysis."""
+        rows = db.execute(
+            """SELECT id,body FROM listings WHERE browse_until IS NULL OR browse_until>=?
+               OR id IN (SELECT value FROM json_each(?))
+               OR id IN (SELECT item FROM inventory)
+               ORDER BY id""",
+            (time.time(), json.dumps(list(refresh))),
+        )
+        return {key: Listing.model_validate_json(body) for key, body in rows}
+
+    @staticmethod
     def prune(db, cfg):
         cutoff = (datetime.now(UTC) - timedelta(days=cfg.retention)).isoformat()
         db.execute("DELETE FROM observations WHERE observed<?", (cutoff,))
+        db.execute("DELETE FROM watch_state WHERE stamp<?", (cutoff,))
+        db.execute(
+            "DELETE FROM coverage WHERE id IN (SELECT id FROM listings WHERE browse_until<?)",
+            (time.time(),),
+        )
+
+    @staticmethod
+    def accept(old, new):
+        if (new.platform, new.origin) != (old.platform, old.origin):
+            raise ValueError("Identidad distinta")
+        if new.updated < old.updated:
+            if old.feed != new.feed:
+                return False
+            raise ValueError("Instantánea obsoleta")
+        return True
+
+    def validate_export(self, items):
+        """Isolate stale or contradictory exports before joining successful feeds."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                for item in items:
+                    row = db.execute(
+                        "SELECT body FROM listings WHERE id=?", (item.external_id,)
+                    ).fetchone()
+                    if row:
+                        self.accept(Listing.model_validate_json(row[0]), item)
+                catalog.record_sales(db, items)
+            finally:
+                db.rollback()
 
     def ingest(self, snapshot: list[Listing]) -> list[tuple[str, str]]:
         received = {item.external_id: item for item in snapshot}
@@ -135,30 +222,67 @@ class Store:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             cfg = self.settings(db)
-            previous = self.items(db)
+            previous = self.live_items(db, received)
+            complete = getattr(snapshot, "complete", None)
+            query = getattr(snapshot, "query", None)
+            dropped = set()
+            if query:
+                scope_id = discovery.key(query)
+                if not snapshot.partial:
+                    old_ids = {
+                        r[0]
+                        for r in db.execute(
+                            "SELECT id FROM coverage WHERE query=?", (scope_id,)
+                        )
+                    }
+                    db.execute("DELETE FROM coverage WHERE query=?", (scope_id,))
+                    dropped = {
+                        k
+                        for k in old_ids
+                        if not db.execute(
+                            "SELECT 1 FROM coverage WHERE id=?", (k,)
+                        ).fetchone()
+                    }
+                db.executemany(
+                    "INSERT OR IGNORE INTO coverage VALUES(?,?)",
+                    [(scope_id, i.external_id) for i in snapshot if i.feed == "browse"],
+                )
+
             for key, old in previous.items():
                 if key in received:
                     new = received[key]
-                    if new.updated < old.updated or (new.platform, new.origin) != (
-                        old.platform,
-                        old.origin,
-                    ):
-                        raise ValueError("Instantánea obsoleta o identidad distinta")
+                    if not self.accept(old, new):
+                        del received[key]
+                elif complete is not None and not (
+                    old.feed == "file"
+                    and old.platform in complete
+                    or old.feed == "browse"
+                    and key in dropped
+                ):
+                    continue
                 elif old.state in (State.AVAILABLE, State.RESERVED):
                     received[key] = old.model_copy(update={"state": State.UNKNOWN})
             present = {item.external_id for item in snapshot}
-            catalog.record_sales(db, snapshot)
+            catalog.record_sales(db, getattr(snapshot, "sale_sources", snapshot))
             values = catalog.analyze(db, previous | received, cfg)
             for key, item in received.items():
                 value = values[key]
+                prior = previous.get(key)
                 if item != previous.get(key):
                     db.execute(
-                        "INSERT INTO listings VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
-                        (key, item.model_dump_json()),
+                        """INSERT INTO listings VALUES(?,?,?) ON CONFLICT(id) DO UPDATE
+                        SET body=excluded.body,browse_until=excluded.browse_until""",
+                        (
+                            key,
+                            item.model_dump_json(),
+                            item.updated.timestamp() + 86400
+                            if item.feed == "browse"
+                            else None,
+                        ),
                     )
                 db.execute(
-                    """INSERT INTO observations(id,observed,state,price,sale_price,favorites,present,price_status,origin)
-                            VALUES(?,?,?,?,?,?,?,?,?)""",
+                    """INSERT INTO observations(id,observed,state,price,sale_price,favorites,present,price_status,origin,price_change,previous_state)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         key,
                         observed,
@@ -169,12 +293,22 @@ class Store:
                         key in present,
                         value["price_status"],
                         item.origin,
+                        item.price - prior.price
+                        if prior and item.price != prior.price
+                        else None,
+                        prior.state if prior and prior.state != item.state else None,
                     ),
                 )
                 if value["opportunity"]:
+                    # Re-alert only on a new low, not a rebound or oscillation.
+                    if db.execute(
+                        "SELECT 1 FROM opportunities WHERE (id=? OR fingerprint=?) AND price<=?",
+                        (key, discovery.crosspost(item), item.price),
+                    ).fetchone():
+                        continue
                     cursor = db.execute(
-                        """INSERT INTO opportunities(id,price,observed,title,cost,estimate,margin,score,origin,url)
-                        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id,price) DO NOTHING""",
+                        """INSERT INTO opportunities(id,price,observed,title,cost,estimate,margin,score,origin,url,detail,fingerprint)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                         (
                             key,
                             item.price,
@@ -186,6 +320,8 @@ class Store:
                             value["score"],
                             item.origin,
                             item.url,
+                            json.dumps(discovery.rich_alert(item, value)),
+                            discovery.crosspost(item),
                         ),
                     )
                     if cursor.rowcount:
@@ -194,14 +330,26 @@ class Store:
                             db.execute(
                                 "INSERT INTO outbox(seq) VALUES(?)", (cursor.lastrowid,)
                             )
+            discovery.track(
+                db, cfg, previous | received, values, finance.balance(db)["available"]
+            )
             self.prune(db, cfg)
         return notifications
 
     @staticmethod
     def message(item, value):
-        text = f"{item.origin} · Margen estimado {value['margin'] / 100:.2f} EUR"
-        if item.url:
-            text += "\n" + item.url
+        detail = discovery.rich_alert(item, value)
+        lines = [
+            f"{item.platform} · {item.origin} · Prioridad {detail['priority']}",
+            f"Precio {item.price / 100:.2f} € · Coste {value['cost'] / 100:.2f} €",
+            f"Reventa estimada {value['estimate'] / 100:.2f} € · Beneficio {value['margin'] / 100:.2f} € · ROI {value['roi']} %",
+            f"Antigüedad {detail['age_minutes']} min · Plazo estimado {detail['days']} días",
+            f"Confianza {detail['confidence']} · Riesgos: {', '.join(detail['risk']) or 'sin señales'}",
+            *detail["reasons"],
+            item.url,
+            item.image_url,
+        ]
+        text = "\n".join(x for x in lines if x)
         return notification_text(item.title, text)
 
     def pending(self):
@@ -209,17 +357,19 @@ class Store:
             db.execute("BEGIN")
             candidates = db.execute(
                 """SELECT o.seq,o.id,o.price,q.attempts FROM opportunities o JOIN outbox q USING(seq)
-                WHERE q.status='pending' AND q.due<=? ORDER BY q.due,o.seq LIMIT 1""",
+                WHERE q.status='pending' AND q.due<=? ORDER BY q.due, CASE json_extract(o.detail,'$.priority') WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END,o.seq LIMIT 1""",
                 (time.time(),),
             ).fetchall()
             if not candidates:
                 return []
-            items = self.items(db)
+            items = self.live_items(db)
             cfg = self.settings(db)
             if not cfg.notifications:
                 return []
             values = catalog.analyze(db, items, cfg)
             seq, key, price, attempts = candidates[0]
+            if key not in items:
+                return [(seq, attempts, None, "cancelled")]
             value = values[key]
             if (
                 items[key].price != price
@@ -256,17 +406,36 @@ class Store:
         alert_page=1,
         catalog_page=1,
         stock_page=1,
+        watch=None,
     ):
         with self.connection() as db:
             db.execute("BEGIN")
             cfg = self.settings(db)
             account = finance.balance(db)
-            items = self.items(db)
+            items = self.live_items(db)
             values = catalog.analyze(db, items, cfg)
             products, sectors = catalog.overview(items, values)
+            generated = discovery.candidates(
+                items, values, cfg, account["available"], db
+            )
+            jobs = discovery.watchlist(cfg, generated)
+            histories = {
+                r["id"]: dict(r) for r in db.execute("SELECT * FROM watch_state")
+            }
+            watches = [
+                {
+                    "key": k,
+                    "query": s.model_dump(),
+                    "matches": sum(discovery.matches(s, i) for i in items.values()),
+                    "last": histories.get(k),
+                }
+                for k, s in jobs.items()
+            ]
             rows = []
             for key, item in items.items():
                 value = values[key]
+                if watch in jobs and not discovery.matches(jobs[watch], item):
+                    continue
                 if not value["matches"] or (mode != "all" and not value[mode]):
                     continue
                 rows.append(
@@ -279,13 +448,20 @@ class Store:
             def ranking(row):
                 value = row["value"]
                 rank = {
+                    "new": datetime.fromisoformat(row["item"]["created"]).timestamp(),
                     "score": value["score"],
                     "margin": value["margin"],
                     "liquidity": value["components"]["turnover"],
                     "risk": -len(value["risk"]),
                     "confidence": value["confidence"] != "baja",
                 }[order]
-                return value["opportunity"], rank is not None, rank, value["score"]
+                return (
+                    value["opportunity"] if order != "new" else True,
+                    rank is not None,
+                    rank,
+                    value["score"],
+                    datetime.fromisoformat(row["item"]["created"]).timestamp(),
+                )
 
             rows.sort(key=ranking, reverse=True)
             selected = rows[(page - 1) * size : page * size]
@@ -300,6 +476,14 @@ class Store:
                     ).fetchone()
                     if old:
                         row["value"]["change"] = item.price - old[0]
+                row["value"]["favorites_daily"] = (
+                    discovery.velocity(db, item) if item.favorites is not None else None
+                )
+                last = db.execute(
+                    "SELECT previous_state FROM observations WHERE id=? AND previous_state IS NOT NULL ORDER BY seq DESC LIMIT 1",
+                    (key,),
+                ).fetchone()
+                row["value"]["previous_state"] = last[0] if last else None
                 if item.favorites is not None:
                     old = db.execute(
                         """SELECT favorites FROM observations WHERE id=? AND present=1
@@ -316,7 +500,18 @@ class Store:
                     ((alert_page - 1) * 50,),
                 )
             ]
+            for alert in alerts:
+                if alert["detail"]:
+                    alert["detail"] = json.loads(alert["detail"])
             return {
+                "watches": watches,
+                "discovery": generated,
+                "connectors": [dict(r) for r in db.execute("SELECT * FROM connectors")],
+                "browse_usage": db.execute(
+                    "SELECT count(*) FROM browse_calls WHERE stamp>?",
+                    (time.time() - 86400,),
+                ).fetchone()[0],
+                "ai_stats": intelligence.stats(db),
                 "settings": cfg.model_dump(mode="json"),
                 "rows": selected,
                 "total": len(rows),

@@ -1,0 +1,66 @@
+# Monitorización multiplataforma · Fase 2
+
+## Qué funciona y cómo se verificó
+
+| Componente | Alcance de la comprobación |
+|---|---|
+| Panel, SQLite v3, capital, reglas y planificación | Ejecución local con archivos y bases temporales. Conserva los ajustes de instalaciones anteriores. El mínimo inicial en la aplicación y las importaciones nuevas es 10 €. |
+| Wallapop y eBay por archivo | Lectura paralela de exportaciones normalizadas con límites y validación por fuente. Ver [formatos](IMPORTS.md). Wallapop requiere que el operador actualice el archivo autorizado. |
+| eBay Browse | Cliente OAuth y búsqueda oficial de solo lectura en EBAY_ES. Solicitudes de sandbox y producción comprobadas mediante httpx.MockTransport. No se conectaron cuentas. |
+| Análisis | Reglas locales siempre disponibles. Adaptador de OpenAI, extracción, consentimiento de imagen, caché y reservas comprobados con respuestas simuladas. |
+| Alertas | Generación local y cola SQLite operativas. Las pruebas sustituyen el transporte de Telegram. No se enviaron mensajes externos. |
+
+Una prueba con resultados controlados comprueba el procedimiento. La precisión de las recomendaciones y el rendimiento continuo con tráfico real siguen pendientes de medición. La aplicación nunca compra productos.
+
+## Primera sesión
+
+1. Sigue la [instalación](README.md) y pulsa **Consultar ahora**. En **Seguimiento y descubrimiento** revisa origen, consultas, última duración, resultados, fallos y candidatos. La demo simula el mercado.
+2. En **Ajustes** añade una búsqueda por producto, categoría o ID de categoría eBay. Elige plataforma y frecuencia. Admite hasta 40 búsquedas manuales. Puedes combinar palabras con categoría. El selector en **Anuncios** filtra los resultados locales y **Más recientes** ordena por fecha de publicación.
+3. En **Límites por categoría** ajusta mínimo, máximo, tope por operación, beneficio y ROI. Las celdas vacías heredan el valor general. El rango de cabecera es el general. La valoración aplica la regla de la categoría de cada ficha, el mayor de envío previsto y tarifa recibida, y los demás costes. La modificación de caja despierta el monitor y actualiza la evaluación sin reiniciar.
+4. **Iniciar monitor** guarda la intención de funcionamiento y consulta en segundo plano. Puedes cerrar la página. **Detener monitor** persiste la pausa. El proceso debe permanecer activo. Compose usa un volumen y la política `unless-stopped` cuando el motor Docker está en marcha. Utiliza un solo proceso por base.
+5. Los archivos se comparten entre búsquedas y se leen una vez por ciclo. Cada búsqueda registra coincidencias a su propio intervalo. Los filtros comerciales generales siguen determinando las alertas sobre el conjunto recibido. El selector de búsqueda solo cambia la vista. Los intervalos son mínimos y dependen de la duración del ciclo, la cuota y la disponibilidad de la fuente.
+
+## eBay Browse API opcional
+
+Usa un gestor de secretos para inyectar **solo** las variables del entorno elegido. Mantén fuera del repositorio los identificadores y secretos. Cada cambio de modo o credenciales requiere reiniciar el servidor. Configurar el modo sin las claves correspondientes impide el arranque.
+
+| RESALE_EBAY_MODE | Variables adicionales | Base predeterminada |
+|---|---|---|
+| off o sin definir | Ninguna | data/empire.sqlite3 en demo o data/market.sqlite3 con exportaciones |
+| sandbox | RESALE_EBAY_SANDBOX_ID y RESALE_EBAY_SANDBOX_SECRET | data/sandbox.sqlite3 |
+| production | RESALE_EBAY_PRODUCTION_ID y RESALE_EBAY_PRODUCTION_SECRET | data/market.sqlite3 |
+
+Los ID y secretos son Client ID y Client Secret del entorno correspondiente de eBay Developers. Para producción comprueba antes los permisos de Buy APIs, condiciones de tratamiento y cuota concedida. Mantén el sandbox separado de las exportaciones reales. Si defines RESALE_DB sustituye la ruta predeterminada. El sandbox etiqueta sus anuncios, omite enlaces comerciales y carece de ventas observadas. Evita reutilizar bases entre entornos, incluidas las copias con la intención de arranque activa.
+
+- El cliente obtiene un token de aplicación mediante client credentials. Lo conserva en memoria hasta poco antes de su caducidad y lo invalida tras un 401. Solo consulta los hosts oficiales. La búsqueda usa precio fijo en EUR, orden de publicación y los primeros 50 resultados. La descripción abreviada y el contador de seguidores son opcionales. eBay requiere permiso específico para `watchCount`.
+- El término se envía en `q`. El ID numérico se envía en `category_ids`. Usa un ID de la taxonomía española para restringir la consulta remota. Las categorías de primer nivel requieren además un término. Sin ID se usa la categoría como texto cuando falta el producto. La coincidencia local exige la categoría normalizada si se indicó. El precio se recalcula al programar cada petición. Si falta efectivo continúa el estudio del mercado con los límites de precio de la configuración y se bloquean las compras inasumibles.
+- Se ejecuta como máximo una búsqueda Browse por ciclo. Por defecto transcurren al menos 120 segundos entre intentos y se permiten 1.000 solicitudes en 24 horas por base. El panel admite de 20 a 86.400 segundos y de 1 a 5.000 búsquedas. Ajusta la cuota a la concedida y considera otros usos de la misma clave. El límite local no incluye la obtención de tokens. Consultar a mano y reiniciar respetan las reservas ya registradas.
+- Cada conector tiene un plazo de 15 segundos. El siguiente ciclo vuelve a intentarlo. Browse respeta además la espera de servicio, la de autorización y Retry-After de un 429. Un fallo conserva los datos previos de esa fuente. Las demás pueden avanzar. Las métricas se guardan por conector. No se siguen enlaces de paginación.
+- Los avisos, errores, identificadores repetidos y respuestas inválidas se aíslan. Las ventanas recortadas o con un total aproximado distinto de las filas recibidas solo aportan observaciones presentes. Tras una respuesta completa, una ausencia pasa a desconocida cuando ninguna otra búsqueda cubre el anuncio. Tras 24 horas sin reconfirmación una ficha Browse queda fuera del análisis activo, salvo referencias conservadas por inventario. No puede alertar. Se mantiene la ficha archivada y se puede consultar el historial por ID. Ninguna ausencia acredita una venta.
+- Para un mismo ID de eBay prevalece la versión más reciente entre CSV y Browse. Las ventas explícitas siguen sujetas a verificación. Para varios ID se usa `shared_ref` o coincidencia exacta de URL de imagen, título y descripción normalizados con descripción de al menos 40 caracteres, dentro del mismo origen. Se conserva la ficha de menor precio como representante de la oferta activa. Las imágenes de catálogo reutilizadas pueden producir falsos positivos. No se deduplican por similitud de título.
+
+Referencias del proveedor consultadas para la implementación
+- [Browse search](https://developer.ebay.com/api-docs/buy/browse/resources/item_summary/methods/search)
+- [OpenAPI Browse 1.20.4](https://developer.ebay.com/api-docs/master/buy/browse/openapi/3/buy_browse_v1_oas3.json)
+- [OAuth de aplicación](https://developer.ebay.com/api-docs/static/oauth-client-credentials-grant.html)
+- [Límites por API](https://developer.ebay.com/develop/get-started/api-call-limits)
+
+## Descubrimiento y señales
+
+El panel permite desactivar el descubrimiento, limitar el número de candidatos locales de 1 a 20 y asignar una cuota experimental del 0 al 100 %. Por defecto se eligen hasta seis candidatos y se reserva un 20 % de los turnos de Browse. Cuando ambas clases tienen trabajo se reparte por turnos y se elige la búsqueda menos reciente. Se presta capacidad ociosa al otro grupo. Un 0 % excluye las búsquedas experimentales de Browse.
+
+Al empezar sin datos, el planificador puede explorar consolas, herramientas, LEGO, videojuegos, móviles y electrónica. Son términos de exploración, sin ventas ni rentabilidad atribuidas. Un histórico de tres ventas verificadas en los últimos 90 días puede originar una búsqueda experimental aunque se desconozcan el coste y la oferta actual. Las búsquedas derivadas se regeneran con la evidencia disponible. Desactivar el descubrimiento deja las búsquedas manuales.
+
+La puntuación de candidatos activos pondera hasta 20 puntos por ventas, 15 por demanda frente a oferta, 20 por margen, 15 por rotación, 10 por estabilidad, 10 por riesgo y 10 por capacidad de compra. Se excluyen riesgos explícitos. Para consolidar se exige una oportunidad elegible, tres ventas o más, confianza suficiente y al menos 60 puntos. El origen controla el grupo de comparables y los candidatos que se pueden enviar a Browse. Las medidas comerciales de la demo son simuladas.
+
+Las comparaciones separan estado del producto, versión, accesorios, garantía y desperfectos declarados. Los campos ausentes permanecen desconocidos. Las sugerencias de extracción no cambian la identidad verificada. La velocidad de favoritos se expresa por día con tres observaciones distintas o más, separadas por al menos una hora entre extremos, sobre las últimas 1.000 con dato. El contador y su variación no acreditan ventas ni rentabilidad.
+
+Las alertas nuevas conservan la valoración al detectarse, razones, riesgos, confianza, plazo, antigüedad y prioridad. Incluyen enlace y foto si existen. En el panel se carga la foto al pulsar el botón. Telegram recibe texto con la URL de la foto. La prioridad alta requiere al menos 80 puntos y un anuncio de hasta dos horas. La media requiere 65 puntos. Solo se vuelve a alertar ante un mínimo inferior al último precio alertado. El envío se revalida contra el saldo y la ficha actuales.
+
+## Análisis externo opcional
+
+Las reglas extraen indicios locales sin clave. Para usar OpenAI configura RESALE_OPENAI_KEY en el proceso, selecciona OpenAI y fija un presupuesto mensual positivo, una reserva por consulta y un límite diario. Para parar las llamadas elige **Solo reglas** o establece presupuesto cero. La opción de foto habilita por separado el envío de su URL para revisar la legibilidad. El operador debe tener autorización para transferir los datos. No hay reconocimiento fotográfico de autenticidad.
+
+La interfaz Provider acepta analizadores sustituibles. El adaptador incluido usa gpt-4o-mini con respuesta estructurada y salida máxima de 300 tokens. Se consultan fichas disponibles de precio confirmado cuando falta información relevante o se ha solicitado revisar una foto. El texto enviado se limita al título y la descripción. Los fragmentos devueltos deben estar presentes literalmente. Las sugerencias se muestran para revisión. Una alerta de riesgo puede reducir la confianza. La IA no acredita ventas, precios, modelos ni rentabilidad.
+
+La huella incluye origen, título, descripción y la URL cuando se autoriza. Las respuestas válidas se almacenan en SQLite. Hay un máximo de dos llamadas por ciclo y una por huella y hora, con límites adicionales por 24 horas y mes UTC. Cada intento reserva el importe configurado antes de llamar, incluso si falla. La reserva inicial de 0,05 € es una decisión de control local. **El importe reservado no mide la factura**. Configura límites de gasto en el proveedor. El panel muestra reservas, llamadas, errores y tokens declarados del mes, además de aciertos acumulados de caché. Los fallos dejan operativas las reglas.

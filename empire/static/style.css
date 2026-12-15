@@ -92,3 +92,15 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#006954}
   .metrics{gap:9px}
 }
 #config>.controls{position:sticky;bottom:-1px;background:white;padding:10px 0;border-top:1px solid var(--line);justify-content:flex-end}
+#policy,.ruleRow,#prospects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:12px;margin:12px 0}
+.ruleRow,#prospects section{padding:14px;background:#eff6f0;border-radius:12px;overflow-wrap:anywhere}
+.ruleRow select,#policy select{display:block;width:100%;margin-top:4px}
+.ruleRow button{align-self:end}
+#sources p{font-size:.92rem;padding:8px 0;border-bottom:1px solid var(--line)}
+#alerts strong{display:block;color:#036450}
+#alerts small{margin:5px 0}
+#watch{max-width:min(100%,300px)}
+#tracking{padding:16px 20px}
+#tracking:not([open]) summary{padding-bottom:0}
+#desk>.bar .controls{max-width:100%}
+#alerts img{display:block;max-width:100%;max-height:210px;border-radius:10px}

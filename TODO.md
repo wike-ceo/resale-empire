@@ -1,4 +1,4 @@
-# Continuidad · Fase 1
+# Continuidad · Fase 2
 
 ## Entregado
 
@@ -10,9 +10,16 @@
 - [x] Recuperación del monitor, cola persistente y Telegram opcional probado con transporte simulado.
 - [x] Migración v2, paginación, retención de observaciones, copia, restauración y verificación en navegador y contenedor.
 
+- [x] SQLite v3, mínimo inicial editable, límites por categoría, cambios de precio y estado, velocidad de favoritos, comparables por características y alertas enriquecidas.
+- [x] Planificador persistente, conectores concurrentes, Browse con OAuth, cuotas y pruebas simuladas de sandbox y producción. Control de duplicados, fallos parciales y fichas antiguas.
+- [x] Descubrimiento por evidencia y búsquedas experimentales con cuota configurable. Análisis por reglas e interfaz de proveedores, caché y reservas. Integración simulada con OpenAI.
+- [x] Suite de 65 pruebas, comprobaciones estáticas, Chromium y Docker local. Guía de operación en MONITORING.md.
+
 ## Límites y siguientes comprobaciones
 
-- [ ] Obtener permiso y muestras documentadas antes de automatizar accesos en línea a plataformas. Revisar cobertura, identidad, deduplicación entre proveedores y calidad de las ventas declaradas.
+- [ ] Con permisos y claves de prueba, validar OAuth, campos opcionales, cuotas, categorías y recortes de página en el sandbox de eBay. Revisar condiciones de uso y autorización antes de producción. Wallapop continúa por archivo.
+- [ ] Medir cobertura de la ventana de 50 resultados, precisión de las coincidencias de producto y duplicados con fotos compartidas. Revisar el tratamiento de variaciones y costes de envío por ubicación. Contrastar las ventas declaradas.
+- [ ] Medir calidad y consumo real de IA solo con datos transferibles y presupuesto autorizado. Contrastar las reservas con facturación. Revisar caducidad de caché y contadores.
 - [ ] Medir con resultados reales la precisión por categoría de los umbrales, el plazo estimado y la detección de precios señuelo. Mantener revisión humana.
 - [ ] Ensayar entrega real solo con consentimiento, credenciales seguras y destino de prueba. Evaluar conciliación ante confirmaciones ambiguas o cortes durante el envío.
 - [ ] Medir rendimiento con históricos grandes y fijar política de archivo para ventas y contabilidad. Definir custodia, cifrado y periodicidad de copias.
