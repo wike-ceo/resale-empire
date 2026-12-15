@@ -59,3 +59,23 @@ Las pruebas cubren la aplicación local. No se conectaron cuentas, fuentes reale
 - Ruff, compileall, comprobación de sintaxis de ambos JavaScript y pip check correctos. pip-audit sobre requirements.txt y dev.txt no notificó vulnerabilidades conocidas. Sin cambios de dependencias.
 - Imagen resale-empire:phase2 compilada con la CA temporal del host. Compose validado con config -q. Contenedor efímero sin red externa, raíz de solo lectura, usuario 10001, sin capacidades, salud healthy y consulta autenticada de siete anuncios.
 - Sin pruebas de red con cuentas de eBay, OpenAI o Telegram, sin compra ni despliegue. Los resultados controlados no acreditan precisión comercial ni funcionamiento indefinido.
+
+## V1.0 · Fase 3 · rama work y PR #1 sobre 7fd77fb
+
+### Continuidad e implementación
+
+- La base 7fd77fb pasó sus 65 pruebas. Al reanudar se comprobaron de nuevo el HEAD, la PR abierta y los 13 archivos modificados y siete nuevos sin publicar. Se conservó esa implementación. La referencia de main era 76a20fa.
+- La extensión analítica v1 se añade a SQLite v3 en una transacción independiente del libro. Se guardan seguimiento, disponibilidad temporal de cada dato, oferta diaria y progreso de Browse. La carga de cohortes acepta trazabilidad e impide reescribir el pasado mediante conflictos. Se conserva el inventario.
+- El motor separa recuentos, ratios y estimaciones. Kaplan–Meier estima horizontes cuando hay exposición y eventos suficientes. Se calculan límites puntuales al 95 %, mediana y soporte por plazo. El panel muestra también ventas por ventana, estacionalidad, saturación, competencia y concentración.
+- Se incorporaron escenarios de reventa, comisión, depreciación, coste de oportunidad y carteras por origen. La selección usa todas las oportunidades elegibles antes de paginar y compara la combinación con la mejor unidad individual. La simulación no escribe en el libro. El detalle de objetivos y límites está en PREDICTION.md.
+- Browse avanza por páginas de 50 resultados con una reserva de cuota por intento. Los ensayos recorrieron 120 ID únicos en tres páginas y comprobaron reinicio, cuota, caída de servicio, offset incorrecto, página repetida y cambio de saldo. No se siguieron URL de respuesta. Los recortes conservan los anuncios ausentes.
+- Se corrigieron la pérdida de duración al incorporar una venta con fechas, el redondeo de los escenarios extremos en muestras de tres ventas, el cómputo de la propia oferta entre competidores y la diferencia entre mediana cero y plazo desconocido. Una repetición de Chromium detectó que un refresco SSE podía cerrar la sección de predicción. Se conserva el estado de cada sección por ID al reconstruir tarjetas y se añadió una consulta explícita con el gráfico desplegado.
+
+### Verificación de fase 3
+
+- Python 3.12.14, `python -m unittest discover -v` pasó 91 de 91 en 8,430 s. Se mantienen las 65 pruebas originales y se agregan 26. La medición local de 1.000 anuncios sintéticos registró 0,126 s de ingesta y 0,109 s para la primera página de 24 anuncios. La medición es puntual.
+- El ensayo `python -m tests.prediction_demo` separó 24 unidades de entrenamiento y 24 posteriores. A 30 días quedaron 20 evaluables y cuatro censuras tempranas. Brier de 0,25022 frente a 0,25694 de la referencia empírica. A 3, 7 y 14 días ganó la referencia empírica. El informe completo y sus limitaciones están en PREDICTION.md. No se ha medido precisión comercial real.
+- Se compararon el JSON del generador, el comando de evaluación independiente y la evaluación sobre una restauración en destino nuevo. Los tres archivos resultaron idénticos. El SHA-256 de la base se conservó tras el backtest de solo lectura. Las pruebas incluyen un evento anterior al corte conocido después, una importación contradictoria y la reapertura del esquema anterior.
+- Ruff, compileall, Node sobre los tres JavaScript, pip check y comprobación de diferencias Git correctos. pip-audit 2.10.1 no notificó vulnerabilidades conocidas en requirements.txt ni dev.txt. Sin nuevas dependencias.
+- Chromium 156.0.8078.79 pasó dos ejecuciones consecutivas a 390 y 1280 px después de corregir el refresco. Incluye intervalos, abstención, gráfico abierto al actualizar, cartera, ajustes y flujos de fases anteriores. La imagen resale-empire:phase3 se compiló con el montaje efímero de CA. Compose validado con config -q. Docker sin red externa, usuario 10001, raíz de solo lectura y sin capacidades. Salud healthy, consulta autenticada, siete fichas, tres escenarios y recurso JavaScript de analítica disponibles.
+- Las pruebas usan archivos y transportes simulados. Sin llamadas reales de prueba a plataformas, IA o Telegram. Sin despliegue, compras automáticas ni inicio de fase 4.

@@ -4,7 +4,7 @@ import asyncio
 import time
 from datetime import UTC, datetime
 
-from . import discovery, finance
+from . import discovery, finance, pagination
 from .ebay import Unavailable
 
 
@@ -55,8 +55,17 @@ class Fleet:
             tick = db.execute(
                 "SELECT coalesce(max(seq),0) FROM browse_calls"
             ).fetchone()[0]
-            job = discovery.select(pool, last, now, tick, cfg.exploration)
+            bonuses = {
+                r["query"]: pagination.priority(r)
+                for r in db.execute(
+                    "SELECT query,demand,roi,hits,runs,cursor,capped FROM browse_progress"
+                )
+            }
+            job = discovery.select(pool, last, now, tick, cfg.exploration, bonuses)
             if job:
+                self.offset = pagination.resume(
+                    db, job, self.browse.signature(job, cfg, cash), cfg, now
+                )
                 db.execute(
                     "INSERT INTO browse_calls(query,stamp,experimental,term) VALUES(?,?,?,?)",
                     (
@@ -91,7 +100,10 @@ class Fleet:
         self.errors = []
         cfg, cash, job = await asyncio.to_thread(self.schedule)
 
+        page = None
+
         async def run(name, source):
+            nonlocal page
             start = time.monotonic()
             error = None
             delay = 0
@@ -100,7 +112,10 @@ class Fleet:
             try:
                 async with asyncio.timeout(15):
                     if name == "browse":
-                        items, partial = await self.browse.search(job, cfg, cash)
+                        items, page = await self.browse.page(
+                            job, cfg, cash, self.offset
+                        )
+                        partial = page["partial"]
                     else:
                         items = await source.fetch()
                         if len({i.external_id for i in items}) != len(items):
@@ -153,5 +168,6 @@ class Fleet:
             query=query,
             partial=partial,
         )
+        snapshot.page = page
         snapshot.sale_sources = sale_sources
         return snapshot

@@ -131,7 +131,7 @@ def plan(cfg, discovered, mode):
     return list(unique.values())
 
 
-def select(searches, last, now, tick, share):
+def select(searches, last, now, tick, share, bonuses=None):
     # Allocate fractional slots over time, lend idle slots when a pool is empty.
     experiment = (tick + 1) * share // 100 > tick * share // 100
     due = [
@@ -141,7 +141,17 @@ def select(searches, last, now, tick, share):
     ]
     if not due:
         return None
-    return min(due, key=lambda s: (s.experimental != experiment, last.get(key(s), 0)))
+
+    def rank(s):
+        k = key(s)
+        wait = (now - last[k]) / s.interval if k in last else 4
+        return (
+            s.experimental != experiment,
+            -(wait + (bonuses or {}).get(k, 0)),
+            last.get(k, 0),
+        )
+
+    return min(due, key=rank)
 
 
 def rich_alert(item, value):

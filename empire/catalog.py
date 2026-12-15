@@ -4,6 +4,7 @@ import json
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from statistics import median
 
 from . import discovery, intelligence
@@ -16,13 +17,18 @@ def record_sales(db, items):
     for item in items:
         sales = list(item.sales)
         if item.sale_price is not None:
+            elapsed = (
+                ceil((item.sold_at - item.created).total_seconds() / 86400)
+                if item.sold_at
+                else None
+            )
             sales.append(
                 Evidence(
                     sale_id=item.external_id,
                     amount=item.sale_price,
                     verified=True,
                     sold_at=item.sold_at,
-                    days=None,
+                    days=elapsed if elapsed is not None and elapsed <= 3650 else None,
                 )
             )
         for sale in sales:
@@ -41,8 +47,22 @@ def record_sale(db, item, sale):
         params,
     ).fetchone()
     if old:
-        if old[0] != key or Evidence.model_validate_json(old[1]) != sale:
+        prior = Evidence.model_validate_json(old[1])
+        if (
+            old[0] != key
+            or prior.model_dump(exclude={"days"}) != sale.model_dump(exclude={"days"})
+            or (
+                prior.days is not None
+                and sale.days is not None
+                and prior.days != sale.days
+            )
+        ):
             raise ValueError("Venta contradictoria")
+        if prior.days is None and sale.days is not None:
+            db.execute(
+                "UPDATE sales SET body=? WHERE origin=? AND platform=? AND reference=?",
+                (sale.model_dump_json(), *params),
+            )
         return
     db.execute(
         "INSERT INTO sales VALUES(?,?,?,?,?)", (*params, key, sale.model_dump_json())
@@ -95,6 +115,26 @@ def analyze(db, items, cfg):
             first = primary.setdefault(ref, k)
             if first != k:
                 duplicates[k] = first
+    # Same seller, same detailed text but different IDs: review, never merge on title alone.
+    similar = {}
+    suspected = {}
+    for k, i in items.items():
+        if (
+            i.seller_ref
+            and i.state == State.AVAILABLE
+            and len(normalize(i.description)) >= 25
+        ):
+            sig = (
+                i.origin,
+                i.platform,
+                i.seller_ref,
+                normalize(i.title),
+                normalize(i.description),
+            )
+            other = similar.setdefault(sig, k)
+            if other != k and k not in duplicates and other not in duplicates:
+                suspected[k] = other
+                suspected[other] = k
     owned = {discovery.crosspost(items[k]) for k in stock if k in items} - {None}
     supply = Counter(
         identities[k]
@@ -135,6 +175,11 @@ def analyze(db, items, cfg):
             value["confidence"] = "baja"
         value["owned"] = key in stock or discovery.crosspost(item) in owned
         value["duplicate"] = duplicates.get(key)
+        if key in suspected:
+            value["risk"].append(
+                "posible duplicado del mismo vendedor: " + suspected[key]
+            )
+            value["confidence"] = "baja"
         value["analysis"] = intelligence.rules(item)
         value["suggestions"] = (
             cache.get(intelligence.fingerprint(item, cfg.ai_photos), {})

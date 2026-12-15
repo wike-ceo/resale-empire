@@ -1,4 +1,4 @@
-# Continuidad · Fase 2
+# Continuidad · Fase 3
 
 ## Entregado
 
@@ -15,10 +15,21 @@
 - [x] Descubrimiento por evidencia y búsquedas experimentales con cuota configurable. Análisis por reglas e interfaz de proveedores, caché y reservas. Integración simulada con OpenAI.
 - [x] Suite de 65 pruebas, comprobaciones estáticas, Chromium y Docker local. Guía de operación en MONITORING.md.
 
+- [x] Demanda en cinco ventanas, rotación, oferta, competencia, concentración, estacionalidad y evolución temporal. Incertidumbre explícita y revisión de anomalías.
+- [x] Seguimientos trazables, Kaplan–Meier con censura, evaluación cronológica de solo lectura y referencias reproducibles.
+- [x] Escenarios de precio y beneficios, carteras comparadas con compras individuales, límites agregados por categoría y recuperación por horizonte.
+- [x] Priorización adaptativa, cobertura de Browse y paginación entre ciclos con recuperación tras fallo.
+- [x] 91 pruebas y verificación de panel, contenedor, copia, restauración y repetibilidad. Mapa de auditoría en PREDICTION.md.
+
 ## Límites y siguientes comprobaciones
 
+- [ ] Validar la independencia de la censura, el sesgo de captación, el desfase entre primera observación y publicación y la estabilidad temporal en varias cohortes reales. Medir calibración por producto, plataforma y categoría frente a las referencias simples.
+- [ ] Estudiar el impacto de cambios de precio durante el seguimiento, la dependencia entre unidades de un vendedor y las correlaciones de cartera. Contrastar la búsqueda aproximada con óptimos exactos en muestras manejables.
+- [ ] Definir política de archivo para followup, límites de conservación por licencia y pruebas de carga sostenida con múltiples años de seguimiento.
+- [ ] Mantener la fase 4 sin iniciar hasta recibir la siguiente directiva. Preparar la auditoría externa al término de esa fase según las instrucciones del responsable.
+
 - [ ] Con permisos y claves de prueba, validar OAuth, campos opcionales, cuotas, categorías y recortes de página en el sandbox de eBay. Revisar condiciones de uso y autorización antes de producción. Wallapop continúa por archivo.
-- [ ] Medir cobertura de la ventana de 50 resultados, precisión de las coincidencias de producto y duplicados con fotos compartidas. Revisar el tratamiento de variaciones y costes de envío por ubicación. Contrastar las ventas declaradas.
+- [ ] Medir cobertura de las páginas de 50 resultados con cambios simultáneos de catálogo, precisión de las coincidencias de producto y duplicados con fotos compartidas. Revisar el tratamiento de variaciones y costes de envío por ubicación. Contrastar las ventas declaradas.
 - [ ] Medir calidad y consumo real de IA solo con datos transferibles y presupuesto autorizado. Contrastar las reservas con facturación. Revisar caducidad de caché y contadores.
 - [ ] Medir con resultados reales la precisión por categoría de los umbrales, el plazo estimado y la detección de precios señuelo. Mantener revisión humana.
 - [ ] Ensayar entrega real solo con consentimiento, credenciales seguras y destino de prueba. Evaluar conciliación ante confirmaciones ambiguas o cortes durante el envío.

@@ -1,4 +1,4 @@
-# Monitorización multiplataforma · Fase 2
+# Monitorización multiplataforma · Fase 3
 
 ## Qué funciona y cómo se verificó
 
@@ -32,7 +32,7 @@ Usa un gestor de secretos para inyectar **solo** las variables del entorno elegi
 
 Los ID y secretos son Client ID y Client Secret del entorno correspondiente de eBay Developers. Para producción comprueba antes los permisos de Buy APIs, condiciones de tratamiento y cuota concedida. Mantén el sandbox separado de las exportaciones reales. Si defines RESALE_DB sustituye la ruta predeterminada. El sandbox etiqueta sus anuncios, omite enlaces comerciales y carece de ventas observadas. Evita reutilizar bases entre entornos, incluidas las copias con la intención de arranque activa.
 
-- El cliente obtiene un token de aplicación mediante client credentials. Lo conserva en memoria hasta poco antes de su caducidad y lo invalida tras un 401. Solo consulta los hosts oficiales. La búsqueda usa precio fijo en EUR, orden de publicación y los primeros 50 resultados. La descripción abreviada y el contador de seguidores son opcionales. eBay requiere permiso específico para `watchCount`.
+- El cliente obtiene un token de aplicación mediante client credentials. Lo conserva en memoria hasta poco antes de su caducidad y lo invalida tras un 401. Solo consulta los hosts oficiales. La búsqueda usa precio fijo en EUR, orden de publicación y páginas de hasta 50 resultados. La descripción abreviada y el contador de seguidores son opcionales. eBay requiere permiso específico para `watchCount`.
 - El término se envía en `q`. El ID numérico se envía en `category_ids`. Usa un ID de la taxonomía española para restringir la consulta remota. Las categorías de primer nivel requieren además un término. Sin ID se usa la categoría como texto cuando falta el producto. La coincidencia local exige la categoría normalizada si se indicó. El precio se recalcula al programar cada petición. Si falta efectivo continúa el estudio del mercado con los límites de precio de la configuración y se bloquean las compras inasumibles.
 - Se ejecuta como máximo una búsqueda Browse por ciclo. Por defecto transcurren al menos 120 segundos entre intentos y se permiten 1.000 solicitudes en 24 horas por base. El panel admite de 20 a 86.400 segundos y de 1 a 5.000 búsquedas. Ajusta la cuota a la concedida y considera otros usos de la misma clave. El límite local no incluye la obtención de tokens. Consultar a mano y reiniciar respetan las reservas ya registradas.
 - Cada conector tiene un plazo de 15 segundos. El siguiente ciclo vuelve a intentarlo. Browse respeta además la espera de servicio, la de autorización y Retry-After de un 429. Un fallo conserva los datos previos de esa fuente. Las demás pueden avanzar. Las métricas se guardan por conector. No se siguen enlaces de paginación.
@@ -45,9 +45,19 @@ Referencias del proveedor consultadas para la implementación
 - [OAuth de aplicación](https://developer.ebay.com/api-docs/static/oauth-client-credentials-grant.html)
 - [Límites por API](https://developer.ebay.com/develop/get-started/api-call-limits)
 
+## Paginación y prioridad adaptativa
+
+Cada turno Browse reserva y solicita **una página** con limit 50 y offset múltiplo de 50. El ajuste de páginas admite de 1 a 200, con cuatro por defecto y un techo de 10.000 resultados por recorrido. El servidor calcula los offsets localmente. La presencia de next o una página llena con más filas declaradas programa la siguiente página para otro turno de la búsqueda. Nunca se abre una URL de paginación recibida. Se mantienen los límites de frecuencia y cuota incluso en recorridos largos.
+
+La posición se confirma en la misma transacción que los anuncios. Un fallo conserva la posición del último éxito. Al cambiar el rango de precios efectivo, el entorno o el límite que deja fuera la página pendiente se vuelve al inicio. También se reinicia después de 24 horas, al llegar al tope o al encontrar una página sin nuevos identificadores. Una búsqueda que desaparece de la planificación puede quedar interrumpida. El control **Seguimiento y descubrimiento** muestra los últimos 100 recorridos por búsqueda con el total aproximado, los ID únicos y las señales de recorte. Una página corta inconsistente permanece parcial. Las páginas posteriores o con recortes nunca se utilizan para inferir ausencias.
+
+La proporción de ID únicos sobre el total aproximado describe ese recorrido. Los resultados pueden cambiar entre peticiones, incluidos desplazamientos por nuevas publicaciones. Ni siquiera una proporción del 100 % acredita exhaustividad. El panel presenta por separado el rendimiento histórico por consulta y el último conjunto de resultados.
+
+Dentro del grupo de turnos correspondiente tienen prioridad las búsquedas que más intervalos llevan esperando. Una búsqueda nueva parte con cuatro intervalos. La bonificación suma hasta un punto por cada factor de demanda, ROI, frecuencia de alertas nuevas y cobertura pendiente. La demanda se satura en diez ventas comparables, el ROI en 50 %, la frecuencia en una alerta por ciclo y la cobertura en un punto por cursor pendiente o medio punto por recorte al límite. Los valores de demanda y ROI corresponden al máximo de la última página. La espera crece sin un tope de bonificación. Las búsquedas que aún no cumplen su intervalo quedan excluidas.
+
 ## Descubrimiento y señales
 
-El panel permite desactivar el descubrimiento, limitar el número de candidatos locales de 1 a 20 y asignar una cuota experimental del 0 al 100 %. Por defecto se eligen hasta seis candidatos y se reserva un 20 % de los turnos de Browse. Cuando ambas clases tienen trabajo se reparte por turnos y se elige la búsqueda menos reciente. Se presta capacidad ociosa al otro grupo. Un 0 % excluye las búsquedas experimentales de Browse.
+El panel permite desactivar el descubrimiento, limitar el número de candidatos locales de 1 a 20 y asignar una cuota experimental del 0 al 100 %. Por defecto se eligen hasta seis candidatos y se reserva un 20 % de los turnos de Browse. Cuando ambas clases tienen trabajo se reparte por turnos y se aplica prioridad adaptativa dentro del grupo. Se presta capacidad ociosa al otro grupo. Un 0 % excluye las búsquedas experimentales de Browse.
 
 Al empezar sin datos, el planificador puede explorar consolas, herramientas, LEGO, videojuegos, móviles y electrónica. Son términos de exploración, sin ventas ni rentabilidad atribuidas. Un histórico de tres ventas verificadas en los últimos 90 días puede originar una búsqueda experimental aunque se desconozcan el coste y la oferta actual. Las búsquedas derivadas se regeneran con la evidencia disponible. Desactivar el descubrimiento deja las búsquedas manuales.
 

@@ -51,3 +51,19 @@ La aplicación sigue siendo local. El flujo de operación y sus límites se desc
 | empire/static/tracking.js | Planificación, proveedores, controles presupuestarios, candidatos, métricas y fotografías bajo demanda |
 
 El objetivo siguiente es validar cobertura y precisión con fuentes autorizadas y medir comportamiento prolongado. La prueba local de carga y las integraciones con respuestas simuladas permiten reproducir decisiones sin acceder a cuentas externas.
+
+## Fase 3 · Inteligencia predictiva y demanda
+
+El [contrato estadístico y la guía de auditoría](PREDICTION.md) detallan fórmulas, ventanas, incertidumbre, sesgos conocidos, simulación y pruebas de referencia. Se mantiene la base v3 y se incorpora una extensión analítica versionada de forma independiente.
+
+| Área | Función |
+|---|---|
+| empire/cohorts.py | Extensión analítica v1, observaciones trazables, importación transaccional, cortes por fecha de conocimiento |
+| empire/survival.py | Kaplan–Meier, censura derecha, intervalos log-log de Greenwood y abstención por horizonte |
+| empire/demand.py | Estadística por identidad y procedencia, estacionalidad, concentración, escenarios de reventa y clasificación de mercados |
+| empire/portfolio.py | Comparación de carteras a 30 días con límites de caja y categoría, incertidumbre y recuperación por plazo |
+| empire/backtest.py | Evaluación cronológica independiente y de solo lectura, Brier ordinario y ponderado, error absoluto, calibración y referencias |
+| empire/pagination.py, fleet.py, discovery.py, ebay.py | Páginas por búsqueda con cuotas, progreso persistente, prioridad adaptativa y cobertura aproximada |
+| empire/static/analytics.js | Análisis de ficha, revisión de indicios, oferta y ventas, estrategias, clasificaciones y asignación |
+
+La fase termina con revisión externa de la PR #1. Quedan abiertas la validación con datos reales autorizados y la auditoría independiente posterior prevista por el responsable del proyecto. No se inició la fase 4.

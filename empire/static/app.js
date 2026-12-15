@@ -12,6 +12,7 @@ function node(tag, value) {
 
 function renderListing(item, evaluation, showHistory) {
   const card = document.createElement("article");
+  card.dataset.listing=item.external_id;
   card.append(node("small", item.category + " · " + item.state), node("h3", item.title),
     node("p", item.description));
   insight(card,item,evaluation);
@@ -22,6 +23,7 @@ function renderListing(item, evaluation, showHistory) {
     stats.append(node("dt", label), node("dd", money(amount)));
   }
   card.append(node("small",item.origin+" · "+item.platform+" · Precio "+evaluation.price_status));
+  if (evaluation.deductions) stats.append(node("dt","Comisión y depreciación"),node("dd",money(evaluation.deductions)));
   card.append(stats, node("p", "Confianza " + evaluation.confidence + " · " + evaluation.score + "/100"));
   card.append(node("small", evaluation.comparable_count + " ventas comparables"));
   if (evaluation.days_mean != null) card.append(node("small", "Media observada: " + evaluation.days_mean + " días"));
@@ -49,6 +51,7 @@ function renderListing(item, evaluation, showHistory) {
   if (item.url) controls.append(link(item));
   if (!evaluation.owned && item.state==="disponible") controls.append(action("Registrar compra",()=>movement("buy",item.external_id,item.price)));
   if (evaluation.opportunity) card.append(node("strong","Oportunidad · "+evaluation.confidence));
+  analyticsCard(card,item,evaluation);
   card.append(controls);
   return card;
 }
@@ -67,7 +70,7 @@ function logout() {
   el("movementForm").reset();
   draft=null;
   paging.page=paging.alert_page=paging.catalog_page=paging.stock_page=1;
-  for (const id of ["watch","usage","sources","prospects","policy","searchRows","limitRows"]) el(id).replaceChildren();
+  for (const id of ["analytics","pageReport","watch","usage","sources","prospects","policy","searchRows","limitRows"]) el(id).replaceChildren();
   el("mode").value="all";
   el("order").value="score";
   for (const id of ["movementTitle","movementNote","tradeError","balances","range","rangeInfo","sales","queue","stock","stockTitle","cashChart","journal","sectors","catalog","catalogPager","stockPager","alertPager","pager","historyPager","salePager"]) el(id).replaceChildren();
@@ -120,6 +123,7 @@ async function refresh() {
   dashboard = next;
   renderBusiness(next);
   renderTracking(next);
+  renderAnalytics(next);
   const {health, rows, alerts, settings} = next;
   el("desk").hidden = el("exit").hidden = false;
   el("login").hidden = true;
@@ -139,7 +143,16 @@ async function refresh() {
     return line;
   }));
   el("matches").textContent = "Anuncios filtrados (" + next.total + ")";
-  el("cards").replaceChildren(...rows.map(({item,value}) => renderListing(item,value,historyFor)));
+  // Preserve the open analysis for the same listing when an SSE refresh reorders cards.
+  const expanded=new Map(Array.from(el("cards").querySelectorAll("article"),card=>[
+    card.dataset.listing,new Set(Array.from(card.querySelectorAll("details[open]"),d=>d.className))
+  ]));
+  el("cards").replaceChildren(...rows.map(({item,value}) => {
+    const card=renderListing(item,value,historyFor);
+    const open=expanded.get(item.external_id);
+    if (open) for (const section of card.querySelectorAll("details")) section.open=open.has(section.className);
+    return card;
+  }));
   if (!rows.length) el("cards").append(node("p",health.last_success ?
     "Sin coincidencias. Revisa los filtros." : "Pulsa «Consultar ahora» para consultar las fuentes configuradas."));
 }

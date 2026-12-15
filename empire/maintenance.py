@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, TypeAdapter
 
-from . import catalog
+from . import catalog, cohorts
 from .domain import Evidence, Label, Model, Traits
 from .market import normalize, signals
 from .sources import bounded, database_path, identify
@@ -147,12 +147,24 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=("backup", "restore", "import-sales", "import-prices")
+        "action",
+        choices=(
+            "backup",
+            "restore",
+            "import-followup",
+            "import-sales",
+            "import-prices",
+        ),
     )
     parser.add_argument("path", type=Path)
     parser.add_argument("--db", type=Path, default=database_path(os.environ))
     args = parser.parse_args()
-    if args.action == "import-sales":
+    if args.action == "import-followup":
+        print(
+            "Seguimientos nuevos",
+            cohorts.import_followup(Store(args.db, initial_minimum=1000), args.path),
+        )
+    elif args.action == "import-sales":
         print(
             "Ventas nuevas:",
             import_sales(Store(args.db, initial_minimum=1000), args.path),

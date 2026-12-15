@@ -43,3 +43,26 @@ python -m empire.maintenance import-prices data/precios.json --db data/market.sq
 | Precio histórico | platform, observed con zona y objeto listing completo de ese anuncio, sin prefijo. Debe corresponder a una ficha actual ya importada. La fecha respeta la retención y la versión de la ficha. |
 
 Los precios históricos se consultan en el gráfico y la cronología sin modificar el anuncio actual, el saldo ni las alertas. Para volver a evaluar tras incorporar ventas, inicia el monitor o pulsa Consultar ahora. Los contratos completos y los casos reproducibles están en empire/sources.py, empire/maintenance.py y tests/test_market.py. Los datos de prueba se generan en directorios temporales.
+
+## Cohortes de seguimiento de fase 3
+
+`import-followup` admite una lista JSON de hasta 10.000 registros y 4 MB con seguimiento trazable de unidades individuales. Detén el monitor y usa una copia privada antes de incorporar datos. Mantén en el histórico tanto las ofertas que siguen disponibles como las vendidas. Un extracto de ventas aisladas se incorpora con `import-sales`.
+
+| Campo | Contrato |
+|---|---|
+| platform | wallapop o ebay |
+| trace | Referencia local de origen o lote con 1 a 80 caracteres alfanuméricos, guion o guion bajo. Conserva aparte el documento de procedencia |
+| known_at | Instante ISO 8601 con zona en que se pudo conocer ese registro. Debe ser igual o posterior a updated y no estar en el futuro |
+| listing | Ficha observada normalizada del mismo contrato de exportación, con external_id sin prefijo, modelo explícito y sin comparables adjuntos |
+
+Para cada unidad incluye inicialmente una ficha disponible con precio confirmado. En las reconfirmaciones avanza `updated` solo si hay evidencia de disponibilidad. Para cerrar una venta exige estado `vendido confirmado`, `sale_price` positivo y `sold_at` entre creación y actualización. Las fechas deben ser coherentes con el seguimiento previo. El registro de venta usa como referencia el ID interno con prefijo de plataforma. No dupliques la venta en otros archivos. La duración comercial de una venta con fechas se redondea hacia arriba a días desde la creación. El modelo longitudinal emplea días fraccionarios desde la primera oferta observada.
+
+El importador ordena por conocimiento, omite repeticiones idénticas y rechaza conflictos en una transacción. No admite añadir información anterior al último registro de la unidad salvo repeticiones idénticas. Verifica los datos antes de asignar una referencia compartida entre plataformas. Una misma unidad debe mantener su identidad durante el seguimiento. `seller_ref` es un identificador seudónimo opcional por vendedor, de 1 a 80 caracteres alfanuméricos, guion o guion bajo. Evita cualquier dato personal. Los seguimientos alimentan la estadística y las ventas del catálogo, sin crear fichas activas ni movimientos de caja.
+
+```bash
+python -m empire.maintenance import-followup data/seguimiento.json --db data/market.sqlite3
+python -m empire.backtest --db data/market.sqlite3 --origin observado \
+  --cutoff 2025-09-01T00:00:00Z --end 2025-12-01T00:00:00Z
+```
+
+Ajusta el corte y la fecha final a la cobertura real. Si solo conoces el momento de importación usa esa fecha como `known_at`. No retrodates la disponibilidad para simular cobertura histórica. El contrato de ejemplo se construye en `tests/test_prediction.py`, en la prueba de importación y reversión. Para una simulación independiente usa [la guía predictiva](PREDICTION.md).

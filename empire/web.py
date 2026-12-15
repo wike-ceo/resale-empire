@@ -27,7 +27,7 @@ Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-PUBLIC = {"/", "/app.js", "/tracking.js", "/style.css", "/health"}
+PUBLIC = {"/", "/app.js", "/tracking.js", "/analytics.js", "/style.css", "/health"}
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src https://i.ebayimg.com https://cdn.wallapop.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
@@ -138,6 +138,10 @@ def create_app():
     @app.get("/app.js")
     def script():
         return FileResponse(STATIC / "app.js", media_type="text/javascript")
+
+    @app.get("/analytics.js")
+    def analytics_script():
+        return FileResponse(STATIC / "analytics.js", media_type="text/javascript")
 
     @app.get("/tracking.js")
     def tracking_script():

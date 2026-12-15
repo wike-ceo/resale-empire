@@ -14,6 +14,9 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from empire.adapters import Fixtures
+from empire.storage import Store
+from tests.prediction_demo import synthetic
 from tests.test_engine import DEMO
 
 
@@ -60,6 +63,26 @@ def exercise(browser, base, token, width):
         page.locator("[name=categories]").fill(value)
         page.get_by_text("Guardar", exact=True).click()
         expect(page.locator("article")).to_have_count(n)
+    page.locator("#intelligence summary").click()
+    expect(page.locator("#analytics")).to_contain_text("Muestra local parcial")
+    expect(page.locator("#analytics")).to_contain_text("sin probabilidad")
+    page.locator("article .forecastData summary").first.click()
+    forecast = page.locator("article .forecastData").first
+    expect(forecast).to_contain_text("IC 95 %")
+    expect(page.locator("article .forecastData").nth(1)).to_contain_text(
+        "Datos insuficientes"
+    )
+    expect(page.locator("#analytics")).to_contain_text("Capital recuperable estimado")
+    expect(page.locator("#analytics")).to_contain_text("Mejor compra individual")
+    expect(forecast).to_contain_text("Mayor margen")
+    expect(forecast.locator("meter").first).to_be_visible()
+    with page.expect_response(lambda response: "/api/dashboard?" in response.url):
+        page.locator("#scan").click()
+    expect(page.locator("#scan")).to_be_enabled()
+    expect(
+        page.locator('article[data-listing="demo-0"] .forecastData meter').first
+    ).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#tracking summary").click()
     expect(page.locator("#sources")).to_contain_text("demo")
     expect(page.locator("#prospects")).to_contain_text("Consolas")
@@ -70,11 +93,17 @@ def exercise(browser, base, token, width):
     page.locator("#addLimit").click()
     page.locator("#limitRows [data-field=category]").last.fill("Consolas")
     page.locator("#limitRows [data-field=maximum]").last.fill("119")
+    page.locator("#policy [data-field=browse_pages]").fill("3")
+    page.locator("#policy [data-field=hurdle_bps]").fill("1.25")
+    page.locator("#limitRows [data-field=allocation]").last.fill("250")
     page.locator("#policy [data-field=exploration]").fill("35")
     page.locator("#policy [data-field=ai_budget]").fill("2")
     page.get_by_text("Guardar", exact=True).click()
     expect(page.locator("article")).to_have_count(6)
     page.locator("#edit").click()
+    expect(page.locator("#policy [data-field=browse_pages]")).to_have_value("3")
+    expect(page.locator("#policy [data-field=hurdle_bps]")).to_have_value("1.25")
+    expect(page.locator("#limitRows [data-field=allocation]").last).to_have_value("250")
     expect(page.locator("#policy [data-field=exploration]")).to_have_value("35")
     expect(page.locator("#policy [data-field=ai_budget]")).to_have_value("2")
     page.locator("#limitRows button").click()
@@ -156,6 +185,8 @@ def run(directory):
     rows[0]["url"] = "https://es.wallapop.com/item/demo-0"
     fixture = directory / "demo.json"
     fixture.write_text(json.dumps(rows))
+    with Store(directory / "db", initial_minimum=1000).connection() as db:
+        synthetic(db, Fixtures(fixture)._read()[0])
     token = secrets.token_urlsafe(32)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

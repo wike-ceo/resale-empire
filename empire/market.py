@@ -21,7 +21,9 @@ def normalize(text: str) -> str:
 def scope(cfg, category):
     for name, rule in cfg.category_limits.items():
         if normalize(name) == normalize(category):
-            return cfg.model_copy(update=rule.model_dump(exclude_none=True))
+            return cfg.model_copy(
+                update=rule.model_dump(exclude_none=True, exclude={"allocation"})
+            )
     return cfg
 
 
@@ -48,6 +50,10 @@ def product(item):
         normalize(item.model) if item.model else normalize(item.title),
         variant,
     )
+
+
+def deductions(price, cfg):
+    return (price * (cfg.commission_bps + cfg.depreciation_bps) + 9999) // 10000
 
 
 def signals(item: Listing, usual: float | None):
@@ -89,6 +95,32 @@ def signals(item: Listing, usual: float | None):
         and item.price <= 100
     ):
         hints.append("importe atípico para la categoría")
+    if re.search(r"\b(lote|pack|conjunto|varias unidades)\b", text) and re.search(
+        r"\b(por unidad|cada un[oa]|unidad suelta|precio unitario)\b", text
+    ):
+        flags.append("lote con precio unitario")
+        bait = re.search("lote|pack|conjunto|varias unidades", text)
+    if re.search(
+        r"\b(no probado|sin probar|estado desconocido|no se si funciona|leer bien|solo caja|solo embalaje)\b",
+        text,
+    ):
+        flags.append("descripción ambigua o producto sin comprobar")
+    if re.search(
+        r"\b(pantalla partida|placa danada|para piezas|bloqueo icloud|bateria hinchada)\b",
+        text,
+    ):
+        flags.append("daños o bloqueo declarado")
+    if re.search(
+        r"\b(imitacion|reproduccion|replica|autenticidad desconocida|estilo original|tipo original)\b",
+        text,
+    ):
+        flags.append("autenticidad dudosa")
+    declared = set(re.findall(r"\b\d+(?:gb|tb)\b", normalize(item.variant or "")))
+    shown = set(re.findall(r"\b\d+(?:gb|tb)\b", normalize(item.title)))
+    if declared and shown and declared.isdisjoint(shown):
+        flags.append("capacidad del título incompatible con la variante")
+    if usual and item.price > usual * 2:
+        hints.append("precio superior al doble de la mediana verificada")
     if bait:
         hints.append(bait.group())
         status = "señuelo"
@@ -141,6 +173,15 @@ def valuation(
     prices, days, typical, trend = sample if sample is not None else market_sample(item)
     status, hints, risk = signals(item, typical)
     text = normalize(item.title + " " + item.description)
+    if trend is not None and abs(trend) >= 30:
+        risk.append("cambio brusco de la mediana de ventas (≥30 %)")
+    if (
+        len(prices) >= 5
+        and typical
+        and abs(item.price - typical)
+        > max(0.50 * typical, 4 * median(abs(p - typical) for p in prices))
+    ):
+        hints.append("precio atípico frente a la dispersión de ventas")
     risk.extend(item.defects)
     risk.extend(w for w in cfg.risk_words if normalize(w) and normalize(w) in text)
     matches = (
@@ -158,7 +199,9 @@ def valuation(
     affordable = cost <= window["spendable"]
     estimate = prices[(len(prices) - 1) // 4] if prices else None
     margin = (
-        estimate - cost if estimate is not None and status == "confirmado" else None
+        estimate - deductions(estimate, cfg) - cost
+        if estimate is not None and status == "confirmado"
+        else None
     )
     missing = []
     if len(prices) < 3:
@@ -196,6 +239,7 @@ def valuation(
         "stability": round(100 * prices[0] / prices[-1]) if len(prices) >= 3 else None,
         "cost": cost,
         "estimate": estimate,
+        "deductions": deductions(estimate, cfg) if estimate is not None else None,
         "margin": margin,
         "typical": typical,
         "trend": trend,

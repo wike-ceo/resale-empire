@@ -104,3 +104,16 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#006954}
 #tracking:not([open]) summary{padding-bottom:0}
 #desk>.bar .controls{max-width:100%}
 #alerts img{display:block;max-width:100%;max-height:210px;border-radius:10px}
+.analysisGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px;margin:12px auto}
+.analysisGrid section,.forecast section{border-radius:12px;background:#eff6f0;padding:14px;overflow-wrap:anywhere}
+.analysisGrid h3{margin-top:0}
+#analytics{overflow-wrap:anywhere}
+#analytics>strong,.forecast strong{display:block;color:#115b4d;margin-top:8px}
+.forecast{width:100%;margin:12px 0;padding:12px;min-width:0;font-size:.94rem}
+.forecast summary{padding:0}
+.forecast section{margin-top:8px}
+.sampleBar{display:flex;align-items:center;gap:8px;font-size:.86rem}
+.sampleBar span{min-width:65px}
+.sampleBar meter{flex:1;min-width:30px}
+.sampleBar strong{margin:0 0 0 auto;white-space:nowrap}
+#pageReport{overflow-wrap:anywhere;max-height:300px;overflow:auto}

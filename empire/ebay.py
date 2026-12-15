@@ -1,6 +1,7 @@
 """Official Browse API, ES fixed-price results only. Never follow response URLs."""
 
 import asyncio
+import hashlib
 import re
 import time
 from datetime import UTC, datetime
@@ -79,7 +80,11 @@ def listing(row, sandbox):
         ):
             raise ValueError("Destino incompatible")
         url = f"https://{parsed.netloc}/itm/{match[1]}"
+    username = (row.get("seller") or {}).get("username")
     return Listing(
+        seller_ref=hashlib.sha256(username.encode()).hexdigest()
+        if isinstance(username, str) and username
+        else None,
         external_id=("sandbox_" if sandbox else "ebay_") + key,
         origin="sandbox" if sandbox else "observado",
         platform="ebay",
@@ -162,7 +167,8 @@ class Browse:
             self.token = token
         return self.token
 
-    async def search(self, search, cfg, cash):
+    @staticmethod
+    def parameters(search, cfg, cash):
         cfg = scope(cfg, search.category)
         window = limits(cfg, cash)
         low, high = cfg.minimum, window["maximum"]
@@ -180,6 +186,20 @@ class Browse:
             params["q"] = search.term
         if search.category_id:
             params["category_ids"] = search.category_id
+        return params
+
+    def signature(self, job, cfg, cash):
+        return self.host + self.parameters(job, cfg, cash)["filter"]
+
+    async def search(self, search, cfg, cash):
+        rows, page = await self.page(search, cfg, cash, 0)
+        return rows, page["partial"]
+
+    async def page(self, search, cfg, cash, offset):
+        params = self.parameters(search, cfg, cash)
+        if offset < 0 or offset % 50 or offset >= cfg.browse_pages * 50:
+            raise Unavailable("página inválida")
+        params["offset"] = offset
         async with self.lock:
             try:
                 token = await self.access()
@@ -202,10 +222,10 @@ class Browse:
                     or total < 0
                     or data.get("warnings")
                     or data.get("errors")
-                    or data.get("offset", 0) != 0
+                    or data.get("offset", 0) != offset
                     or not isinstance(rows, list)
                     or len(rows) > 50
-                    or (not rows and total > 0)
+                    or (not rows and total > offset)
                 ):
                     raise Unavailable("incompleta")
                 items = [listing(r, self.sandbox) for r in rows]
@@ -214,12 +234,25 @@ class Browse:
                 ):
                     raise Unavailable("incompleta")
                 # eBay documents total as approximate, not a pagination cursor.
-                return [i for i in items if i], bool(
-                    data.get("next")
-                    or total != len(rows)
-                    or len(rows) == 50
-                    or None in items
+                more = bool(
+                    data.get("next") or (len(rows) == 50 and total > offset + len(rows))
                 )
+                valid = [i for i in items if i]
+                return valid, {
+                    "signature": self.signature(search, cfg, cash),
+                    "total": total,
+                    "offset": offset,
+                    "more": more,
+                    "limit": cfg.browse_pages * 50,
+                    "ids": [i.external_id for i in valid],
+                    "partial": bool(
+                        offset
+                        or more
+                        or total != len(rows)
+                        or len(rows) == 50
+                        or None in items
+                    ),
+                }
             except httpx.HTTPError:
                 raise Unavailable("red") from None
             except (

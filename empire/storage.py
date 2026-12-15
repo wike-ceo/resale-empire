@@ -9,7 +9,7 @@ from pathlib import Path
 
 from security import notification_text
 
-from . import catalog, discovery, finance, intelligence
+from . import catalog, cohorts, demand, discovery, finance, intelligence, pagination
 from .domain import Listing, Settings, State
 
 SCHEMA = """
@@ -105,6 +105,15 @@ class Store:
                 db.executescript(V3)
             elif version != 3:
                 raise RuntimeError("Versión de esquema incompatible")
+            extension = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='analytics_schema'"
+            ).fetchone()
+            if not extension:
+                db.executescript(cohorts.EXTENSION)
+            elif [r[0] for r in db.execute("SELECT version FROM analytics_schema")] != [
+                1
+            ]:
+                raise RuntimeError("Versión de análisis incompatible")
 
     @contextmanager
     def connection(self):
@@ -183,6 +192,11 @@ class Store:
         cutoff = (datetime.now(UTC) - timedelta(days=cfg.retention)).isoformat()
         db.execute("DELETE FROM observations WHERE observed<?", (cutoff,))
         db.execute("DELETE FROM watch_state WHERE stamp<?", (cutoff,))
+        db.execute("DELETE FROM daily_supply WHERE day<?", (cutoff[:10],))
+        db.execute(
+            "DELETE FROM browse_progress WHERE updated<?",
+            (datetime.fromisoformat(cutoff).timestamp(),),
+        )
         db.execute(
             "DELETE FROM coverage WHERE id IN (SELECT id FROM listings WHERE browse_until<?)",
             (time.time(),),
@@ -219,6 +233,7 @@ class Store:
             raise ValueError("Identificador duplicado en origen")
         observed = datetime.now(UTC).isoformat()
         notifications = []
+        new_alerts = set()
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             cfg = self.settings(db)
@@ -299,6 +314,19 @@ class Store:
                         prior.state if prior and prior.state != item.state else None,
                     ),
                 )
+                if (
+                    key in present
+                    and not value["duplicate"]
+                    and not value["risk"]
+                    and item.origin != "sandbox"
+                ):
+                    cohorts.append(
+                        db,
+                        item,
+                        value["identity"],
+                        datetime.fromisoformat(observed).timestamp(),
+                        item.feed,
+                    )
                 if value["opportunity"]:
                     # Re-alert only on a new low, not a rebound or oscillation.
                     if db.execute(
@@ -325,11 +353,24 @@ class Store:
                         ),
                     )
                     if cursor.rowcount:
+                        new_alerts.add(key)
                         notifications.append(self.message(item, value))
                         if self.queue_enabled and cfg.notifications:
                             db.execute(
                                 "INSERT INTO outbox(seq) VALUES(?)", (cursor.lastrowid,)
                             )
+            current_supply = {
+                values[key]["identity"]: values[key]["supply"] for key in received
+            }
+            db.executemany(
+                "INSERT OR REPLACE INTO daily_supply VALUES(?,?,?)",
+                [
+                    (json.dumps(identity), observed[:10], active)
+                    for identity, active in current_supply.items()
+                ],
+            )
+            if query and getattr(snapshot, "page", None):
+                pagination.record(db, query, snapshot.page, values, new_alerts)
             discovery.track(
                 db, cfg, previous | received, values, finance.balance(db)["available"]
             )
@@ -440,7 +481,9 @@ class Store:
                     continue
                 rows.append(
                     {
-                        "item": item.model_dump(mode="json", exclude={"sales"}),
+                        "item": item.model_dump(
+                            mode="json", exclude={"sales", "seller_ref"}
+                        ),
                         "value": value,
                     }
                 )
@@ -465,6 +508,14 @@ class Store:
 
             rows.sort(key=ranking, reverse=True)
             selected = rows[(page - 1) * size : page * size]
+            intelligence_report = demand.analyze(
+                db,
+                items,
+                values,
+                cfg,
+                account["available"],
+                {r["item"]["external_id"] for r in selected},
+            )
             for row in selected:
                 key = row["item"]["external_id"]
                 item = items[key]
@@ -504,6 +555,8 @@ class Store:
                 if alert["detail"]:
                     alert["detail"] = json.loads(alert["detail"])
             return {
+                "analytics": intelligence_report,
+                "coverage": pagination.summary(db),
                 "watches": watches,
                 "discovery": generated,
                 "connectors": [dict(r) for r in db.execute("SELECT * FROM connectors")],

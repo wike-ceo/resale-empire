@@ -1,8 +1,10 @@
-# Resale Empire V1.0 · Fase 2 · Monitorización inteligente multiplataforma
+# Resale Empire V1.0 · Fase 3 · Inteligencia predictiva y análisis de demanda
 
 Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. Por defecto, la demo funciona sin cuentas externas, GPU ni modelos de IA. Sin activar conectores, no hay consultas externas, envíos ni compras.
 
-**Novedades de fase 2** · [Guía de monitorización, permisos y límites](MONITORING.md). El panel permite programar búsquedas, explorar categorías, seguir cambios y acotar el consumo de eBay e IA. La demo y los importadores funcionan sin claves de terceros. Los servicios externos se han comprobado con respuestas simuladas. Antes de abrir una base de fase 1, guarda una copia para la migración automática a SQLite v3.
+**Fase 3** · Abre **Demanda, liquidez y asignación de capital** para comparar categorías y carteras. En cada anuncio despliega **Demanda y estrategias** para revisar datos, incertidumbre y escenarios. La [guía predictiva](PREDICTION.md) incluye un ensayo reproducible, criterios de abstención, fórmulas, métricas y mapa de pruebas. Guarda una copia de la base antes de incorporar la extensión analítica v1 sobre SQLite v3. Los ajustes existentes se conservan.
+
+**Monitorización** · [Guía de monitorización, permisos y límites](MONITORING.md). El panel permite programar búsquedas, explorar categorías, seguir cambios y acotar el consumo de eBay e IA. La demo y los importadores funcionan sin claves de terceros. Los servicios externos se han comprobado con respuestas simuladas. Antes de abrir una base de fase 1, guarda una copia para la migración automática a SQLite v3.
 
 ## Instalación y demo local
 
@@ -64,7 +66,7 @@ La detección de señuelos cruza texto, valor típico, importes simbólicos y ca
 
 Para obtener confianza alta en datos observados se requieren modelo identificado, precio confirmado, ausencia de señales de riesgo y ventas verificadas de los últimos 90 días. Debe haber al menos tres ventas, tantas como ofertas activas de ese producto, tres duraciones documentadas con media de hasta 90 días y un máximo que no supere el doble del mínimo. Las fechas y la verificación dependen del proveedor autorizado. El programa no certifica por sí solo las transacciones. La confianza de la demo puede ser simulada o baja. Sus ventas sin fecha solo sirven para la simulación.
 
-El motor estima la reventa por el cuartil inferior de ventas y el plazo por la media de duraciones. La tendencia de ventas compara las medianas de los últimos 45 días y los 45 anteriores si hay tres ventas en cada tramo. El margen resta todos los costes. El ROI lo divide por el coste. Para el rendimiento diario se usa al menos un día. Los pesos iniciales de margen, rotación, seguridad, capital y calidad son 40, 15, 15, 10 y 20. El umbral inicial es 65/100. Los valores estimados son heurísticos. El inventario calcula beneficios realizados a partir de los movimientos del operador.
+La valoración comercial utiliza el cuartil inferior de ventas y el promedio de duraciones conocidas. El panel predictivo estima por separado la mediana de venta con censura y probabilidades a 1, 3, 7, 14 y 30 días. La tendencia de ventas compara las medianas de los últimos 45 días y los 45 anteriores si hay tres ventas en cada tramo. El margen resta todos los costes, incluida la comisión porcentual y la depreciación prevista si se configuran. El ROI lo divide por el coste. Para el rendimiento diario se usa al menos un día. Los pesos iniciales de margen, rotación, seguridad, capital y calidad son 40, 15, 15, 10 y 20. El umbral inicial es 65/100. Los valores estimados son heurísticos. El inventario calcula beneficios realizados a partir de los movimientos del operador.
 
 ### Notificaciones y recuperación
 
@@ -98,6 +100,8 @@ ruff check .
 ruff format --check .
 node --check empire/static/app.js
 node --check empire/static/tracking.js
+node --check empire/static/analytics.js
+python -m tests.prediction_demo
 python -m tests.browser
 pip-audit --disable-pip --require-hashes -r requirements.txt
 pip-audit --disable-pip --require-hashes -r dev.txt
@@ -110,7 +114,7 @@ La prueba de navegador requiere Chromium en PATH o el Chromium correspondiente d
 Con el token exportado, ejecuta `docker compose up --build` y después `docker compose down`. El volumen conserva los datos. Compose hereda las claves opcionales de eBay, IA y Telegram que estén presentes en la sesión. Evita exportar secretos ajenos a la instalación. La política de reinicio es `unless-stopped`. Solo se publica el puerto de bucle local. Si un proxy autorizado requiere una CA adicional, usa el almacén de confianza validado del host durante la compilación, por ejemplo en Linux:
 
 ```bash
-docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase2 .
+docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-empire:phase3 .
 ```
 
 ## Diagnóstico y límites
@@ -118,6 +122,6 @@ docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t resale-emp
 - Si el arranque falla, revisa el formato del token, que el puerto 3000 esté libre y que la carpeta de datos sea escribible. No compartas la variable ni el resultado de inspeccionar el entorno.
 - Ante un 401 vuelve a introducir el token actual. Ante un 403 usa el origen local exacto. Los proxies, accesos remotos y CORS externo quedan fuera del diseño.
 - Si aparecen cero resultados, revisa los filtros y la última consulta válida. Un fallo de datos requiere verificar el JSON, los identificadores, las fechas y los importes. Una consulta simultánea devuelve 409.
-- Un solo proceso por base, acceso local y un operador. El único conector de mercado en línea es eBay Browse con activación explícita. Cubre hasta los 50 resultados más recientes por consulta. Las ventas verificadas requieren una fuente histórica autorizada. No hay integración bancaria ni cliente Android.
+- Un solo proceso por base, acceso local y un operador. El único conector de mercado en línea es eBay Browse con activación explícita. Recorre páginas de 50 resultados, una por turno y hasta cuatro por recorrido de forma predeterminada. Se muestran cobertura, progreso y límites. Las ventas verificadas requieren una fuente histórica autorizada. No hay integración bancaria ni cliente Android.
 
 Consulta [seguridad](SECURITY.md), [plan](PROJECT_MASTER_PLAN.md), [registro](DEVELOPMENT_LOG.md) y [pendientes](TODO.md).

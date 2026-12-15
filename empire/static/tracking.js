@@ -1,5 +1,8 @@
 // Configuration is serialized explicitly. No secrets enter these controls.
 const trackingLabels = {
+  commission_bps:"Comisión de venta (%)",depreciation_bps:"Depreciación prevista (%)",
+  hurdle_bps:"Coste de oportunidad a 30 días (%)",browse_pages:"Páginas por búsqueda eBay",
+  allocation:"Tope acumulado para nuevas compras (€)",
   discovery:"Descubrimiento automático", exploration:"Cuota experimental (%)",
   candidates:"Máximo de candidatos", browse_daily:"Límite eBay / 24 h",
   browse_interval:"Pausa mínima eBay (s)", ai:"Proveedor de análisis",
@@ -10,9 +13,9 @@ const trackingLabels = {
   minimum:"Mínimo (€)", maximum:"Máximo (€)", budget:"Coste máximo (€)",
   min_profit:"Beneficio mínimo (€)", min_roi_bps:"ROI mínimo (%)"
 };
-const policyKeys=["discovery","exploration","candidates","browse_interval","browse_daily","ai","ai_daily","ai_budget","ai_reserve","ai_photos"];
-const moneyFields=["ai_budget","ai_reserve","minimum","maximum","budget","min_profit","min_roi_bps"];
-const bounds={exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
+const policyKeys=["commission_bps","depreciation_bps","hurdle_bps","browse_pages","discovery","exploration","candidates","browse_interval","browse_daily","ai","ai_daily","ai_budget","ai_reserve","ai_photos"];
+const moneyFields=["commission_bps","depreciation_bps","hurdle_bps","allocation","ai_budget","ai_reserve","minimum","maximum","budget","min_profit","min_roi_bps"];
+const bounds={commission_bps:[0,100],depreciation_bps:[0,100],hurdle_bps:[0,100],browse_pages:[1,200],exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
 function policyInput(key,value,required=true) {
   const box=node("label",trackingLabels[key]);
   const options=key==="platform"?{all:"Todas",wallapop:"Wallapop",ebay:"eBay",demo:"Demo"}:
@@ -55,7 +58,7 @@ function addRow(search,data={}) {
   const row=node("div","");
   row.className="ruleRow";
   const values=search?{query:"",category:"",category_id:"",interval:300,platform:"all",experimental:false,...data}:
-    {category:"",minimum:null,maximum:null,budget:null,min_profit:null,min_roi_bps:null,...data};
+    {category:"",allocation:null,minimum:null,maximum:null,budget:null,min_profit:null,min_roi_bps:null,...data};
   for (const [k,v] of Object.entries(values)) row.append(policyInput(k,v,search));
   row.append(action("Quitar",()=>row.remove()));
   el(search?"searchRows":"limitRows").append(row);

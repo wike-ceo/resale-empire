@@ -50,6 +50,7 @@ class Traits(Model):
 
 
 class Listing(Traits):
+    seller_ref: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] | None = None
     category_ids: list[Annotated[str, Field(pattern=r"^[0-9]{1,12}$")]] = Field(
         default_factory=list, max_length=32
     )
@@ -154,6 +155,7 @@ class Search(Model):
 
 
 class CategoryLimit(Model):
+    allocation: Money | None = None
     minimum: Money | None = None
     maximum: Money | None = None
     budget: Money | None = None
@@ -172,6 +174,10 @@ class CategoryLimit(Model):
 
 
 class Settings(Model):
+    commission_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
+    depreciation_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
+    hurdle_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
+    browse_pages: Annotated[int, Field(strict=True, ge=1, le=200)] = 4
     searches: list[Search] = Field(default_factory=list, max_length=40)
     category_limits: dict[Label, CategoryLimit] = Field(
         default_factory=dict, max_length=40
@@ -213,6 +219,8 @@ class Settings(Model):
 
     @model_validator(mode="after")
     def ranges(self) -> Self:
+        if self.commission_bps + self.depreciation_bps > 10000:
+            raise ValueError("Descuentos superiores al importe")
         if self.minimum > self.maximum:
             raise ValueError("Rango inválido")
         from .market import normalize
