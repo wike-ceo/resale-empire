@@ -1,0 +1,25 @@
+# Seguridad de la demo local
+
+## Límites de confianza
+
+La aplicación está diseñada para un operador en un equipo de confianza. El navegador recibe únicamente recursos propios. El formulario público no contiene datos. Se permite acceso anónimo a la portada, JavaScript, CSS y `GET /health`. La API, incluido `GET /api/events`, valida el portador en la cabecera Authorization antes de procesar entradas. Las peticiones mutantes necesitan la misma autenticación, tienen límite de 64 KiB y no admiten transferencia por partes. La configuración requiere JSON.
+
+El token vive en el entorno del servidor y en memoria de la página. No se crean cookies, URL firmadas ni almacenamiento web. El botón Salir cancela las solicitudes de esa página. Para invalidar copias del token, cámbialo y reinicia. Usa un secreto aleatorio y exclusivo. No lo pongas en argumentos, Git, capturas, ficheros de anuncios ni consultas URL. No registres cabeceras ni cuerpos. Los fallos devuelven mensajes genéricos y el monitor registra categorías fijas. Los operadores con privilegios del sistema o acceso al daemon Docker pueden leer el entorno.
+
+El servidor acepta Host local y comprueba Origin cuando está presente. No habilita CORS. La CSP restringe scripts, conexiones y estilos al mismo origen y bloquea marcos, formularios externos, objetos e imágenes. El panel crea nodos DOM con texto plano y eventos separados. El modelo rechaza campos de fotos, identificadores fuera de formato, URLs distintas de HTTPS en hosts admitidos y rutas de anuncio ambiguas. La demo no descarga recursos de anuncios. Las notificaciones no pasan por shells. El transporte de Telegram se inyecta y permanece desconectado en la aplicación.
+
+El almacén usa consultas parametrizadas y transacciones por instantánea. Los archivos SQLite contienen datos en claro. Protege la carpeta, usa una copia de seguridad con el servidor detenido y no abras bases o rutas controladas por terceros. Aplica límites y una política de retención antes de aumentar el volumen. No expongas el puerto a una LAN o a Internet. Un uso remoto requiere revisar TLS, sesiones, rotación, límites de acceso y despliegue.
+
+## Inspección de WallaMonitor
+
+Referencia de yalerooo, [commit 6eadbeb](https://github.com/yalerooo/WallaMonitor/tree/6eadbeb8c29a4721e36ce4d00110bca50d1ea267). Se leyeron los archivos como texto, sin ejecutar código ni instaladores. El README declara MIT. No se encontró un archivo LICENSE o NOTICE independiente en ese árbol. Se aplicaron los conceptos de filtros sobre título y descripción, vistos, monitor periódico, difusión de eventos y notificación separada. No se copiaron fuentes, artefactos, configuraciones, automatizaciones ni recursos. Antes de importar código se debe confirmar el aviso de copyright y conservar el texto de licencia correspondiente.
+
+| Evidencia en la referencia | Decisión local |
+|---|---|
+| `wallapop_monitor.py` usa comandos de escritorio en Windows y macOS | Alerta persistida en la aplicación y adaptador de texto sin ejecución de comandos |
+| `web_app.py` admite orígenes, métodos y cabeceras con comodines | API privada de origen local con validación del token y SSE mediante fetch |
+| `templates/index.html` genera HTML y eventos en atributos de tarjetas | DOM seguro, CSP y prueba con carga HTML hostil en Chromium |
+| Compose deshabilita el perfil seccomp | Perfil predeterminado, usuario 10001, capacidades eliminadas, raíz de solo lectura y volumen para datos |
+| Android admite tráfico en claro y WebView con JavaScript sin restricción de navegación en el manejador revisado | No se reutiliza el cliente ni se genera APK. Para retomarlo hacen falta HTTPS, autenticación, almacenamiento protegido, navegación restringida y pruebas de reconexión |
+
+Los resultados corresponden a esta implementación local. No se parcheó el repositorio de terceros. Los hashes verifican identidad de artefactos y pip-audit contrasta avisos conocidos. Ninguna de estas comprobaciones certifica la ausencia de código malicioso. Si se detecta una fuga, detén el proceso, rota el secreto y comunica la incidencia por un canal privado sin adjuntar datos sensibles.

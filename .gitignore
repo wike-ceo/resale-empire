@@ -1,0 +1,14 @@
+.venv*/
+.env*
+*.sqlite*
+data/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+*.log
+.coverage
+*.db
+*.db-*
+*.pem
+*.key
+secrets/

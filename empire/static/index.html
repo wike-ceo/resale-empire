@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Resale Empire · Monitor</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header><strong><span>RE</span> Resale Empire</strong><small>V1.0 · Demo local</small><button id="exit" hidden>Salir</button></header>
+<main>
+  <div id="notice" role="status"></div>
+  <form id="login">
+    <small>Área privada</small>
+    <h1>Monitor de reventa</h1>
+    <p>Usa el token de este equipo para consultar los anuncios de demostración.</p>
+    <label>Token local<input id="token" type="password" required autocomplete="off" maxlength="128"></label>
+    <button class="primary">Entrar al panel</button>
+  </form>
+  <section id="desk" hidden>
+    <div class="bar"><h1>Oportunidades</h1><div class="controls">
+      <button id="edit">Ajustes</button><button id="scan">Consultar ahora</button>
+      <button class="primary" id="toggle">Iniciar monitor</button>
+    </div></div>
+    <div class="summary">
+      <div><small>Monitor</small><strong id="running"></strong></div>
+      <div><small>Última consulta válida</small><strong id="last"></strong></div>
+      <div><small>Resultados de origen</small><strong id="count"></strong></div>
+      <div><small>Presupuesto</small><strong id="budget"></strong></div>
+    </div>
+    <p id="health" role="status"></p>
+    <details open><summary id="alertTitle">Alertas</summary><div id="alerts"></div></details>
+    <h2 id="matches">Anuncios</h2><section id="cards"></section>
+  </section>
+  <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div></dialog>
+  <dialog id="settings"><form id="config"><h2>Configuración</h2>
+    <p>Importes en euros. Separa las listas con comas o déjalas vacías para incluir todo.</p>
+    <div id="fields"></div><p id="invalid" role="alert"></p>
+    <div class="controls"><button type="button" id="cancel">Cancelar</button><button class="primary">Guardar</button></div>
+  </form></dialog>
+</main>
+</body></html>

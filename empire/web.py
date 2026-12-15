@@ -1,0 +1,172 @@
+"""Local application. No ambient credentials, cookies or external resources."""
+
+import asyncio
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, Request
+from fastapi import Path as Param
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from security import authorized
+
+from .adapters import Fixtures
+from .domain import Settings
+from .monitor import Monitor
+from .storage import Store
+
+ROOT = Path(__file__).resolve().parent
+STATIC = ROOT / "static"
+PUBLIC = {"/", "/app.js", "/style.css", "/health"}
+HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+}
+
+
+def problem(code):
+    return JSONResponse(
+        {"error": "Solicitud rechazada"}, status_code=code, headers=HEADERS
+    )
+
+
+def create_app():
+    token = os.environ.get("RESALE_TOKEN", "")
+    if not authorized("Bearer " + token, token):
+        raise RuntimeError(
+            "Configura RESALE_TOKEN (32-128 caracteres base64url sin relleno)"
+        )
+    database = Path(os.environ.get("RESALE_DB", "data/empire.sqlite3"))
+    source = Fixtures(
+        Path(os.environ.get("RESALE_FIXTURES", ROOT.parent / "fixtures/demo.json"))
+    )
+    monitor = Monitor(Store(database), source)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            await monitor.stop()
+
+    app = FastAPI(
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
+    app.state.monitor = monitor
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        headers = request.headers
+        origin = headers.get("origin")
+        if (
+            origin is not None and origin != str(request.base_url).rstrip("/")
+        ) or headers.get("sec-fetch-site") == "cross-site":
+            return problem(403)
+        private = request.url.path not in PUBLIC or request.method != "GET"
+        if private and (
+            len(headers.getlist("authorization")) != 1
+            or not authorized(headers.get("authorization"), token)
+        ):
+            return problem(401)
+        if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+            size = headers.get("content-length", "")
+            if (
+                not size.isdecimal()
+                or len(size) > 6
+                or int(size) > 65536
+                or "transfer-encoding" in headers
+            ):
+                return problem(413)
+            if (
+                request.method == "PUT"
+                and headers.get("content-type", "").split(";")[0] != "application/json"
+            ):
+                return problem(415)
+        try:
+            response = await call_next(request)
+        except Exception:
+            return problem(500)
+        response.headers.update(HEADERS)
+        return response
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return problem(422)
+
+    @app.get("/")
+    def index():
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/app.js")
+    def script():
+        return FileResponse(STATIC / "app.js", media_type="text/javascript")
+
+    @app.get("/style.css")
+    def style():
+        return FileResponse(STATIC / "style.css")
+
+    @app.get("/health")
+    def health():
+        monitor.store.interval()
+        return {"ok": True}
+
+    @app.get("/api/dashboard")
+    def dashboard():
+        return {**monitor.store.dashboard(), "health": monitor.status()}
+
+    @app.get("/api/history/{key}")
+    def history(key: Annotated[str, Param(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]):
+        return monitor.store.history(key)
+
+    @app.put("/api/settings")
+    async def configure(cfg: Settings):
+        await monitor.configure(cfg)
+        return monitor.status()
+
+    @app.post("/api/start")
+    async def start():
+        await monitor.start()
+        return monitor.status()
+
+    @app.post("/api/stop")
+    async def stop():
+        await monitor.stop()
+        return monitor.status()
+
+    @app.post("/api/scan")
+    async def scan():
+        if not await monitor.scan():
+            return problem(409)
+        return monitor.status()
+
+    @app.get("/api/events")
+    async def events():
+        async def changes():
+            last = None
+            for tick in range(60):
+                if last != monitor.revision:
+                    last = monitor.revision
+                    yield f"data: {last}\n\n"
+                elif tick % 15 == 0:
+                    yield ": keepalive\n\n"
+                await asyncio.sleep(1)
+
+        return StreamingResponse(
+            changes(),
+            media_type="text/event-stream",
+            headers={"X-Accel-Buffering": "no"},
+        )
+
+    return app
