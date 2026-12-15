@@ -1,0 +1,46 @@
+"""Security primitives for untrusted marketplace data; no network access."""
+import hmac
+import re
+from urllib.parse import urlsplit
+
+ALLOWED_HOSTS = frozenset({'wallapop.com', 'es.wallapop.com', 'www.wallapop.com'})
+SECRET_KEYS = frozenset({'token', 'telegram_token', 'bot_token', 'password', 'api_key', 'authorization', 'secret', 'access_token', 'refresh_token'})
+
+
+def clean_text(value: str, limit: int = 500) -> str:
+    if not isinstance(value, str):
+        raise ValueError('Expected text')
+    return ''.join(ch for ch in value if ch.isprintable() or ch in '\n\t')[:limit]
+
+
+def listing_url(value: str) -> str:
+    if not isinstance(value, str) or len(value) > 2048 or any(ord(c) < 33 or ord(c) == 127 for c in value) or '\\' in value:
+        raise ValueError('Invalid listing URL')
+    try:
+        u = urlsplit(value)
+        valid = (u.scheme == 'https' and u.hostname in ALLOWED_HOSTS and u.username is None and u.password is None and u.port in (None, 443) and u.path.startswith('/item/'))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError('Invalid listing URL')
+    return u.geturl()
+
+
+def authorized(header: str | None, token: str) -> bool:
+    if not isinstance(token, str) or len(token) < 32 or not token.isascii() or not isinstance(header, str):
+        return False
+    return hmac.compare_digest(header.encode('utf-8'), ('Bearer ' + token).encode('utf-8'))
+
+
+def redact_config(value):
+    """For diagnostic output only; do not expose raw config via an API."""
+    if isinstance(value, dict):
+        return {k: '[REDACTED]' if str(k).lower().replace('-', '_') in SECRET_KEYS or re.search(r'token|secret|password|api[_-]?key|credential', str(k), re.I) else redact_config(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_config(v) for v in value]
+    return value
+
+
+def notification_text(title: str, description: str) -> tuple[str, str]:
+    """Plain text only. Consumers must never interpolate into shell/HTML code."""
+    return clean_text(title, 120), clean_text(description, 1000)
