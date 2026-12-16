@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.*
 enum class Screen { BOOT, LOCK, SETUP, ACTIVE, DEMO, RECOVERY }
 data class SessionUi(val screen:Screen=Screen.BOOT,val link:Link=Link.PAUSED,
     val busy:Boolean=false,val message:String="",val network:String="",
-    val hidden:Boolean=true,val lockMinutes:Int=-1,val demoCount:Int=0)
+    val hidden:Boolean=true,val lockMinutes:Int=-1,val demoCount:Int=0,val theme:String="Sistema")
 
 class SessionViewModel(
     private val repo:Repository,
@@ -26,6 +26,11 @@ class SessionViewModel(
 ):ViewModel(){
     private val mutable=MutableStateFlow(SessionUi())
     val ui=mutable.asStateFlow()
+    var demoData=Obj(); private set
+    fun theme(value:String)=perform {
+        preferences.edit { it[Options.theme]=value }
+        mutable.update { it.copy(theme=value) }
+    }
     val snapshot=repo.state
     private var foreground=false
     private var leftAt:Long?=null
@@ -40,7 +45,7 @@ class SessionViewModel(
             try {
                 val prefs=preferences.data.first()
                 val lock=prefs[Options.lock]?:-1
-                mutable.value=SessionUi(hidden=prefs[Options.privacy]?:true,lockMinutes=lock)
+                mutable.value=SessionUi(theme=prefs[Options.theme]?:"Sistema",hidden=prefs[Options.privacy]?:true,lockMinutes=lock)
                 if(lock>=0)lock() else restore()
             }catch(e:CancellationException){throw e}
             catch(_:Exception){ recovery() }
@@ -143,13 +148,15 @@ class SessionViewModel(
     fun demo()=perform {
         check(repo.current.session==null && repo.current.expired==null)
         val count=withContext(io){
-            val rows=dashboard(readDemo().obj("board")).rows("rows")
+            val sample=readDemo()
+            val rows=dashboard(sample.obj("board")).rows("rows")
             require(rows.isNotEmpty() && rows.all { it.obj("item").str("origin")=="sintético" })
+            demoData=sample
             rows.size
         }
         mutable.update { it.copy(screen=Screen.DEMO,demoCount=count) }
     }
-    fun leaveDemo(){ if(ui.value.screen==Screen.DEMO)route() }
+    fun leaveDemo(){ if(ui.value.screen==Screen.DEMO){demoData=Obj();route()} }
     fun logout(erase:Boolean=false)=perform {
         stream?.cancelAndJoin()
         withContext(io){ if(erase)repo.eraseAfterReview() else repo.logout() }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="brand">RESALE EMPIRE</string>
+    <string name="demo_banner">Demostración local</string>
+    <string name="empty">Sin datos para esta selección. Revisa los filtros o actualiza la conexión.</string>
+    <string name="back">Volver</string>
+    <string name="refresh">Actualizar</string>
+</resources>

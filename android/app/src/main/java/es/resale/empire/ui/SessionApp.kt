@@ -24,21 +24,25 @@ import es.resale.empire.domain.*
 import es.resale.empire.sync.Link
 import kotlinx.coroutines.delay
 
-private val colors=darkColorScheme(
+private val night=darkColorScheme(
     primary=Color(0xFF51E2B2),onPrimary=Color(0xFF05231B),background=Color(0xFF0B1017),
     surface=Color(0xFF131C27),onSurface=Color(0xFFF0F5FC),onBackground=Color(0xFFF0F5FC),
     onSurfaceVariant=Color(0xFFBDCADB),secondary=Color(0xFFA8B5FF),error=Color(0xFFFFAAA7))
+private val colors @Composable get()=MaterialTheme.colorScheme
 private val wide=Modifier.fillMaxWidth().heightIn(min=50.dp)
-private typealias Authenticate=(() -> Unit)->Unit
+typealias Authenticate=(() -> Unit)->Unit
 
 @Composable fun SessionApp(vm:SessionViewModel,authenticate:Authenticate){
     val ui by vm.ui.collectAsStateWithLifecycle()
     val data by vm.snapshot.collectAsStateWithLifecycle()
-    MaterialTheme(colorScheme=colors){
+    val dark=ui.theme=="Oscuro" || (ui.theme=="Sistema" && isSystemInDarkTheme())
+    MaterialTheme(colorScheme=if(dark)night else day){
         Surface(Modifier.fillMaxSize(),color=colors.background){
             Box(Modifier.safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter){
                 key(ui.screen,data.session?.id){
-                    Column(Modifier.widthIn(max=530.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    if(ui.screen==Screen.DEMO || (ui.screen==Screen.ACTIVE && data.session?.feedOnly==false)){
+                        Commerce(vm,ui,data,authenticate)
+                    }else Column(Modifier.widthIn(max=530.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(22.dp,28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Image(painterResource(R.drawable.mark),null,Modifier.size(38.dp))
@@ -60,13 +64,7 @@ private typealias Authenticate=(() -> Unit)->Unit
                                 Text("Prueba a cerrar y abrir la aplicación antes de borrar los datos.")
                                 Exit(vm,ui.busy,true)
                             }
-                            Screen.DEMO->{
-                                BackHandler { vm.leaveDemo() }
-                                Title("Demostración local")
-                                Info("Datos sintéticos · sin conexión al servidor")
-                                Text("Se han validado "+ui.demoCount+" anuncios de ejemplo. Ningún dato se escribe en tu cuenta.")
-                                Button(vm::leaveDemo,wide){Text("Volver a conexión")}
-                            }
+                            Screen.DEMO->Unit
                         }
                     }
                 }
@@ -111,7 +109,7 @@ private typealias Authenticate=(() -> Unit)->Unit
     if(fixed==null)TextButton(vm::demo,wide,enabled=!ui.busy){Text("Comprobar demo aislada")}
     else Exit(vm,ui.busy,data.pending!=null)
 }
-@Composable private fun Connected(vm:SessionViewModel,ui:SessionUi,data:Snapshot,authenticate:Authenticate){
+@Composable internal fun Connected(vm:SessionViewModel,ui:SessionUi,data:Snapshot,authenticate:Authenticate){
     val session=data.session?:return
     var now by remember(data.updated){mutableLongStateOf(System.currentTimeMillis())}
     LaunchedEffect(data.updated){

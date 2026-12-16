@@ -32,3 +32,6 @@ Para recuperar el inventario exacto ejecutar `git diff --name-status fd5e5de..9a
 1. Verificar `work` y la PR #1. Revisar cambios desde el último código validado. Leer los puntos 9–19 del mandato, DESIGN_SYSTEM, ANDROID_HANDOFF y las guías 7A. Mantener el respaldo fijo y la historia.
 2. Comenzar por la navegación adaptable de las 13 vistas dentro de la sesión administrativa. Reutilizar MainActivity, SessionViewModel, Repository y los contratos. Mantener acceso mínimo de feed, privacidad, modo desconectado y separación de demo. Conservar la pantalla de conexión como acceso y configuración.
 3. Desarrollar las vistas y confirmaciones de 7B con pruebas específicas. No delegar cálculo comercial al cliente ni marcar movimientos sin confirmación. Los avisos nativos avanzados, FCM, pruebas de rendimiento físico y entrega final de fase 7 son trabajo posterior. No iniciar automáticamente otros bloques.
+
+### 7B.1 · Navegación adaptable, temas y separación de sesión y demo
+Base 3d1797b. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.
