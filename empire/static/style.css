@@ -1677,3 +1677,44 @@ dialog {
     font-size: 0.82rem;
   }
 }
+@media (max-width: 680px) {
+  .filters > .controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .filters > .controls > #compare {
+    justify-self: start;
+  }
+  #clearCompare {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
+  .filters > .bar {
+    display: grid;
+    grid-template-columns: 100%;
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .filters > .bar .controls {
+    gap: 6px;
+  }
+  .filters #mode,
+  .filters #order {
+    flex: 1 1 124px;
+    font-size: 0.86rem;
+  }
+  #matches {
+    font-size: 1rem;
+  }
+  #layout {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  #showFilters {
+    justify-self: end;
+  }
+  .overview {
+    gap: 0;
+  }
+}

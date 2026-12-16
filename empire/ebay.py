@@ -56,14 +56,24 @@ def listing(row, sandbox):
         (c["categoryName"] for c in categories if c.get("categoryId") in leaf),
         categories[-1]["categoryName"],
     )
-    image = (row.get("image") or {}).get("imageUrl")
-    if image and not image.startswith("https://i.ebayimg.com/"):
-        image = None
-    if image:
-        try:
-            photo_url(image)
-        except ValueError:
-            image = None
+
+    def usable_photo(entry):
+        url = entry.get("imageUrl") if isinstance(entry, dict) else None
+        if isinstance(url, str) and url.startswith("https://i.ebayimg.com/"):
+            try:
+                return photo_url(url)
+            except ValueError:
+                pass
+        return None
+
+    image = usable_photo(row.get("image"))
+    gallery = []
+    extra = row.get("additionalImages")
+    if isinstance(extra, list):
+        for entry in extra[:8]:
+            url = usable_photo(entry)
+            if url and url != image and url not in gallery:
+                gallery.append(url)
     shipping = [
         cents(x["shippingCost"])
         for x in row.get("shippingOptions", [])
@@ -107,6 +117,7 @@ def listing(row, sandbox):
         delivery=min(shipping) if shipping else None,
         url=url,
         image_url=image,
+        photos=gallery,
     )
 
 

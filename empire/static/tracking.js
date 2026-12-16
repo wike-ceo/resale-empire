@@ -283,6 +283,7 @@ function renderTracking(data) {
       ),
     );
   }
+  watch.hidden = !data.watches.length;
   if (data.watches.some((w) => w.key === last)) watch.value = last;
   el("prospects").replaceChildren(
     ...data.discovery.map((c) => {

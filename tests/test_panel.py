@@ -16,12 +16,14 @@ from empire import panel, statement
 from empire.adapters import Fixtures
 from empire.alerts import Favorite
 from empire.domain import Listing
+from empire.ebay import listing
 from empire.finance import Conflict
 from empire.maintenance import copy_database
 from empire.storage import Store
 from empire.web import create_app
 from tests.test_capital import op
 from tests.test_engine import DEMO
+from tests.test_fleet import result
 
 
 class Panel(unittest.TestCase):
@@ -214,6 +216,25 @@ class Panel(unittest.TestCase):
             full = self.store.dashboard(order=order)
             part = self.store.dashboard(order=order, rows_only=True)
             self.assertEqual(part, {"rows": full["rows"], "total": full["total"]})
+
+    def test_browse_location_and_safe_gallery(self):
+        row = result()
+        photo = {"imageUrl": "https://i.ebayimg.com/path/mock.webp"}
+        row.update(
+            itemLocation={"city": "Madrid"},
+            additionalImages=[
+                None,
+                {},
+                row["image"],
+                photo,
+                photo,
+                {"imageUrl": "https://other.invalid/file.jpg"},
+            ],
+        )
+        sample = listing(row, True)
+        self.assertEqual(sample.location, "Madrid")
+        self.assertEqual(sample.photos, [photo["imageUrl"]])
+        self.assertIsNone(sample.url)
 
     def test_bad_inputs(self):
         for payload in [

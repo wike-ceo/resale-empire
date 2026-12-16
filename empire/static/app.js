@@ -12,29 +12,13 @@ function node(tag, value) {
 function renderListing(item, evaluation, showHistory) {
   const card = document.createElement("article");
   card.dataset.listing = item.external_id;
-  card.append(
-    node("small", item.category + " · " + item.state),
-    node("h3", item.title),
-    node("p", item.description),
-  );
+  card.append(node("h3", "Descripción original"), node("p", item.description || "Sin descripción"));
   insight(card, item, evaluation);
-  const stats = document.createElement("dl");
-  for (const [label, amount] of [
-    ["Anuncio", item.price],
-    ["Coste total", evaluation.cost],
-    ["Reventa estimada", evaluation.estimate],
-    ["Margen neto", evaluation.margin],
-    ["Venta confirmada", item.sale_price],
-  ]) {
-    stats.append(node("dt", label), node("dd", money(amount)));
-  }
-  card.append(node("small", item.origin + " · " + item.platform + " · Precio " + evaluation.price_status));
+  card.append(node("small", item.category + " · Precio " + evaluation.price_status));
+  if (item.sale_price != null) card.append(node("small", "Venta confirmada " + money(item.sale_price)));
   if (evaluation.deductions)
-    stats.append(node("dt", "Comisión y depreciación"), node("dd", money(evaluation.deductions)));
-  card.append(stats, node("p", "Confianza " + evaluation.confidence + " · " + evaluation.score + "/100"));
-  card.append(node("small", evaluation.comparable_count + " ventas comparables"));
-  if (evaluation.days_mean != null)
-    card.append(node("small", "Media observada: " + evaluation.days_mean + " días"));
+    card.append(node("small", "Comisión y depreciación " + money(evaluation.deductions)));
+  card.append(node("p", "Confianza " + evaluation.confidence + " · " + evaluation.score + "/100"));
   if (evaluation.daily != null)
     card.append(
       node("small", "Estimación " + money(evaluation.daily) + "/día · " + evaluation.roi_daily + " % diario"),

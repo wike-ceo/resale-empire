@@ -378,7 +378,12 @@ async function detailFor(id) {
           " · Venta fija " +
           money(cfg.selling),
       ),
-      node("strong", v.explanation?.priority_reason || v.priority_reason),
+      node(
+        "strong",
+        (v.explanation?.priority_reason || v.priority_reason).replace(/(-?\d+) céntimos/g, (_, n) =>
+          money(Number(n)),
+        ),
+      ),
       node(
         "p",
         reasons.length

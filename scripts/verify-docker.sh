@@ -44,6 +44,12 @@ assert len(dashboard["rows"][0]["value"]["strategies"])==3
 assert dashboard["models"]["active"]==1 and dashboard["performance"]["personal"]==0
 assert dashboard["alerts"][0]["original"]["plans"]["rápida"]["version"]==1
 assert request("commercial.js",auth=False).status==200
+for asset in ("areas.js","shell.js","explore.js","reports.js","style.css"):
+    assert request(asset,auth=False).status==200
+event=json.load(request("api/inbox",{}))["items"][0]
+assert json.load(request("api/read",{"event":event["id"]},method="PUT"))["ok"]
+assert not json.load(request("api/inbox",{"unread":True}))["items"]
+assert json.load(request("api/statement",{}))["count"]==0
 assert len(json.load(request("api/capital",{"amount":3000000})))==8
 assert dashboard["capital"]==json.load(request("api/dashboard"))["capital"]
 assert dashboard["health"]["worker"]
@@ -61,6 +67,7 @@ req=u.Request("http://127.0.0.1:3000/api/dashboard",headers={"Authorization":"Be
 d=json.load(client.open(req,timeout=10))
 assert d["total"]==7 and d["alert_count"]==1 and d["alerts"][0]["original"]["plans"]["rápida"]["version"]==1 and d["capital"]["revision"]==0
 assert d["health"]["running"] and d["health"]["worker"]
+assert d["summary"]["unread"]==0
 assert d["favorites"][0]["item"]=="demo-0" and len(d["notifications"]["items"])==1
 print("OK monitor, servicio de avisos y favorito tras reinicio")
 print("OK reinicio, 7 anuncios, una alerta y predicción persistentes, revisión de caja 0")
