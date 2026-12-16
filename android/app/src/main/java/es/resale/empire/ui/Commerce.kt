@@ -130,7 +130,7 @@ internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,v
                             HOME->home(desk)
                             OFFERS,STARS->offers(desk,page)
                             MONEY,HISTORY,STOCK->finance(desk,page)
-                            else->item { Empty() }
+                            else->insights(desk,page)
                         }
                     }
                     if(page==SETTINGS || page==HOME)item {

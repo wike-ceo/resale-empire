@@ -27,6 +27,8 @@ internal class Explorer {
     var selected by mutableStateOf(listOf<Obj>())
     var detail by mutableStateOf<Obj?>(null)
     var compare by mutableStateOf(false)
+    val seen=mutableStateMapOf<Long,Boolean>()
+    var demoSettings by mutableStateOf<Obj?>(null)
     val stars=mutableStateMapOf<String,Boolean>()
     var photos by mutableStateOf(false)
     var trade by mutableStateOf<TradeDraft?>(null)

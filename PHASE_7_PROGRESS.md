@@ -41,3 +41,6 @@ Base 6cb4465. Validación integrada reservada para 7B.5. Continuar solo dentro d
 
 ### 7B.3 · Diario, inventario y confirmación de movimientos con revisión e idempotencia
 Base 1ae71ea. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.
+
+### 7B.4 · Mercados, previsiones, rendimiento, simulación, avisos, monitor y preferencias
+Base cb0bb12. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.
