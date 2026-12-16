@@ -35,3 +35,6 @@ Para recuperar el inventario exacto ejecutar `git diff --name-status fd5e5de..9a
 
 ### 7B.1 · Navegación adaptable, temas y separación de sesión y demo
 Base 3d1797b. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.
+
+### 7B.2 · Inicio, explorador, detalle y comparativa con datos de panel y demo
+Base 6cb4465. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.

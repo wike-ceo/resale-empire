@@ -26,6 +26,7 @@ class SessionViewModel(
 ):ViewModel(){
     private val mutable=MutableStateFlow(SessionUi())
     val ui=mutable.asStateFlow()
+    internal var explorer=Explorer(); private set
     var demoData=Obj(); private set
     fun theme(value:String)=perform {
         preferences.edit { it[Options.theme]=value }
@@ -57,6 +58,7 @@ class SessionViewModel(
         route()
     }
     private fun route(message:String=""){
+        explorer=Explorer()
         val next=if(repo.current.session==null)Screen.SETUP else Screen.ACTIVE
         mutable.update { it.copy(screen=next,message=message,network="",link=Link.PAUSED) }
         if(next==Screen.ACTIVE)reconnect()
@@ -82,6 +84,7 @@ class SessionViewModel(
         if(ui.value.lockMinutes==0)lock()
     }
     private fun lock(){
+        explorer=Explorer()
         stream?.cancel()
         mutable.update { it.copy(screen=Screen.LOCK,link=Link.PAUSED,network="",message="") }
     }
@@ -137,6 +140,21 @@ class SessionViewModel(
             }
         }
     }
+    internal suspend fun <T> read(id:String,block:suspend Gateway.()->T):T {
+        require(repo.current.session?.feedOnly==false)
+        try { return withContext(io){ repo.api(id).block() } }
+        catch(e:Failure){
+            if(e.code==401 && repo.current.session?.id==id)expire(id)
+            throw e
+        }
+    }
+    internal fun change(id:String,path:String,body:Obj?,method:String,query:Map<String,String>)=perform {
+        check(path in setOf("favorites","decisions","settings","stock-stage","read","start","stop","scan"))
+        check(ui.value.screen==Screen.ACTIVE && ui.value.link==Link.CURRENT && repo.current.session?.feedOnly==false)
+        withContext(io){repo.api(id).exchange(path,method,body,query)}
+        notice("Cambio aceptado. Actualizando…")
+        reconnect()
+    }
     fun probe(address:String)=perform {
         withContext(io){Remote.probe(address)}
         notice("Servidor accesible. Falta validar la credencial y la versión.")
@@ -166,6 +184,7 @@ class SessionViewModel(
         preferences.edit { it[Options.privacy]=true }
     }
     fun clearCache()=perform {
+        explorer=Explorer()
         stream?.cancelAndJoin()
         withContext(io){repo.clearCache()}
         mutable.update{it.copy(link=Link.PAUSED,network="",message="Caché vaciada. Actualiza para volver a sincronizar.")}

@@ -35,10 +35,13 @@ internal val groups=mapOf(HOME to listOf(HOME),OFFERS to listOf(OFFERS,STARS),
     HISTORY to listOf(HISTORY,MONEY,STOCK),DEMAND to listOf(DEMAND,MARKETS,LEARNING,LAB),
     MORE to listOf(INBOX,SYSTEM,SETTINGS))
 internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,val online:Boolean,
-    val go:(Page)->Unit){
+    val state:Explorer,val go:(Page)->Unit){
     val demo=ui.screen==Screen.DEMO
     val sample=if(demo)vm.demoData else Obj()
     val board=if(demo)sample.obj("board") else data.board
+    fun send(path:String,body:Obj?=null,method:String="PUT",query:Map<String,String> = emptyMap()){
+        if(canWrite)vm.change(requireNotNull(data.session).id,path,body,method,query)
+    }
     val canWrite=online && !ui.busy && !demo && data.pending==null
 }
 
@@ -74,17 +77,21 @@ internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,v
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit){while(true){ delay(15000); now=System.currentTimeMillis() }}
     val online=!demo && ui.link==Link.CURRENT && now-data.updated in 0L..120000L
-    val desk=Desk(vm,ui,data,online){ if(it!=page)path=path.takeLast(15)+it.name }
+    val state=vm.explorer
+    val desk=Desk(vm,ui,data,online,state){ if(it!=page)path=path.takeLast(15)+it.name }
     fun back(){ if(path.size>1)path=path.dropLast(1) else if(page!=HOME)path=listOf(HOME.name) else if(demo)vm.leaveDemo() }
     BackHandler(demo || page!=HOME || path.size>1){ back() }
     val lists=Page.entries.associateWith { rememberLazyListState() }
-    val labels=listOf("Inicio","Ofertas","Operar","Análisis","Más")
+    LaunchedEffect(state.detail,state.compare,state.search.page){
+        if(page==OFFERS || page==STARS)lists.getValue(page).scrollToItem(0)
+    }
+    val labels=listOf("Inicio","Oportunidades","Operaciones","Inteligencia","Más")
     BoxWithConstraints(Modifier.fillMaxSize()){
         val rail=maxWidth>=720.dp
         Row {
             if(rail)NavigationRail(windowInsets=WindowInsets(0)){
                 tabs.forEachIndexed { i,t->NavigationRailItem(tab==t,{path=listOf(groups.getValue(t).first().name)},
-                    {Icon(icons[i],null)},label={Text(labels[i])}) }
+                    {Icon(icons[i],null)},label={Text(labels[i],style=MaterialTheme.typography.labelSmall)}) }
             }
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                 Row(full.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
@@ -119,7 +126,11 @@ internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,v
                     if(!demo && ui.hidden){
                         item { Panel("Privacidad activada"){Text("Pulsa Mostrar para consultar tus datos comerciales.")} }
                     }else {
-                        item { Panel("Accesos"){ groups.values.flatten().forEach { TextButton({desk.go(it)}){Text(it.label)} } } }
+                        when(page){
+                            HOME->home(desk)
+                            OFFERS,STARS->offers(desk,page)
+                            else->item { Empty() }
+                        }
                     }
                     if(page==SETTINGS || page==HOME)item {
                         Panel("Apariencia"){
@@ -131,7 +142,7 @@ internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,v
                 }
                 if(!rail)NavigationBar(windowInsets=WindowInsets(0)){
                     tabs.forEachIndexed { i,t->NavigationBarItem(tab==t,{path=listOf(groups.getValue(t).first().name)},
-                        {Icon(icons[i],null)},label={Text(labels[i])}) }
+                        {Icon(icons[i],null)},label={Text(labels[i],style=MaterialTheme.typography.labelSmall)}) }
                 }
             }
         }
