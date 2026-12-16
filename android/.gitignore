@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+google-services.json
+signing.properties
+captures/
+!app/src/main/java/es/resale/empire/data/

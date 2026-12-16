@@ -1,3 +1,4 @@
+import asyncio
 import os
 import secrets
 import tempfile
@@ -182,10 +183,12 @@ class API(unittest.IsolatedAsyncioTestCase):
 
     async def test_explicit_telegram_config_with_fake_transport(self):
         events = []
+        received = asyncio.Event()
         dummy = "999:" + secrets.token_urlsafe(16)
 
         def record(request):
             events.append(request)
+            received.set()
             return httpx.Response(200, json={"ok": True})
 
         with (
@@ -203,6 +206,7 @@ class API(unittest.IsolatedAsyncioTestCase):
             app = create_app()
             async with app.router.lifespan_context(app):
                 await app.state.monitor.scan()
+                await asyncio.wait_for(received.wait(), timeout=3)
                 self.assertEqual(len(events), 1)
                 self.assertNotIn(dummy, str(app.state.monitor.store.dashboard()))
                 self.assertNotIn(dummy, str(app.state.monitor.status()))

@@ -40,7 +40,7 @@ function paintStock(line, u, c) {
   );
   const stages = u.sold
     ? ["vendido", "liquidado"]
-    : ["en inventario", "en reparación", "preparado", "disponible"];
+    : ["en inventario", "en tránsito", "recibido", "en revisión", "en reparación", "preparado", "disponible", "publicado", "reservado"];
   const controls = ui("div", "controls");
   const field = node("select", "");
   field.setAttribute("aria-label", "Etapa de " + u.item);

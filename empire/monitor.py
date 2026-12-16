@@ -56,8 +56,8 @@ class Monitor:
             "revision": self.revision,
         }
 
-    async def configure(self, settings: Settings):
-        await asyncio.to_thread(self.store.configure, settings)
+    async def configure(self, settings: Settings, expected=None):
+        await asyncio.to_thread(self.store.configure, settings, expected)
         self.wake.set()
         self.delivery_wake.set()
         self.revision += 1

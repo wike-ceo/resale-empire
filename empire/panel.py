@@ -36,6 +36,11 @@ def migrate(db):
 
 Stage = Literal[
     "en inventario",
+    "en tránsito",
+    "recibido",
+    "en revisión",
+    "publicado",
+    "reservado",
     "en reparación",
     "preparado",
     "disponible",
@@ -157,6 +162,7 @@ class Filters(Model):
     affordable: bool = Field(default=False, strict=True)
     favorite: bool = Field(default=False, strict=True)
     suspect: bool = Field(default=False, strict=True)
+    unreviewed: bool = Field(default=False, strict=True)
     verified: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
@@ -190,6 +196,7 @@ class Filters(Model):
             return False
         return not any(
             (
+                self.unreviewed and (v["decision"] is not None or v["owned"]),
                 self.confidence and v["confidence"] != self.confidence,
                 self.risk and (self.risk == "flagged") != bool(v["risk"]),
                 self.favorite and item.external_id not in favorites,

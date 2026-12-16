@@ -373,8 +373,14 @@ def create_app():
         return monitor.store.sales(key, page, size)
 
     @app.put("/api/settings")
-    async def configure(cfg: Settings):
-        await monitor.configure(cfg)
+    async def configure(
+        cfg: Settings,
+        expected: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None,
+    ):
+        try:
+            await monitor.configure(cfg, expected)
+        except Conflict:
+            return problem(409)
         return monitor.status()
 
     @app.post("/api/start")

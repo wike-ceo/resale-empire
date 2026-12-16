@@ -1,5 +1,6 @@
 """One transaction per complete source snapshot. One local monitor per database."""
 
+import hashlib
 import json
 import sqlite3
 import time
@@ -156,8 +157,15 @@ class Store:
             db.execute("SELECT body FROM config").fetchone()[0]
         )
 
-    def configure(self, cfg: Settings):
+    @staticmethod
+    def settings_digest(cfg: Settings):
+        return hashlib.sha256(cfg.model_dump_json().encode()).hexdigest()
+
+    def configure(self, cfg: Settings, expected=None):
         with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if expected and expected != self.settings_digest(self.settings(db)):
+                raise finance.Conflict("Configuración modificada")
             db.execute("UPDATE config SET body=?", (cfg.model_dump_json(),))
             db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
             self.prune(db, cfg)
@@ -804,6 +812,8 @@ class Store:
                     (datetime.now(UTC).strftime("%Y-%m"),),
                 ).fetchone()[0],
                 "settings": cfg.model_dump(mode="json"),
+                "settings_digest": self.settings_digest(cfg),
+                "mobile_version": 1,
                 "rows": selected,
                 "total": len(rows),
                 "alerts": alerts,
