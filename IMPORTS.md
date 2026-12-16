@@ -76,3 +76,30 @@ El formulario de simulación y `python -m empire.simulation archivo.json` acepta
 ```
 
 La API privada /api/simulate acepta además SimEvent con config, compare y as_of. Los campos de ejecución son hipótesis. Usar fechas con zona y tiempos de conocimiento crecientes. La API admite 64 KiB y la CLI hasta 4 MB. POST /api/decisions admite DecisionInput de learning para declaraciones. POST /api/outcomes exige una compra declarada. Asignar identificadores distintos por operación y ámbito. Las consultas /api/performance y /api/models aceptan data_scope. Los datos se declaran bajo responsabilidad del operador y no alteran caja. El panel registra por separado una decisión vinculada a un número de predicción comercial y solo /api/movements aplica un movimiento.
+
+## Presentación en fase 6
+
+Los anuncios admiten los campos opcionales `location` y `photos`, además de `image_url`. Las fotos adicionales se limitan a ocho direcciones de CDN validadas por `security.photo_url`. El panel solo las carga a petición del usuario.
+
+El formulario de hipótesis acepta una lista JSON de SimEvent o un objeto con la propiedad `events`. Se aplican los controles del formulario, incluidos corte UTC, estrategia, reserva y semilla. Los campos opcionales sustituyen el valor de cada evento. Si se dejan vacíos, se conserva su valor o el predeterminado del modelo. El siguiente ejemplo es **sintético**, con dinero en céntimos. La salida requiere una ejecución y una venta simuladas, ambas sujetas a las restricciones elegidas.
+
+```json
+[
+  {
+    "event_id": "ejemplo-1",
+    "category": "Audio",
+    "observed_at": "2025-03-01T10:00:00Z",
+    "available_at": "2025-03-01T10:05:00Z",
+    "buy_cost": 4000,
+    "estimated_resale": 7500,
+    "repair_cost": 500,
+    "commission_bps": 500,
+    "fill_probability": 0.75,
+    "sale_probability": 0.80,
+    "actual_resale": 7000,
+    "actual_days": 10
+  }
+]
+```
+
+El formulario Replay conserva su formato anterior. La descarga de Operaciones es una proyección de lectura para análisis. La restauración del libro requiere una copia de SQLite.

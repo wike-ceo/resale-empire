@@ -1,8 +1,12 @@
-# Resale Empire V1.0 · Fase 5
+# Resale Empire V1.0 · Fase 6
 
-Pulsa **Iniciar monitor** para activar la consulta periódica y **Seguir anuncio** en una ficha para guardar un favorito. **Notificaciones y favoritos** muestra la última señal del servicio, el historial y los estados de entrega. En configuración puedes fijar silencios UTC y umbrales. El envío del inventario personal requiere autorización adicional en el panel. Ver [informe de fase 5](PHASE_5_REPORT.md) y [operación continua](MONITORING.md).
+[Informe y pruebas](PHASE_6_REPORT.md) · [Sistema de diseño](DESIGN_SYSTEM.md) · [Capturas sintéticas](docs/phase6/visual.zip) · [Contratos para Android](ANDROID_HANDOFF.md)
 
-Abre **Rendimiento, inventario y aprendizaje** para ver cierres, predicciones, mercados y modelos. **Escenarios y simulación independiente** trabaja con saldo virtual. Consulta el [informe de integración](PHASE_4_INTEGRATION_REPORT.md), la [revisión interna](INTERNAL_AUDIT_PHASE_4.md) y el [expediente de auditoría pendiente](AUDIT_HANDOFF_PHASE_4.md). Antes de actualizar, haz una copia de la base con la versión que la creó.
+El panel local tiene 13 secciones. **Inicio** reúne caja, inventario a coste, resultados, avisos y oportunidades. **Oportunidades** permite ver tarjetas, lista o tabla y seleccionar de dos a cuatro anuncios para comparar. **Capital** muestra los efectos de un ajuste antes de confirmarlo. **Operaciones** permite filtrar y exportar el diario a JSON. En móvil usa **Más** para acceder a las demás áreas. La auditoría externa sigue pendiente.
+
+Pulsa **Iniciar monitor** para activar la consulta periódica y **Seguir anuncio** en una ficha para guardar un favorito. **Favoritos** reúne los anuncios seguidos. **Notificaciones** muestra el historial y los estados de entrega y lectura. **Estado del sistema** muestra la última señal del servicio. En configuración puedes fijar silencios UTC y umbrales. El envío del inventario personal requiere autorización adicional en el panel. Ver [informe de fase 5](PHASE_5_REPORT.md) y [operación continua](MONITORING.md).
+
+Abre **Rendimiento**, **Inventario** y **Mercados** para ver cierres, predicciones, mercados y modelos. **Simulador** trabaja con saldo virtual. Consulta el [informe de integración](PHASE_4_INTEGRATION_REPORT.md), la [revisión interna](INTERNAL_AUDIT_PHASE_4.md) y el [expediente de auditoría pendiente](AUDIT_HANDOFF_PHASE_4.md). Antes de actualizar, haz una copia de la base con la versión que la creó.
 
 Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. Por defecto, la demo funciona sin cuentas externas, GPU ni modelos de IA. Sin activar conectores, no hay consultas externas, envíos ni compras.
 
@@ -65,7 +69,7 @@ En bases nuevas el mínimo editable es 10 €. Las bases anteriores conservan el
 
 ### Cómo se valora el mercado
 
-La identidad combina origen, categoría, marca, modelo, variante, estado, versión, accesorios, garantía y desperfectos normalizados. Cuando falta el modelo, una coincidencia completa y unívoca del título con una identidad conocida se marca como inferida. La demo y los datos observados tienen conjuntos de comparables distintos. El indicador de popularidad compara favoritos cuando hay tres anuncios con ese dato. La competencia cuenta precios confirmados inferiores. **Mercado y categorías** destaca también márgenes positivos antes de aplicar límites de caja y filtros.
+La identidad combina origen, categoría, marca, modelo, variante, estado, versión, accesorios, garantía y desperfectos normalizados. Cuando falta el modelo, una coincidencia completa y unívoca del título con una identidad conocida se marca como inferida. La demo y los datos observados tienen conjuntos de comparables distintos. El indicador de popularidad compara favoritos cuando hay tres anuncios con ese dato. La competencia cuenta precios confirmados inferiores. **Mercados** destaca también márgenes positivos antes de aplicar límites de caja y filtros.
 
 La detección de señuelos cruza texto, valor típico, importes simbólicos y categoría. Clasifica el precio como confirmado, sospechoso, no confirmado o señuelo. Una ganga explícitamente confirmada puede pasar incluso por 0,01 € si ajustas el mínimo. Expresiones como «precio por privado» invalidan el precio anunciado aunque esté marcado como confirmado. Solo los confirmados contribuyen a la mediana de oferta y al gráfico de precios. Un precio de anuncio nunca se usa como venta.
 
@@ -107,6 +111,9 @@ for file in empire/static/*.js; do node --check "$file"; done
 python -m tests.benchmark_notifications
 python -m tests.prediction_demo
 python -m tests.browser
+python -m tests.interactions
+python -m tests.visual
+python -m tests.ui_lab
 pip-audit --disable-pip --require-hashes -r requirements.txt
 pip-audit --disable-pip --require-hashes -r dev.txt
 ```

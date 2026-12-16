@@ -1,0 +1,189 @@
+RESALE EMPIRE V1.0 · Verificación local de 52efab2
+Todo ejemplo comercial es sintético. Revisión externa pendiente.
+Salida resumida de las ejecuciones en la nube, sin credenciales.
+OK migrations
+astra OK · migración, restauración, reapertura, integridad, reintento de compra y predicciones
+neon OK · migración, restauración, reapertura, integridad, reintento de compra y predicciones
+integrada OK · migración, restauración, reapertura, integridad, reintento de compra y predicciones
+OK suite
+----------------------------------------------------------------------
+Ran 176 tests in 19.915s
+
+OK
+1000 anuncios: ingest=0.134s dashboard=0.172s
+OK static
+No broken requirements found.
+All checks passed!
+78 files already formatted
+OK browser
+INFO:     Application shutdown complete.
+INFO:     Finished server process [5220]
+Chromium 156.0.8078.79
+OK 390 px
+OK 1280 px
+OK predictions
+{
+  "origin": "sintético",
+  "cutoff": 1709251200.0,
+  "end": 1715299200.0,
+  "train": 24,
+  "test": 24,
+  "horizons": {
+    "1": {
+      "metrics": {
+        "evaluated": 24,
+        "brier": 0.0069443888890000005,
+        "mae": 0.083333,
+        "baseline_brier": 0.006944444444444444,
+        "no_sale_brier": 0,
+        "calibration": [
+          {
+            "bin": 0,
+            "count": 24,
+            "predicted": 0.083333,
+            "observed": 0
+          }
+        ],
+        "ece": 0.083333
+      },
+      "ipcw_brier": 0.0069443888890000005,
+      "ipcw_baseline_brier": 0.006944444444444447,
+      "early_censors": 0,
+      "unsupported": 0
+    },
+    "3": {
+      "metrics": {
+        "evaluated": 24,
+        "brier": 0.11202426384099999,
+        "mae": 0.25735325,
+        "baseline_brier": 0.11111111111111112,
+        "no_sale_brier": 0.125,
+        "calibration": [
+          {
+            "bin": 0,
+            "count": 24,
+            "predicted": 0.176471,
+            "observed": 0.125
+          }
+        ],
+        "ece": 0.05147099999999999
+      },
+      "ipcw_brier": 0.12435928517898143,
+      "ipcw_baseline_brier": 0.12294238683127567,
+      "early_censors": 0,
+      "unsupported": 0
+    },
+    "7": {
+      "metrics": {
+        "evaluated": 20,
+        "brier": 0.16078069948100002,
+        "mae": 0.3367646,
+        "baseline_brier": 0.16006944444444443,
+        "no_sale_brier": 0.2,
+        "calibration": [
+          {
+            "bin": 1,
+            "count": 20,
+            "predicted": 0.227941,
+            "observed": 0.2
+          }
+        ],
+        "ece": 0.027940999999999994
+      },
+      "ipcw_brier": 0.15271969207359268,
+      "ipcw_baseline_brier": 0.1514274691358025,
+      "early_censors": 4,
+      "unsupported": 0
+    },
+    "14": {
+      "metrics": {
+        "evaluated": 20,
+        "brier": 0.210953697924,
+        "mae": 0.4323528,
+        "baseline_brier": 0.21006944444444445,
+        "no_sale_brier": 0.3,
+        "calibration": [
+          {
+            "bin": 1,
+            "count": 20,
+            "predicted": 0.330882,
+            "observed": 0.3
+          }
+        ],
+        "ece": 0.03088200000000002
+      },
+      "ipcw_brier": 0.2065691571832593,
+      "ipcw_baseline_brier": 0.20466820987654324,
+      "early_censors": 4,
+      "unsupported": 0
+    },
+    "30": {
+      "metrics": {
+        "evaluated": 20,
+        "brier": 0.250216266436,
+        "mae": 0.5,
+        "baseline_brier": 0.2569444444444444,
+        "no_sale_brier": 0.5,
+        "calibration": [
+          {
+            "bin": 2,
+            "count": 20,
+            "predicted": 0.485294,
+            "observed": 0.5
+          }
+        ],
+        "ece": 0.014705999999999997
+      },
+      "ipcw_brier": 0.24994393310266658,
+      "ipcw_baseline_brier": 0.25540123456790115,
+      "early_censors": 4,
+      "unsupported": 0
+    }
+  },
+  "median_time_sold_only": {
+    "n": 0,
+    "mae_days": null
+  }
+}
+
+OK metrics
+{"cycle_median_ms": 148.98, "p95_ms": 259.63, "sqlite_bytes": 3338240, "maxrss_kib": 46340, "beam": 536.72, "exact": 615.53, "peak_solver_bytes": 215180, "observations_total": 12401, "snapshot": true, "unknown_potential": null, "closed_before_day_10": 0}
+OK benchmark
+Sintético · 50 lotes de 14, 50 podas, 50 óptimos, brecha media 0.0000 %, peor 0.0000 %
+Diversificación tardía · aproximación y óptimo [536.72, 615.53]
+Sintético · 30 ciclos de 400, 12000 observaciones, ingestión + panel mediana 0.1397 s, p95 inclusivo 0.2015 s
+OK latency
+30 arranques locales, consulta a receptor simulado, ms mediana 23.51, p95 36.67
+1440 ciclos acelerados, 10080 observaciones, 6 reaperturas, 1 aviso, 9.272 s, SQLite 2965504 bytes
+OK prod
+No known vulnerabilities found
+OK dev
+No known vulnerabilities found
+OK docker
+Compose OK
+Salud healthy red none solo lectura true capacidades retiradas [ALL] seguridad [no-new-privileges]
+OK UID, salud, 401, consulta autenticada, 7 anuncios, 3 estrategias, modelo, predicción original, JS y 8 escenarios sin cambio contable
+OK monitor, servicio de avisos y favorito tras reinicio
+OK reinicio, 7 anuncios, una alerta y predicción persistentes, revisión de caja 0
+Búsqueda, mediana con debounce (ms) 295.86
+OK catálogo, galería, teclado, exportación, lectura, inventario, capital, simulador y preferencias
+OK reconexión SSE, error, reintento y autenticación
+OK 320 545 ms
+OK 360 492 ms
+OK 390 591 ms
+OK 412 390 ms
+OK 768 467 ms
+OK 1024 530 ms
+OK 1280 443 ms
+OK 1920 599 ms
+median Chromium navigation ms 98.1
+axe 4.10.3 views 52 distinct flags 0
+base · comparación secuencial
+median login ms / ready ms / reorder ms / JS retained bytes / requests until ready / total [157.39, 550.79, 223.77, 2537628, 10, 15]
+resources B 74958
+{"cycle_median_ms": 105.44, "p95_ms": 220.04, "sqlite_bytes": 3317760, "maxrss_kib": 46344, "beam": 536.72, "exact": 615.53, "peak_solver_bytes": 215060, "observations_total": 12401, "snapshot": true, "unknown_potential": null, "closed_before_day_10": 0}
+current · comparación secuencial
+median login ms / ready ms / reorder ms / JS retained bytes / requests until ready / total [246.99, 571.0, 183.3, 2669472, 14, 19]
+resources B 185903
+{"cycle_median_ms": 111.07, "p95_ms": 206.43, "sqlite_bytes": 3338240, "maxrss_kib": 46316, "beam": 536.72, "exact": 615.53, "peak_solver_bytes": 215180, "observations_total": 12401, "snapshot": true, "unknown_potential": null, "closed_before_day_10": 0}
+fase5 OK · migración, restauración, reapertura, integridad, reintento de compra y predicciones

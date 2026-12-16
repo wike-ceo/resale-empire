@@ -87,4 +87,10 @@ La consolidación añade commercial_schema e integration_schema v1. El diario de
 
 ## Fase 5 · Operación continua
 
-El monitor conserva la programación de Fleet y la intención de arranque. alerts genera señales y mantiene alert_schema v1. dispatch limita, revalida y reserva trabajo en SQLite. El trabajador de Monitor gestiona la entrega y el control periódico de salud independientemente de los ciclos de búsqueda. Telegram es opcional. SSE y un cursor autenticado permiten preparar consumidores móviles de solo lectura. Ver MONITORING.md y PHASE_5_REPORT.md. El siguiente hito es la auditoría externa. Fase 6 sin iniciar.
+El monitor conserva la programación de Fleet y la intención de arranque. alerts genera señales y mantiene alert_schema v1. dispatch limita, revalida y reserva trabajo en SQLite. El trabajador de Monitor gestiona la entrega y el control periódico de salud independientemente de los ciclos de búsqueda. Telegram es opcional. SSE y un cursor autenticado permiten preparar consumidores móviles de solo lectura. Ver MONITORING.md y PHASE_5_REPORT.md. La auditoría externa sigue pendiente.
+
+## Fase 6 · Panel profesional y experiencia de usuario
+
+El propietario autorizó la fase 6 sobre f42860e. Código validado en 52efab2. Las 13 secciones comparten navegación, componentes, preferencias de tema y contrato de datos. El resumen comercial, la búsqueda por criterios y el comparador se apoyan en los modelos existentes. El libro conserva el control de saldos. panel_schema v1 añade lecturas y etapas de inventario. El simulador comparte la presentación y conserva su libro virtual independiente.
+
+Consultar [informe de fase 6](PHASE_6_REPORT.md), [diseño](DESIGN_SYSTEM.md), [contratos móviles](ANDROID_HANDOFF.md) y [mediciones](docs/phase6/validation.txt). La auditoría externa sigue pendiente. La aplicación Android no se ha iniciado. Detener el desarrollo antes de fase 7.

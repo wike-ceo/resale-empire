@@ -30,9 +30,12 @@
 
 - [x] Fase 5 con favoritos, avisos de mercado, precios e inventario, cola recuperable, silencio y cupo horario, supervisión y contrato móvil de lectura. 161 pruebas en total. Ver PHASE_5_REPORT.md.
 
+- [x] Fase 6 sobre f42860e. Trece secciones, versión móvil, temas, comparador, filtros, diario, lectura de avisos y etapas de inventario. Experimentos separados del libro.
+- [x] 176 pruebas, comprobaciones de Chromium, accesibilidad automática, migraciones, contenedor, dependencias, rendimiento y expediente de 90 capturas. Consultar PHASE_6_REPORT.md.
+
 ## Límites y siguientes comprobaciones
 
-- [ ] Detener el desarrollo antes de fase 6. Validar externamente el comportamiento continuado, recepción móvil, márgenes y fiabilidad de fuentes con autorizaciones específicas. Revisar la simulación de pérdida de acuse de entrega frente al servicio real y evaluar la política de retención del historial a largo plazo.
+- [ ] Mantener la fase 7 sin iniciar. Probar TalkBack, zoom, teléfonos físicos y otros navegadores cuando haya autorización. Medir el libro y la descarga de JSON con historiales extensos. Validar externamente el comportamiento continuado, recepción móvil, márgenes y fiabilidad de fuentes con autorizaciones específicas. Revisar la simulación de pérdida de acuse de entrega frente al servicio real y evaluar la política de retención del historial a largo plazo.
 
 - [ ] Auditoría independiente posterior de Gemini Carbon o Gemini Neon. Conservar ambas ramas y verificar hallazgos antes de ampliar el alcance.
 - [ ] Validar la independencia de la censura, el sesgo de captación, el desfase entre primera observación y publicación y la estabilidad temporal en varias cohortes reales. Medir calibración por producto, plataforma y categoría frente a las referencias simples.

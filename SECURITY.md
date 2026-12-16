@@ -55,3 +55,7 @@ Ver INTERNAL_AUDIT_PHASE_4.md. Las copias contienen movimientos, motivos de deci
 ## Fase 5 · Lectura de avisos
 
 El token opcional RESALE_FEED_TOKEN debe ser distinto del principal. Da acceso al historial íntegro de notificaciones, incluidos costes de inventario. Asignarlo solo a un consumidor de confianza. No usarlo en URLs, registros o almacenamiento web. Para revocarlo, retirarlo del entorno y reiniciar. La opción de enviar inventario por Telegram viene desactivada y es independiente del acceso local al historial. Un bot habilitado puede recibir ejemplos sintéticos. Usar una base y un destino separados para validación. Evitar el reenvío de mensajes. Las copias restauradas conservan favoritos, configuraciones y avisos anteriores.
+
+## Panel de fase 6
+
+El token del propietario se mantiene en memoria de la pestaña. Tema y modo de presentación son las únicas preferencias persistentes del navegador. La consulta del diario, la bandeja del propietario, las etapas y los cambios de lectura requieren el token de administración. La lectura del canal no habilita estas rutas. Los filtros de oportunidad viajan en la URL de consulta. Evita registrar las consultas privadas en proxies. Los JSON exportados contienen información comercial y deben tratarse como archivos privados. La exportación excluye notas de incidentes y credenciales. Solicitar fotos externas revela una conexión al CDN autorizado. No habilitar accesos remotos o proveedores externos para reproducir los ensayos del panel.

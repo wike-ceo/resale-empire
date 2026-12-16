@@ -1,0 +1,54 @@
+# Contratos del panel para una futura aplicación Android
+
+Documento de referencia de fase 6. El cliente nativo y el acceso remoto siguen pendientes de autorización. El servidor actual funciona en bucle local con un único libro y operador. No habilitar el puerto en Internet ni reutilizar el token de administración como clave distribuida.
+
+## Transporte e identidad
+
+- Las API privadas esperan la cabecera `Authorization: Bearer <token>`. El token del propietario vive en `RESALE_TOKEN`, con 32 a 128 caracteres base64url. `RESALE_FEED_TOKEN` es opcional, distinto y limitado a dos lecturas del canal de avisos.
+- Usar JSON con longitud explícita y un máximo de 65536 bytes para cuerpos. Los cambios con JSON requieren `Content-Type: application/json`. Inicio, pausa y consulta aceptan POST vacío con longitud cero. No enviar secretos en parámetros de URL, enlaces, copias, informes ni registros.
+- Un 401 invalida la sesión. Un 403 requiere revisar el origen. Ante 409, releer el libro o la entidad antes de repetir. Un 413, 415 o 422 requiere corregir tamaño, formato o valores. Un 429 indica ocupación o límite. Aplicar espera acotada con dispersión para lecturas transitorias.
+- El servidor protege el navegador con comprobaciones de origen, CSP, no-store y no-referrer. Antes de admitir teléfonos remotos habrá que autorizar y diseñar TLS, emparejamiento, permisos por operación, rotación y revocación. Proteger futuras claves con Android Keystore y excluirlas de las copias. Evitar exponer importes y detalles de inventario en la pantalla bloqueada.
+
+## API con permisos de propietario
+
+| Método y ruta | Datos y comportamiento |
+|---|---|
+| GET /api/dashboard | Instantánea de salud, configuración, caja, límites, resumen, inventario, ofertas, avisos, mercados y modelos. Paginación `page`, `size` de 1 a 100 y páginas `stock_page`, `alert_page`, `catalog_page` |
+| GET /api/dashboard?rows_only=true | Solo `rows`, `total` y `health`. Usar el filtro JSON codificado en `filters` y orden, modo o búsqueda. Recargar el conjunto si cambia la revisión del monitor |
+| GET /api/history/{key} y /api/sales/{key} | Observaciones y ventas comparables por separado, con página y tamaño |
+| POST /api/statement | Lectura del diario. Fechas ISO `start` y `end` inclusivas UTC, `term`, `category`, `platform`, `kind`, `result`, `page`, `size` hasta 500 y corte `through` |
+| POST /api/movements | `request_id`, `revision` contable y `action` discriminada. Confirmar previamente el efecto en caja |
+| PUT /api/stock-stage | `item`, `stage`, `revision` contable, `previous` igual al último `step_id`. La venta y la devolución requieren movimiento |
+| PUT /api/favorites | `item` y `enabled` booleano |
+| POST /api/inbox | Lectura de hasta 24 avisos con `kind`, `text`, `item`, `status`, `level`, `unread`, `before`. Continuar desde el último id si hay `more` |
+| PUT /api/read | `event` y `read` para alternar lectura. `through` marca todos hasta el corte, incluidos los que no estén visibles |
+| POST /api/decisions | Referencia de predicción, decisión anterior, identificador de solicitud, motivo y acción |
+| POST /api/capital | `amount` en céntimos para comparar saldo hipotético con los niveles de referencia |
+| POST /api/simulate | Cronología Replay o `events`, `config`, `compare` y corte `as_of` con zona. El libro virtual es independiente |
+| POST /api/models | Evaluación, activación y restauración personal con versión, revisión y motivo |
+| GET /api/performance?data_scope=simulation | Declaraciones por ámbito. También sandbox, external y personal. Las rutas de laboratorio se documentan en el código de `empire/web.py` |
+| PUT /api/settings | Configuración completa validada. Los secretos se configuran en servidor |
+| POST /api/start, /api/stop, /api/scan | Intención persistente de ejecución y consulta manual |
+
+Cada fila de oferta une `item` y `value`. La identidad del anuncio es `external_id`. El origen distingue observado, sintético y sandbox. Las ventas se confirman con evidencia, nunca por desaparición. Dinero en céntimos EUR salvo ratios y métricas derivadas. El ROI de oferta ya está en porcentaje, el de hipótesis `realized_roi` es fracción. Las probabilidades y los límites son fracciones entre cero y uno. Los importes de contabilidad son enteros y los ajustes de caja quedan fuera del beneficio. Las fechas comerciales ISO incluyen zona. Los avisos usan segundos Unix. Modelar nulos como ausencia de evidencia.
+
+### Ejemplo de lectura del diario
+
+```json
+{"page":1,"size":30,"kind":"sell","result":"gain"}
+```
+
+Para continuar, copiar `through` de la primera respuesta y mantener los filtros. La serie de saldos representa el libro al término de las fechas seleccionadas, no la suma aislada del subconjunto filtrado. Para el gráfico general utilizar solo el rango temporal.
+
+### Operaciones y recuperación
+
+Mostrar saldo anterior y posterior antes de enviar. Generar un identificador nuevo por intención de registro y conservar cuerpo, identificador y revisión ante pérdida de respuesta. Repetir solo el mismo cuerpo para la misma intención. Tras conflicto reconciliar con la última revisión del libro. Precios, compras y devoluciones requieren confirmación explícita. Los cambios de etapa no afectan a caja. Los resultados del laboratorio no actualizan inventario ni recomendaciones personales.
+
+## Canal de solo lectura
+
+1. Abrir GET /api/events con Bearer. Cada trama SSE con `data` indica una revisión volátil. La conexión del servidor rota aproximadamente cada minuto. El número puede repetirse tras reiniciar.
+2. Al conectar, recibir una señal o reconectar, consultar GET /api/notifications?after=0&size=30 desde el cursor local. La respuesta v1 contiene `items`, `more` y `cursor`. Deduplicar por libro e id y persistir el cursor solo después de procesar el lote. Continuar mientras haya páginas. No mezclar `before` y `after`. Revisar páginas previas para cambios de entrega.
+3. Separar registro de aviso, aceptación por el transporte, recibo y lectura local. El token de lectura no autoriza marcar como leído. Los huecos por retención son posibles. Al sustituir o restaurar el libro, reiniciar el cursor.
+4. Respetar límites de segundo plano de Android, permiso de notificaciones, categorías y silencio. No hay FCM ni garantía de entrega inmediata. La estrategia de transporte y ahorro de batería requiere diseño y pruebas posteriores.
+
+La referencia de interacción comprende inicio, exploración, comparación de hasta cuatro anuncios, seguimiento, avisos, libro, inventario, modelos, simulación y diagnóstico. Reutilizar [la identidad visual](DESIGN_SYSTEM.md), confirmar el comportamiento con TalkBack y verificar la procedencia de cada dato. Revisar [operación continua](MONITORING.md), [importaciones](IMPORTS.md) y [pruebas de contrato](tests/test_panel.py) antes de diseñar el cliente.
