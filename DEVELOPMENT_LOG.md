@@ -152,3 +152,9 @@ Estado tras 597afed. El APK de 06c5e98 y los 28 renders están preparados. Se ve
 ## Refinamiento de 7B tras la prueba del propietario
 
 Último código del APK en `ac444536b648a50c1f227723b51a41f5967f2a88` de work. La captura bloqueada en el teléfono motivó el aislamiento de la ventana de demostración y el consentimiento por libro en c57fb16. Presentación progresiva en da78403 y refinamiento comercial en 6b203cb. Integración en ac44453 con guía, adaptación del inventario y recorridos de compra y venta de ejemplo. Los 33 casos JVM y los 11 casos de interfaz pasaron. Se conservan en [progreso](PHASE_7_PROGRESS.md) los hashes y límites de la entrega. La siguiente verificación corresponde al propietario con HyperOS. La auditoría independiente sigue pendiente. La autorización termina aquí.
+
+## 7C · Consolidación Android para uso personal
+
+El propietario aceptó 7B y confirmó la grabación dentro de la demo. Desde a5ca9d9 se publicaron 52607f9 (avisos nativos), d644f3d (trabajo diferido y FCM opcional), 608b17d (consultas y caché) y `2ad1f0383bdd482a360ab350af209deaf4f366ff` (código final del APK 1.1.0, versión 9). Se resolvieron la inicialización de WorkManager en el laboratorio y la observación del diagnóstico. Pasaron 184 casos Python, 37 JVM y 18 casos distintos de Android simulado. Las evidencias, los hashes y el alcance de las compilaciones constan en PHASE_7_PROGRESS.md. El APK personal prescinde del SDK de Firebase.
+
+Reanudar con la comprobación física de ANDROID_PERSONAL.md en HyperOS y registrar los resultados del propietario. No atribuir al laboratorio pruebas de entrega real, batería o ejecución del sistema en reposo. El servidor privado definitivo y sus fuentes requieren autorización posterior. Sin publicación pública, fase 8 ni auditoría general.
