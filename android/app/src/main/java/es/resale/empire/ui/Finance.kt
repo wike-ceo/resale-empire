@@ -21,9 +21,9 @@ internal data class TradeDraft(
     val cost: Long? = null,
 )
 
-internal fun LazyListScope.finance(d: Desk, page: Page) {
+internal fun LazyListScope.finance(d: Desk, page: Page, units: List<Obj>) {
     if (page == STOCK) {
-        item { Inventory(d) }
+        inventory(d, units)
         return
     }
     if (page == MONEY)
@@ -204,7 +204,10 @@ private fun Trade(d: Desk) {
                 properties = WindowPolicy.dialog(d.demo),
                 title = { Text(if (d.demo) "Simulación aislada" else "¿Confirmar $label?") },
                 text = {
-                    Column(verticalArrangement = gap) {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = gap,
+                    ) {
                         Text(label + " · " + draft.title)
                         if (kind == "adjust") PairLine("Nuevo inicial", action.money("initial"))
                         if (kind == "incident") Text(action.str("note"))
@@ -310,10 +313,8 @@ private fun Journal(d: Desk, page: Page) {
 }
 
 @Composable
-private fun Inventory(d: Desk) {
-    var n by remember { mutableIntStateOf(1) }
-    var term by d.state.stockQuery
-    var mode by d.state.stockMode
+internal fun inventoryPage(d: Desk): List<Obj> {
+    val n = if (d.online) d.state.stockPage else 1
     var units by
         remember(n, d.data.updated, d.online) {
             mutableStateOf(if (n == 1) d.board.rows("inventory") else emptyList())
@@ -331,18 +332,32 @@ private fun Inventory(d: Desk) {
                 d.vm.notice(failureReason(e))
             }
     }
+    return units
+}
+
+private fun days(value: Number?) =
+    when (value?.toLong()) {
+        null -> "Sin fecha"
+        1L -> "1 día"
+        else -> "${value.toLong()} días"
+    }
+
+private fun LazyListScope.inventory(d: Desk, units: List<Obj>) {
+    var term by d.state.stockQuery
+    var mode by d.state.stockMode
+    var n by d.state::stockPage
     val filtered =
         units.filter {
             it.str("title").contains(term, true) &&
                 (mode == "Todas" || (mode == "Abiertas") == it.isNull("sold"))
         }
-    Column(verticalArrangement = gap) {
+    item {
         Panel("Cartera · " + filtered.size) {
             Field("Buscar en inventario", term) { term = it }
             Choices(listOf("Todas", "Abiertas", "Vendidas"), mode) { mode = it }
             Expand("Tiempo en inventario", d.advanced) {
                 Chart("Días en inventario", filtered.map { it.str("title") to it.num("days") }) {
-                    "$it días"
+                    days(it)
                 }
             }
             if (d.online)
@@ -352,19 +367,19 @@ private fun Inventory(d: Desk) {
                     OutlinedButton({ n++ }, enabled = units.size >= 24) { Text("Siguiente") }
                 }
         }
-        if (filtered.isEmpty()) Empty()
-        filtered.forEach { u -> key(u.str("item")) { UnitCard(d, u) } }
     }
+    if (filtered.isEmpty()) item { Empty() }
+    items(filtered, key = { it.str("item") }) { u -> UnitCard(d, u) }
 }
 
 @Composable
 private fun UnitCard(d: Desk, u: Obj) {
     val id = u.str("item")
     val sold = !u.isNull("sold")
-    var open by remember { mutableStateOf(false) }
+    val open = d.state.openUnits[id] == true
     Panel(u.str("title")) {
         Photo(d, u.str("photo"), u.str("title"))
-        Text(u.str("stage") + " · " + u.str("days") + " días")
+        Text(u.str("stage") + " · " + days(u.num("days")))
         PairLine("Coste acumulado", u.money("cost"))
         PairLine(
             if (sold) "Venta" else "Valor estimado",
@@ -378,7 +393,9 @@ private fun UnitCard(d: Desk, u: Obj) {
             )
                 Text("Revisar capital inmovilizado", color = ink.error)
         }
-        TextButton({ open = !open }) { Text(if (open) "Cerrar ficha" else "Detalle y operaciones") }
+        TextButton({ d.state.openUnits[id] = !open }) {
+            Text(if (open) "Cerrar ficha" else "Detalle y operaciones")
+        }
         if (open) {
             PairLine("Adquisición", u.money("acquisition"))
             PairLine("Equilibrio", u.money("break_even"))

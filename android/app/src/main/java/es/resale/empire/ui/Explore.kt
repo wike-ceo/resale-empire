@@ -28,6 +28,8 @@ import org.json.JSONArray
 
 internal class Explorer {
     val journalQuery = mutableStateOf("")
+    var stockPage by mutableIntStateOf(1)
+    val openUnits = mutableStateMapOf<String, Boolean>()
     val stockQuery = mutableStateOf("")
     val stockMode = mutableStateOf("Todas")
     val inboxQuery = mutableStateOf("")
@@ -292,6 +294,7 @@ internal fun LazyListScope.home(d: Desk, wide: Boolean) {
             Row(full, horizontalArrangement = gap) {
                 Column(Modifier.weight(1f), verticalArrangement = gap) {
                     Balance(d)
+                    if (d.demo && !d.ui.guideDismissed) DemoGuide(d, true)
                     HomeSummary(d)
                 }
                 Column(Modifier.weight(1f)) { Highlights(d) }
@@ -299,6 +302,7 @@ internal fun LazyListScope.home(d: Desk, wide: Boolean) {
         }
     else {
         item { Balance(d) }
+        if (d.demo && !d.ui.guideDismissed) item { DemoGuide(d, true) }
         item { Highlights(d) }
         item { HomeSummary(d) }
     }
@@ -720,15 +724,28 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
                 if (detail) photos.take(12).forEach { Photo(d, it, i.str("title")) }
                 else if (!s.photos && !compact) Photo(d, photos.first(), i.str("title"))
             }
-            Row(full, horizontalArrangement = gap) {
-                Figure("Compra", i.money("price"), Modifier.weight(1f))
-                Figure(
-                    "Beneficio est.",
-                    v.money("margin"),
-                    Modifier.weight(1.2f),
-                    (v.num("margin") ?: 0) > 0,
-                )
-                Figure("Rentabilidad", pct(v.opt("roi")), Modifier.weight(1.1f))
+            BoxWithConstraints(full) {
+                val largeText =
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.16f ||
+                        maxWidth < 310.dp
+                if (largeText) {
+                    Column(verticalArrangement = gap) {
+                        PairLine("Compra", i.money("price"))
+                        PairLine("Beneficio estimado", v.money("margin"))
+                        PairLine("Rentabilidad", pct(v.opt("roi")))
+                    }
+                } else {
+                    Row(full, horizontalArrangement = gap) {
+                        Figure("Compra", i.money("price"), Modifier.weight(1f))
+                        Figure(
+                            "Beneficio est.",
+                            v.money("margin"),
+                            Modifier.weight(1.2f),
+                            (v.num("margin") ?: 0) > 0,
+                        )
+                        Figure("Rentabilidad", pct(v.opt("roi")), Modifier.weight(1.1f))
+                    }
+                }
             }
             Text(
                 "Confianza " + v.str("confidence") + (if (detail) " · " + i.str("state") else ""),

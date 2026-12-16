@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import es.resale.empire.domain.*
 
 internal val empireType =
     Typography(
@@ -140,5 +141,36 @@ internal fun Presentation(d: Desk) {
                 modifier = Modifier.semantics { contentDescription = "Tarjetas compactas" },
             )
         }
+    }
+}
+
+@Composable
+internal fun DemoGuide(d: Desk, home: Boolean) {
+    if (!d.demo) return
+    val row = d.board.rows("rows").firstOrNull() ?: return
+    Column(full, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Expand("Guía rápida de la demostración") {
+            Text(row.product.str("title"), style = MaterialTheme.typography.titleMedium)
+            Hint(
+                "El precio de compra es ${row.product.money("price")}. El beneficio de ${row.valuesOfOffer.money("margin")} es una estimación después de gastos. Depende de la reventa."
+            )
+            Hint(
+                "Abre Detalle y revisa la confianza y los riesgos. Si falta historial, la probabilidad de venta aparecerá sin datos."
+            )
+            Hint(
+                "Marca Comparar en dos productos para contrastar cuánto cuestan y cuánto podrían dejarte."
+            )
+            Hint(
+                "En Operaciones, consulta Capital y abre una ficha del Inventario para ensayar una venta. Los ejemplos no cambian tu cuenta."
+            )
+            Button({
+                d.state.compare = false
+                d.state.detail = row
+                d.go(Page.OFFERS)
+            }) {
+                Text("Abrir ejemplo")
+            }
+        }
+        if (home) TextButton({ d.vm.guideDismissed(true) }) { Text("Omitir guía") }
     }
 }

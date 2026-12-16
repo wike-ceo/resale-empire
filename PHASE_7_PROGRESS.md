@@ -80,3 +80,19 @@ A · DemoActivity aislada y WindowPolicy centralizada. Nueva preferencia explíc
 B · Sobre c57fb16, Presentation.kt incorpora tipografía, opciones táctiles, métricas y análisis desplegable. Sencillo predeterminado, Avanzado, tema y densidad persistentes en DataStore. Controles de presentación en Configuración. Pasaron 10 pruebas de ViewModel y las de acceso y recorridos salvo el toque de detalle en móvil. Se acortó la tarjeta moviendo los indicadores secundarios al detalle y pasó la repetición dirigida de actions. Siguiente paso C, aplicar estos componentes al resto de vistas.
 
 C · Sobre da78403, Explore y ProductArt muestran saldo, evolución, selección del panel, tarjetas de producto y comparador. Ilustraciones locales solo para ejemplos. Finance separa resultados, estimaciones, gastos y confirmación. Insights agrupa evidencia, glosario, cartera y ajustes. Gráficos con selección y referencia cero para barras. Se mantienen los contratos, límites por página e idempotencia. Pasaron 5 recorridos de render/acceso y 10 pruebas del modelo. Tras revisar los PNG se ajustaron la selección del inicio, las dos columnas en tableta y la explicación del margen. Compilación Kotlin correcta. Siguiente paso D, guía, recorridos finales en app/build/refined-renders, laboratorio y APK.
+
+D · Sobre 6b203cb, guía breve en Inicio y Configuración, entrada directa a la demo desde el acceso, inventario con composición diferida, ficha persistente durante la sesión y formularios adaptados a letra grande. Se corrigió el aislamiento de preferencias entre recorridos gráficos y se añadió una comprobación del tema en cada vista. La prueba de venta ahora desplaza la lista hasta la ficha antes de pulsar la acción.
+
+Control final de 1.0.1 (8). Pasaron 11 pruebas Robolectric API 34 y 33 JVM con el laboratorio FastAPI temporal, incluido el ciclo financiero. Se compilaron debug, pruebas instrumentadas y release sin firma. Lint sin errores, dos advertencias de recursos (mipmap v26 y drawable alert). En release se comprobó la prohibición de tráfico en claro y la confianza en certificados del sistema. Se verificaron alineación, firma v2, manifiesto y muestra incluida de 13 anuncios, 62 movimientos y 13 avisos. Sin cambios en el backend ni movimientos reales.
+
+Entregables fuera de Git. Paquete es.resale.empire.debug, mínimo 28, objetivo 35. El certificado debug coincide con el de la versión 7 anterior. Los ZIP se verificaron y el APK extraído coincide byte a byte.
+
+| Archivo | Bytes | SHA-256 |
+|---|---:|---|
+| ResaleEmpire-7B-refined-debug.apk | 28649918 | `4898faceb92ce8a21428ad65b94a293f94f862e29aaefd7deab54380c998bcce` |
+| ResaleEmpire-7B-refined-APK.zip | 9550340 | `35a62c43e97bd9ba73820dd89b79c72f909e8803ead79de6e1691b935df8c8de` |
+| ResaleEmpire-7B-refined-Compose.zip | 3990556 | `836b1e998296645578bdfc7199c283f6d58d1717c4d02af95ffdf47b779b9359` |
+
+El ZIP visual tiene 52 vistas de las trece secciones en teléfono y tableta en ambos temas y 11 ejemplos adicionales, entre ellos el componente de privacidad aislado con fuente al 130 %. No acreditan la captura de pantalla del sistema. No se repitió el arranque por software tras los fallos anteriores. Esta máquina sigue sin KVM y ADB no muestra dispositivos. Quedan pendientes las pruebas instrumentadas en Android, TalkBack, biometría, fluidez física y escenarios de red real. Siguen vigentes los filtros por página y las preferencias avanzadas parciales indicadas arriba.
+
+Próximo paso exacto. Actualizar sobre 1.0 (7) en el teléfono del propietario y seguir la comprobación de HyperOS de ANDROID_TESTING.md. Confirmar imágenes y vídeo durante toda la demo y protección al volver al acceso. No dar por resuelto el problema físico ni avanzar a 7C.

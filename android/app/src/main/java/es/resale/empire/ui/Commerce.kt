@@ -201,6 +201,7 @@ internal fun Commerce(
         val results =
             if ((demo || !ui.hidden) && page in listOf(OFFERS, STARS)) catalogState(desk, page)
             else null
+        val units = if (page == STOCK && (demo || !ui.hidden)) inventoryPage(desk) else emptyList()
         val compact = maxWidth < 500.dp
         val short = stringArrayResource(R.array.compact_destinations)
         Row {
@@ -309,8 +310,10 @@ internal fun Commerce(
                                 )
                         }
                         if (page == SETTINGS) {
-                            item { Privacy(vm, ui, demo) }
+                            item { Privacy(demo, ui.captures, ui.busy, vm::captures) }
                             item { Presentation(desk) }
+                            if (demo)
+                                item { Panel("Aprender con ejemplos") { DemoGuide(desk, false) } }
                             if (!demo)
                                 item {
                                     Panel("Sesión y seguridad") { Connected(vm, ui, data, auth) }
@@ -331,7 +334,7 @@ internal fun Commerce(
                                 STARS -> offers(desk, page, requireNotNull(results), columns)
                                 MONEY,
                                 HISTORY,
-                                STOCK -> finance(desk, page)
+                                STOCK -> finance(desk, page, units)
                                 else -> insights(desk, page)
                             }
                         }
@@ -361,7 +364,7 @@ internal fun Commerce(
 }
 
 @Composable
-internal fun Privacy(vm: SessionViewModel, ui: SessionUi, demo: Boolean) {
+internal fun Privacy(demo: Boolean, allowed: Boolean, busy: Boolean, change: (Boolean) -> Unit) {
     Panel("Privacidad") {
         if (demo)
             Text(
@@ -371,9 +374,9 @@ internal fun Privacy(vm: SessionViewModel, ui: SessionUi, demo: Boolean) {
             Row(full, verticalAlignment = Alignment.CenterVertically) {
                 Text("Permitir capturas y grabaciones de pantalla", Modifier.weight(1f))
                 Switch(
-                    ui.captures,
-                    vm::captures,
-                    enabled = !ui.busy,
+                    allowed,
+                    change,
+                    enabled = !busy,
                     modifier =
                         Modifier.semantics {
                             contentDescription = "Permitir capturas y grabaciones de pantalla"

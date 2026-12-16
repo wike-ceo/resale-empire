@@ -10,6 +10,8 @@ Rutas relativas a `android/app/src/main/java/es/resale/empire`. Kotlin 2.0.21, C
 |---|---|
 | EmpireApp.kt | Proporciona un Repository y Vault por proceso, preferencias DataStore sin credenciales y cargador de imágenes sin redirecciones ni caché de disco |
 | MainActivity.kt | Entrada protegida, ciclo de vida, callback de red y composición de dependencias |
+| DemoActivity.kt | Ventana interna para la muestra sintética con repositorio sin acceso al almacén privado ni cliente remoto |
+| security/WindowPolicy.kt | Protección de ventanas y política de diálogos. Ver ANDROID_SECURITY.md |
 | ui/SessionViewModel.kt | StateFlow de arranque, bloqueo, conexión, sesión, demo y recuperación. Lleva E/S fuera del hilo UI. Serializa acciones de interfaz y cancela el seguimiento fuera del primer plano |
 | ui/SessionApp.kt | Pantalla Compose en español. Dirección, prueba de salud, credencial según alcance, privacidad, última copia, estado, resumen mínimo, verificación de acuse, caché y salida |
 | security/DeviceGate.kt | BiometricPrompt y credencial del sistema. [Garantías y límites](ANDROID_SECURITY.md) |
@@ -50,3 +52,6 @@ Los archivos locales son atómicos por separado. Una caída entre un cierre de s
 Dentro de `ui/`, Commerce.kt asocia los cinco destinos a las trece páginas del panel. Más abre Notificaciones. A partir de 720 dp se usa barra lateral. SessionViewModel mantiene Explorer en memoria y lo reemplaza al cambiar de sesión, vaciar caché o bloquear. La navegación guarda nombres de página y desplazamiento, sin copiar el libro ni el portador en la ruta. Los formularios no enviados pueden perderse. La referencia de una solicitud enviada sí persiste cifrada en Repository.
 
 Explore.kt combina la consulta paginada de catálogo con filtros sobre la copia local en ausencia de conexión. La comparación conserva las filas seleccionadas, no cotizaciones en directo. Finance.kt presenta el diario, el inventario y los movimientos. Insights.kt consume escenarios, horizontes y agrupaciones ya calculados. Hypothesis solo evalúa importes introducidos a modo de simulación. La demo ensaya cambios en memoria, no actualiza la base ni invoca servicios. Las imágenes externas requieren permiso durante la sesión y una URL admitida.
+
+
+Presentation.kt unifica la jerarquía tipográfica y el análisis desplegable. La primera visita muestra el modo sencillo. DataStore conserva el nivel, la densidad de tarjetas, el tema y la omisión de la guía. Son preferencias de presentación compartidas en el dispositivo. El permiso de capturar tiene su propio ámbito y nunca se hereda de la demostración. Desde 880 dp Inicio combina balance y destacados en paralelo. Las tarjetas se adaptan al espacio y a la escala de texto. ProductArt.kt dibuja únicamente productos de ejemplo y respeta el consentimiento para fotos de origen autorizado en sesión privada.

@@ -62,3 +62,9 @@ La referencia de interacción comprende inicio, exploración, comparación de ha
 ## Implementación 7B
 
 Los nombres de las páginas se conservan en Page y su agrupación en Commerce.kt. La consulta de catálogo utiliza páginas de 24 y antigüedad en horas. Historial, comparables y escenarios de capital devuelven matrices JSON. Los avisos administrativos usan inbox para consultar seen y read para cambiarlo. El canal de lectura no llama a estas rutas. Los gastos y comisiones se registran antes de cerrar una venta. Una devolución requiere el importe íntegro de la venta vigente. No existe un asiento autónomo para marcar pérdidas.
+
+## Uso del refinamiento 7B
+
+En la pantalla de acceso, Explorar demostración abre los 13 anuncios sintéticos sin servidor. La guía se puede omitir en Inicio y reabrir en Más → Configuración. El modo sencillo permite desplegar el análisis de cada ficha. El avanzado presenta la evidencia desde el principio. En ambos se puede comparar hasta cuatro anuncios o reducir la altura de las tarjetas. Los costes reales se registran desde Inventario antes de cerrar una venta. Las previsiones sin evidencia suficiente quedan sin datos.
+
+En una sesión comercial, el permiso de capturar se encuentra en Más → Configuración → Privacidad. Empieza desactivado. Al salir de Configuración se aplica sin reiniciar, siempre que los datos financieros estén visibles y no haya una operación protegida. Al cerrar sesión se revoca. Para probarlo en HyperOS seguir [la guía de pruebas](ANDROID_TESTING.md).

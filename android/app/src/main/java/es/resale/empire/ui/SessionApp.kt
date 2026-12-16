@@ -110,7 +110,7 @@ typealias Authenticate=(() -> Unit)->Unit
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
     Button({vm.login(address,token,limited);token=""},wide,
         enabled=!ui.busy && address.isNotBlank() && token.isNotBlank()){Text("Validar e iniciar sesión")}
-    if(fixed==null)TextButton(openDemo,wide,enabled=!ui.busy){Text("Comprobar demo aislada")}
+    if(fixed==null)OutlinedButton({token="";openDemo()},wide,enabled=!ui.busy){Text("Explorar demostración")}
     else Exit(vm,ui.busy,data.pending!=null)
 }
 @Composable internal fun Connected(vm:SessionViewModel,ui:SessionUi,data:Snapshot,authenticate:Authenticate){

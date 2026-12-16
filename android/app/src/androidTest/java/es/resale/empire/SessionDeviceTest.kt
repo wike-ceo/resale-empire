@@ -47,7 +47,7 @@ class SetupDeviceTest {
             compose.onAllNodesWithText("Conecta tu servidor").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Validar e iniciar sesión").assertIsNotEnabled()
-        compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
+        compose.onNodeWithText("Explorar demostración").performScrollTo().performClick()
         compose.waitUntil(60_000){
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
         }

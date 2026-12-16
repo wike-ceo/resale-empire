@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial 7B está integrada en work. Consultar el alcance comprobado y los pendientes en [progreso](PHASE_7_PROGRESS.md). No comenzar 7C. La auditoría independiente sigue pendiente.
+**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial 7B refinada está integrada en work. Pendiente validar capturas y vídeo en HyperOS con 1.0.1 (8). Consultar el alcance comprobado y los pendientes en [progreso](PHASE_7_PROGRESS.md). No comenzar 7C. La auditoría independiente sigue pendiente.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
