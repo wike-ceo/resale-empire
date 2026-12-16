@@ -1,5 +1,6 @@
 """Private single-user installation. No secrets in command arguments."""
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -169,6 +170,16 @@ def run(cfg):
     raise SystemExit("Límite de reinicios alcanzado")
 
 
+async def check_telegram():
+    from .adapters import Telegram
+
+    async with httpx.AsyncHTTPTransport(trust_env=False) as transport:
+        await Telegram(
+            os.environ["RESALE_BOT_TOKEN"], os.environ["RESALE_CHAT_ID"], transport
+        ).check_recipient()
+    print("Destinatario confirmado sin enviar mensajes")
+
+
 def main():
     os.umask(0o077)
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -198,6 +209,8 @@ def main():
             print("Configuración privada", CONFIG)
             return
         cfg = load()
+        if cmd == "telegram-check":
+            return asyncio.run(check_telegram())
         if cmd == "sources":
             from .sources import preflight
 

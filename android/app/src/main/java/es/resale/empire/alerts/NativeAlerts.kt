@@ -77,8 +77,11 @@ internal fun summaryText(event: Obj, privateMode: Boolean): Pair<String, String>
         buildList {
                 if (!body.isNull("platform")) add(body.str("platform"))
                 if (body.num("price") != null) add("Precio " + euro(body.num("price")))
+                if (body.num("estimate") != null) add("Reventa est. " + euro(body.num("estimate")))
                 if (body.num("margin") != null) add("Beneficio est. " + euro(body.num("margin")))
                 if (body.opt("roi") is Number) add("Rentabilidad est. " + pct(body.opt("roi")))
+                body.num("age_minutes")?.let { add("Anuncio de $it min al detectar el aviso") }
+                body.tags("risk").firstOrNull()?.let { add("Riesgo · " + it.take(80)) }
                 if (!body.isNull("reason")) add(body.str("reason"))
             }
             .joinToString(" · ")

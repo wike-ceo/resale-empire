@@ -95,3 +95,19 @@ class Personal(unittest.TestCase):
         self.assertIsNone(
             Pool(self.store, plan, {"RESALE_AI_NVIDIA": "test"}).book(plan.routes[0])
         )
+
+    def test_recipient(self):
+        import asyncio
+
+        import httpx
+
+        from empire.adapters import DeliveryError, Telegram
+
+        def respond(req):
+            self.assertTrue(req.url.path.endswith("/getChat"))
+            return httpx.Response(200, json={"ok": True, "result": {"id": 12}})
+
+        transport = httpx.MockTransport(respond)
+        asyncio.run(Telegram("1:test", "12", transport).check_recipient())
+        with self.assertRaises(DeliveryError):
+            asyncio.run(Telegram("1:test", "13", transport).check_recipient())

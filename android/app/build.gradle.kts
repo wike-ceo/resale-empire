@@ -82,7 +82,14 @@ val firebaseFile = providers.gradleProperty("firebaseConfig").orNull
 val pushSources = if (firebaseFile == null) "plain" else "firebase"
 android.sourceSets["main"].java.srcDir("src/$pushSources/java")
 if (firebaseFile != null) {
-    val config = Properties().apply { file(firebaseFile).inputStream().use { load(it) } }
+    val source = file(firebaseFile).canonicalFile
+    require(!source.toPath().startsWith(rootDir.parentFile.canonicalFile.toPath())) {
+        "Guarda la configuración de cliente fuera del repositorio"
+    }
+    val config = Properties().apply { source.inputStream().use { load(it) } }
+    require(config.stringPropertyNames() == setOf("google_app_id", "google_api_key", "project_id", "gcm_defaultSenderId")) {
+        "Solo se admiten las cuatro propiedades públicas del cliente Android"
+    }
     listOf("google_app_id", "google_api_key", "project_id", "gcm_defaultSenderId").forEach { key ->
         val value = requireNotNull(config.getProperty(key))
         require(value.matches(Regex("[a-zA-Z0-9:_-]{1,160}")))

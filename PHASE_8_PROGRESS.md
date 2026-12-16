@@ -11,3 +11,7 @@ En Linux se instalaron dependencias por hash en un entorno nuevo, se comprobó s
 ## 8.3 · Controlar proveedores de extracción, cuotas y presupuesto local
 
 24 casos de laboratorio correctos, con transporte simulado, rechazo de mezcla y reserva de coste. No se realizaron inferencias externas. Siguiente 8.4, canales de avisos.
+
+## 8.4 · Validar configuración Firebase y comprobar el destinatario de Telegram
+
+23 casos de avisos y configuración correctos. Compiló el APK opcional con propiedades de laboratorio. No se hicieron envíos externos. Siguiente 8.5, simplificación comercial.

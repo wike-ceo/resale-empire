@@ -56,6 +56,31 @@ class Telegram:
         self._chat_id = chat_id
         self._transport = transport
 
+    async def check_recipient(self):
+        """Read-only Bot API check. No messages or updates."""
+        request = httpx.Request(
+            "POST",
+            self._url.rsplit("/", 1)[0] + "/getChat",
+            json={"chat_id": self._chat_id},
+        )
+        async with asyncio.timeout(6):
+            response = await self._transport.handle_async_request(request)
+            try:
+                raw = bytearray()
+                async for part in response.aiter_bytes():
+                    if len(raw) + len(part) > 65536:
+                        raise DeliveryError()
+                    raw.extend(part)
+                data = json.loads(raw)
+                if (
+                    not response.is_success
+                    or data.get("ok") is not True
+                    or str(data["result"]["id"]) != self._chat_id
+                ):
+                    raise DeliveryError()
+            finally:
+                await response.aclose()
+
     async def send(self, title: str, message: str):
         # Use the transport directly: HTTP client request logs would include the bot token.
         request = httpx.Request(
