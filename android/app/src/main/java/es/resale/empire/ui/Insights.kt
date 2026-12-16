@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
@@ -398,6 +399,7 @@ private fun Monitor(d: Desk) {
             if (action != "")
                 AlertDialog(
                     { action = "" },
+                    properties = WindowPolicy.dialog(d.demo),
                     title = { Text("¿Cambiar el monitor?") },
                     text = {
                         Text(

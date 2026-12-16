@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import es.resale.empire.security.WindowPolicy
 import es.resale.empire.R
 import es.resale.empire.data.Snapshot
 import es.resale.empire.domain.*
@@ -32,7 +33,7 @@ private val colors @Composable get()=MaterialTheme.colorScheme
 private val wide=Modifier.fillMaxWidth().heightIn(min=50.dp)
 typealias Authenticate=(() -> Unit)->Unit
 
-@Composable fun SessionApp(vm:SessionViewModel,authenticate:Authenticate){
+@Composable internal fun SessionApp(vm:SessionViewModel,authenticate:Authenticate,policy:WindowPolicy?=null,openDemo:()->Unit={},exitDemo:()->Unit={}){
     val ui by vm.ui.collectAsStateWithLifecycle()
     val data by vm.snapshot.collectAsStateWithLifecycle()
     val dark=ui.theme=="Oscuro" || (ui.theme=="Sistema" && isSystemInDarkTheme())
@@ -41,8 +42,10 @@ typealias Authenticate=(() -> Unit)->Unit
             Box(Modifier.safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter){
                 key(ui.screen,data.session?.id){
                     if(ui.screen==Screen.DEMO || (ui.screen==Screen.ACTIVE && data.session?.feedOnly==false)){
-                        Commerce(vm,ui,data,authenticate)
-                    }else Column(Modifier.widthIn(max=530.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                        Commerce(vm,ui,data,authenticate,policy,exitDemo)
+                    }else {
+                        SideEffect { policy?.update(false) }
+                        Column(Modifier.widthIn(max=530.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(22.dp,28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Image(painterResource(R.drawable.mark),null,Modifier.size(38.dp))
@@ -57,7 +60,7 @@ typealias Authenticate=(() -> Unit)->Unit
                                 Title("Acceso protegido")
                                 Button({authenticate(vm::unlocked)},wide){Text("Desbloquear")}
                             }
-                            Screen.SETUP->Setup(vm,ui,data)
+                            Screen.SETUP->Setup(vm,ui,data,openDemo)
                             Screen.ACTIVE->if(data.session!=null)Connected(vm,ui,data,authenticate)
                             Screen.RECOVERY->{
                                 Title("Recuperación local")
@@ -65,6 +68,7 @@ typealias Authenticate=(() -> Unit)->Unit
                                 Exit(vm,ui.busy,true)
                             }
                             Screen.DEMO->Unit
+                        }
                         }
                     }
                 }
@@ -86,7 +90,7 @@ typealias Authenticate=(() -> Unit)->Unit
         Switch(checked=on,onCheckedChange=null,enabled=enabled)
     }
 }
-@Composable private fun Setup(vm:SessionViewModel,ui:SessionUi,data:Snapshot){
+@Composable private fun Setup(vm:SessionViewModel,ui:SessionUi,data:Snapshot,openDemo:()->Unit){
     val fixed=data.expired
     var address by remember(fixed){ mutableStateOf(fixed?.address.orEmpty()) }
     var token by remember { mutableStateOf("") }
@@ -106,7 +110,7 @@ typealias Authenticate=(() -> Unit)->Unit
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
     Button({vm.login(address,token,limited);token=""},wide,
         enabled=!ui.busy && address.isNotBlank() && token.isNotBlank()){Text("Validar e iniciar sesión")}
-    if(fixed==null)TextButton(vm::demo,wide,enabled=!ui.busy){Text("Comprobar demo aislada")}
+    if(fixed==null)TextButton(openDemo,wide,enabled=!ui.busy){Text("Comprobar demo aislada")}
     else Exit(vm,ui.busy,data.pending!=null)
 }
 @Composable internal fun Connected(vm:SessionViewModel,ui:SessionUi,data:Snapshot,authenticate:Authenticate){
@@ -169,7 +173,7 @@ typealias Authenticate=(() -> Unit)->Unit
     TextButton({ask=true},wide,enabled=!busy){
         Text(if(review)"Revisar antes de borrar la sesión" else "Cerrar sesión o cambiar de servidor",color=colors.error)
     }
-    if(ask)AlertDialog(onDismissRequest={ask=false},
+    if(ask)AlertDialog(properties=WindowPolicy.dialog(),onDismissRequest={ask=false},
         title={Text(if(review)"¿Has revisado el diario?" else "¿Cerrar la sesión?")},
         text={Text(if(review)"Podría haber un movimiento sin acuse. Compruébalo primero en el panel. Borrar la referencia local no revierte un asiento ni confirma su resultado."
             else "Se eliminarán la credencial y los datos locales. Podrás introducir otro servidor. Para revocar el acceso, cambia la credencial en el servidor.")},

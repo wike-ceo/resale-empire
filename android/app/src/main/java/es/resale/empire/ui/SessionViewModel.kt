@@ -15,13 +15,14 @@ import kotlinx.coroutines.flow.*
 enum class Screen { BOOT, LOCK, SETUP, ACTIVE, DEMO, RECOVERY }
 data class SessionUi(val screen:Screen=Screen.BOOT,val link:Link=Link.PAUSED,
     val busy:Boolean=false,val message:String="",val network:String="",
-    val hidden:Boolean=true,val lockMinutes:Int=-1,val demoCount:Int=0,val theme:String="Sistema")
+    val hidden:Boolean=true,val lockMinutes:Int=-1,val captures:Boolean=false,val demoCount:Int=0,val theme:String="Sistema")
 
 class SessionViewModel(
     private val repo:Repository,
     private val preferences:DataStore<Preferences>,
     private val readDemo:()->Obj,
     private val io:CoroutineDispatcher=Dispatchers.IO,
+    private val demoOnly:Boolean=false,
     private val clock:()->Long=SystemClock::elapsedRealtime
 ):ViewModel(){
     private val mutable=MutableStateFlow(SessionUi())
@@ -47,7 +48,7 @@ class SessionViewModel(
                 val prefs=preferences.data.first()
                 val lock=prefs[Options.lock]?:-1
                 mutable.value=SessionUi(theme=prefs[Options.theme]?:"Sistema",hidden=prefs[Options.privacy]?:true,lockMinutes=lock)
-                if(lock>=0)lock() else restore()
+                if(demoOnly)loadDemo() else if(lock>=0)lock() else restore()
             }catch(e:CancellationException){throw e}
             catch(_:Exception){ recovery() }
         }
@@ -55,6 +56,7 @@ class SessionViewModel(
     private suspend fun restore(){
         if(!restored)withContext(io){repo.restore()}
         restored=true
+        restoreCaptureChoice()
         route()
     }
     private fun route(message:String=""){
@@ -161,11 +163,32 @@ class SessionViewModel(
         withContext(io){Remote.probe(address)}
         notice("Servidor accesible. Falta validar la credencial y la versión.")
     }
+    private fun captureScope(): String? {
+        val session=repo.current.session?.takeUnless{it.feedOnly}?:return null
+        val scope=session.address+"|"+(session.book?:return null)
+        return java.security.MessageDigest.getInstance("SHA-256").digest(scope.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+    private suspend fun restoreCaptureChoice(){
+        val book=captureScope()
+        val allowed=!book.isNullOrBlank() && preferences.data.first()[Options.captureBook]==book
+        mutable.update{it.copy(captures=allowed)}
+    }
+    fun captures(allow:Boolean)=perform {
+        check(ui.value.screen==Screen.ACTIVE && repo.current.session?.feedOnly==false)
+        val book=requireNotNull(captureScope())
+        require(book.isNotBlank())
+        if(!allow)mutable.update{it.copy(captures=false)}
+        preferences.edit{if(allow)it[Options.captureBook]=book else it.remove(Options.captureBook)}
+        restoreCaptureChoice()
+    }
     fun login(address:String,token:String,limited:Boolean)=perform {
         withContext(io){repo.login(address,token,limited)}
+        restoreCaptureChoice()
         if(ui.value.screen!=Screen.LOCK)route()
     }
-    fun demo()=perform {
+    fun demo()=perform { loadDemo() }
+    private suspend fun loadDemo(){
         check(repo.current.session==null && repo.current.expired==null)
         val count=withContext(io){
             val sample=readDemo()
@@ -179,9 +202,10 @@ class SessionViewModel(
     fun leaveDemo(){ if(ui.value.screen==Screen.DEMO){demoData=Obj();route()} }
     fun logout(erase:Boolean=false)=perform {
         stream?.cancelAndJoin()
+        preferences.edit{ it.remove(Options.captureBook) }
         withContext(io){ if(erase)repo.eraseAfterReview() else repo.logout() }
         restored=true
-        mutable.update { it.copy(hidden=true) }
+        mutable.update { it.copy(hidden=true,captures=false) }
         route("Sesión local eliminada.")
         preferences.edit { it[Options.privacy]=true }
     }

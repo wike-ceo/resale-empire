@@ -16,7 +16,7 @@ import org.robolectric.annotation.LooperMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class RenderTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val compose = createAndroidComposeRule<DemoActivity>()
 
     private fun assertScreenProtection(expected: Boolean) {
         compose.runOnIdle {
@@ -30,11 +30,6 @@ class RenderTest {
     @Test @Config(qualifiers = "w1024dp-h768dp-night-mdpi") fun tablet() = tour("tablet")
 
     private fun tour(size: String) {
-        compose.waitUntil(20000) {
-            compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertScreenProtection(true)
-        compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
         }
@@ -72,11 +67,6 @@ class RenderTest {
     @Test
     fun actions() {
         compose.waitUntil(20000) {
-            compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertScreenProtection(true)
-        compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
-        compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Oportunidades", useUnmergedTree = true).performClick()
@@ -93,18 +83,12 @@ class RenderTest {
         compose.onNodeWithText("Terminar ensayo").performClick()
         compose.onNodeWithText("Comprar").assertExists()
         compose.onNodeWithText("Volver a conexión").performClick()
-        compose.onNodeWithText("Conecta tu servidor").assertExists()
-        assertScreenProtection(true)
+        Assert.assertTrue(compose.activity.isFinishing)
     }
 
     @Test
     @Config(qualifiers = "w1024dp-h1024dp-mdpi")
     fun compareAndRestore() {
-        compose.waitUntil(20000) {
-            compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertScreenProtection(true)
-        compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
         }
@@ -137,6 +121,21 @@ class RenderTest {
                 .resolve("$id.png")
                 .outputStream()
                 .use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34])
+class AccessRenderTest {
+    @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+    @Test fun loginRemainsSecureWhileLaunchingDemo(){
+        compose.waitUntil(20000){compose.onAllNodesWithText("Conecta tu servidor").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
+        compose.runOnIdle {
+            val a=compose.activity
+            Assert.assertNotEquals(0,a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+            Assert.assertEquals(DemoActivity::class.java.name,org.robolectric.Shadows.shadowOf(a).nextStartedActivity.component?.className)
         }
     }
 }

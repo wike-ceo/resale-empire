@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.resale.empire.R
+import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.Snapshot
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
@@ -128,7 +129,7 @@ internal fun Choices(labels: List<String>, selected: String, choose: (String) ->
 }
 
 @Composable
-internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth: Authenticate) {
+internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth: Authenticate,policy:WindowPolicy?,exitDemo:()->Unit) {
     val demo = ui.screen == Screen.DEMO
     var path by rememberSaveable { mutableStateOf(listOf(HOME.name)) }
     val page = Page.valueOf(path.last())
@@ -142,6 +143,8 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
     }
     val online = !demo && ui.link == Link.CURRENT && now - data.updated in 0L..120000L
     val state = vm.explorer
+    val sensitive=page==SETTINGS || data.pending!=null || (page==HISTORY && state.trade!=null)
+    SideEffect { policy?.update(WindowPolicy.commercial(ui.screen,ui.captures,ui.hidden,sensitive)) }
     val desk =
         Desk(vm, ui, data, online, state) {
             if (it != page) {
@@ -162,7 +165,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
             state.detail = null
             state.compare = false
         } else if (path.size > 1) path = path.dropLast(1)
-        else if (page != HOME) path = listOf(HOME.name) else if (demo) vm.leaveDemo()
+        else if (page != HOME) path = listOf(HOME.name) else if (demo) exitDemo()
     }
     BackHandler(demo || page != HOME || path.size > 1) { back() }
     val lists = Page.entries.associateWith { rememberLazyListState() }
@@ -232,7 +235,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    if (demo) TextButton(vm::leaveDemo) { Text("Volver a conexión") }
+                    if (demo) TextButton(exitDemo) { Text("Volver a conexión") }
                     else {
                         IconButton(vm::reconnect, enabled = !ui.busy) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.refresh))
@@ -283,6 +286,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                                 }
                             )
                     }
+                    if(page==SETTINGS)item { Privacy(vm,ui,demo) }
                     if (!demo && data.board.length() == 0) {
                         item { Empty() }
                     } else if (!demo && ui.hidden) {
@@ -329,6 +333,21 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                         }
                     }
             }
+        }
+    }
+}
+
+
+@Composable internal fun Privacy(vm:SessionViewModel,ui:SessionUi,demo:Boolean){
+    Panel("Privacidad"){
+        if(demo)Text("Capturas y grabaciones permitidas en toda la demostración. Solo se muestran ejemplos.")
+        else {
+            Row(full,verticalAlignment=Alignment.CenterVertically){
+                Text("Permitir capturas y grabaciones de pantalla",Modifier.weight(1f))
+                Switch(ui.captures,vm::captures,enabled=!ui.busy,modifier=Modifier.semantics{contentDescription="Permitir capturas y grabaciones de pantalla"})
+            }
+            Text("Permite capturar o grabar las pantallas comerciales. Las credenciales y pantallas especialmente sensibles permanecerán protegidas.")
+            Text("Esta sección, el acceso, las operaciones pendientes y los formularios financieros permanecen protegidos.")
         }
     }
 }

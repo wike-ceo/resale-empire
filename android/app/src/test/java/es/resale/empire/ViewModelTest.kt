@@ -133,4 +133,23 @@ class ViewModelTest {
         assertNull(disk.read("session"))
         assertEquals(Screen.SETUP,model.ui.value.screen)
     }
+
+    @Test fun captureConsentIsPrivateAndPersistent()=runTest(dispatcher){
+        create();runCurrent();login();runCurrent()
+        assertFalse(model.ui.value.captures)
+        model.captures(true);runCurrent()
+        assertTrue(model.ui.value.captures)
+        model.viewModelScope.cancel()
+        create();runCurrent()
+        assertTrue(model.ui.value.captures)
+        model.logout();runCurrent();login();runCurrent()
+        assertFalse(model.ui.value.captures)
+    }
+    @Test fun privateScreensFailClosed(){
+        val policy=es.resale.empire.security.WindowPolicy
+        Screen.entries.forEach{ assertEquals(it==Screen.ACTIVE,policy.commercial(it,true,false,false)) }
+        assertFalse(policy.commercial(Screen.ACTIVE,false,false,false))
+        assertFalse(policy.commercial(Screen.ACTIVE,true,true,false))
+        assertFalse(policy.commercial(Screen.ACTIVE,true,false,true))
+    }
 }

@@ -27,3 +27,9 @@ El proxy debe limitar hosts externos, eliminar cabeceras reenviadas aportadas po
 Usar la misma referencia y revisión para un mismo acto. No reenviar automáticamente al recuperar Internet. Consultar el acuse por el cuerpo original. Una respuesta negativa puede coincidir con una transacción aún en curso. Revisar el diario antes de descartar la referencia. Los controles móviles no admiten una segunda operación con otro ID mientras exista un pendiente. Ver [arquitectura](ANDROID_ARCHITECTURE.md) y [seguridad del servidor](SECURITY.md).
 
 Pendientes externos: comprobación en Xiaomi/HyperOS, biometría física, validación de la topología privada HTTPS, políticas de fabricante y auditoría independiente. No hay FCM ni entrega Android en segundo plano en 7A.
+
+## Refinamiento 7B · ventanas
+
+El propietario observó bloqueo de capturas y grabación en la demo anterior pese a que Robolectric veía el flag retirado. No se conoce la causa exacta en HyperOS. DemoActivity es interna, opaca y nunca marca su ventana como segura. Solo usa el activo sintético, con repositorio sin transporte ni almacenamiento de cuenta. Sus diálogos permiten capturar. La ventana de acceso permanece protegida debajo.
+
+WindowPolicy centraliza la decisión y la reaplica al recuperar foco. MainActivity protege por defecto el arranque, acceso, recuperación, pausa, bloqueo, lectura limitada, privacidad financiera, Configuración, pendientes y formularios de movimiento. Los diálogos privados siempre están protegidos. El permiso de captura solo se aplica al resto de vistas administrativas. Se guarda la huella de origen y libro en las preferencias y se retira al cerrar sesión. La app no puede anular políticas del sistema, del fabricante o de administración del dispositivo. Pendiente probar captura y vídeo físicos.

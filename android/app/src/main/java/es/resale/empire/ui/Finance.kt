@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
@@ -75,6 +76,7 @@ private fun Trade(d: Desk) {
             if (ask)
                 AlertDialog(
                     { ask = false },
+                    properties = WindowPolicy.dialog(d.demo),
                     title = { Text("¿Reenviar la misma solicitud?") },
                     text = {
                         Text(
@@ -166,6 +168,7 @@ private fun Trade(d: Desk) {
             val action = p.body.obj("action")
             AlertDialog(
                 { review = null },
+                    properties = WindowPolicy.dialog(d.demo),
                 title = { Text(if (d.demo) "Simulación aislada" else "¿Confirmar $label?") },
                 text = {
                     Column(verticalArrangement = gap) {
