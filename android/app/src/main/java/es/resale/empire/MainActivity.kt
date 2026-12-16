@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.resale.empire.domain.Obj
@@ -37,7 +39,16 @@ class MainActivity:ComponentActivity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         // The launcher never accepts a URL, token or financial command from an intent.
-        setContent { SessionApp(model,gate::authenticate) }
+        setContent {
+            val screen = model.ui.collectAsStateWithLifecycle().value.screen
+            if (screen == Screen.DEMO || screen == Screen.BOOT || screen == Screen.RECOVERY) {
+                DisposableEffect(window) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    onDispose { window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+                }
+            }
+            SessionApp(model,gate::authenticate)
+        }
     }
     override fun onStart(){
         super.onStart()
