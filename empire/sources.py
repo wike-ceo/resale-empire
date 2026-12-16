@@ -132,6 +132,6 @@ def configured(env, demo, store):
             sources["ebay" if adapter is EbayExport else "wallapop"] = adapter(
                 Path(env[name])
             )
-    if not sources and not browse:
+    if not sources and not browse and env.get("RESALE_OBSERVE") != "1":
         sources["demo"] = Fixtures(Path(env.get("RESALE_FIXTURES", demo)))
     return Fleet(store, sources, browse)

@@ -120,3 +120,7 @@ El aviso de prueba de demostración abre únicamente la demo. Se agrupan las rá
 | ResaleEmpire-7C-personal-APK.zip | 9628778 | `844f642b3bf5fe4354c5e7d5bcdcbf8103a4b23647fc6aabfe204ab87380def8` |
 
 Próxima comprobación del propietario. Actualizar sobre 7B y probar el aviso en demo. En un libro de laboratorio verificar bloqueo, reconexión, reinicio, permisos y retrasos de HyperOS. Sin KVM ni dispositivo ADB no se ejecutaron pruebas instrumentadas. Quedan pendientes las mediciones físicas de consumo y rendimiento, TalkBack, biometría, la matriz de capturas y la entrega real opcional por FCM. No hay servidor definitivo ni se ha iniciado la fase 8 o la auditoría independiente.
+
+## Confirmación posterior del propietario
+
+7C instalada y en uso, grabación de demo y avisos locales en HyperOS confirmados. Navegación aparentemente fluida. Se desinstaló 7A, causa de incompatibilidad sin confirmar. Falta comprensión de indicadores. Autorizada la fase 8.

@@ -25,3 +25,7 @@ El propietario probó la primera APK comercial y pidió corregir las capturas en
 ## 7C · Uso personal
 
 El propietario acepta la interfaz de 7B y confirma grabación de pantalla en demostración. La confirmación no cubre toda la matriz de capturas, bloqueo o accesibilidad. La única autorización nueva abarca 7C. Uso exclusivamente personal, sin publicación en Google Play ni despliegue. El servidor selecciona los eventos y mantiene el libro. El teléfono aplica preferencias locales de aviso y nunca emite operaciones contables desde una notificación.
+
+## 8 · Servidor privado
+
+Se adopta [el encargo personal](PHASE_8_MASTER_PROMPT.md). Libro de observación aislado del laboratorio y de la contabilidad. Sin activaciones externas predeterminadas.

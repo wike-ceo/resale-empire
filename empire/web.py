@@ -78,6 +78,8 @@ def create_app():
         feed_token == token or not authorized("Bearer " + feed_token, feed_token)
     ):
         raise RuntimeError("Credencial de lectura inválida o reutilizada")
+    private_host = os.getenv("RESALE_PRIVATE_HOST")
+    observe = os.getenv("RESALE_OBSERVE") == "1"
     database = database_path(os.environ)
     store = Store(database, initial_minimum=1000)
     source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
@@ -132,7 +134,12 @@ def create_app():
         if (
             len(headers.getlist("origin")) > 1
             or origin is not None
-            and origin != str(request.base_url).rstrip("/")
+            and origin
+            != (
+                f"https://{private_host}"
+                if private_host and headers.get("host") == private_host
+                else str(request.base_url).rstrip("/")
+            )
         ) or headers.get("sec-fetch-site") == "cross-site":
             return problem(403)
         private = request.url.path not in PUBLIC or request.method != "GET"
@@ -146,6 +153,12 @@ def create_app():
             )
         ):
             return problem(401)
+        if observe and request.url.path in {
+            "/api/movements",
+            "/api/stock-stage",
+            "/api/inventory/meta",
+        }:
+            return problem(403)
         books = headers.getlist("x-resale-book")
         if private and books and books != [store.book]:
             return problem(412)
@@ -188,7 +201,11 @@ def create_app():
         response.headers.update(HEADERS)
         return response
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["127.0.0.1", "localhost"]
+        + ([private_host] if private_host else []),
+    )
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
@@ -355,6 +372,8 @@ def create_app():
 
     @app.post("/api/movements")
     async def movement(operation: Movement, request: Request):
+        if observe:
+            return problem(403)
         try:
             account = await asyncio.to_thread(monitor.store.movement, operation)
         except Conflict:

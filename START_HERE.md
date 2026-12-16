@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado** · Uso exclusivamente personal, sin Google Play. Fases 0–6 y 7A entregadas. El propietario acepta 7B y confirma grabación de la demo. 7C implementada en work. Consultar [evidencias y pendientes](PHASE_7_PROGRESS.md) y la [guía personal](ANDROID_PERSONAL.md). Detenerse antes de la fase 8. Auditoría independiente pendiente.
+**Estado** · Uso exclusivamente personal, sin Google Play. Fases 0–6 y 7A entregadas. El propietario acepta 7B y confirma grabación de la demo. 7C implementada en work. Consultar [evidencias y pendientes](PHASE_7_PROGRESS.md) y la [guía personal](ANDROID_PERSONAL.md). Fase 8 autorizada. Ver [progreso](PHASE_8_PROGRESS.md). Auditoría independiente pendiente.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
@@ -16,7 +16,7 @@ Repositorio privado [wike-ceo/resale-empire](https://github.com/wike-ceo/resale-
 | `archive/phase-3` → `474fe85` | Base histórica, conservar |
 | `phase-4/astra` → `846f846` y `phase-4/neon` → `5e53823` | Implementaciones originales, conservar ambas |
 
-Sin force push, reescritura, despliegues ni operaciones reales. La autorización se limita a 7C y termina con su entrega. No iniciar la fase 8.
+Sin force push, reescritura, despliegues ni operaciones reales. La autorización se limita a la fase 8. No iniciar fase 9.
 
 ## Lectura en orden
 
@@ -37,4 +37,4 @@ Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios 
 
 ### Recuperación
 
-Verifica el último commit de work y la PR #1. Lee el cierre de 7C. Quedan comprobaciones de dispositivo, red privada y Firebase opcional. Espera una autorización nueva para cualquier fase posterior.
+Verifica el último commit de work y la PR #1. Lee PHASE_8_PROGRESS.md. Quedan comprobaciones de dispositivo, red privada y Firebase opcional. Espera una autorización nueva para cualquier fase posterior.
