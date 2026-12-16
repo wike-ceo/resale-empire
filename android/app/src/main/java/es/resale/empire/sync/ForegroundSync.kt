@@ -24,6 +24,7 @@ class ForegroundSync(private val repo:Repository){
                 status(Link.CONNECTING,"")
                 var seen=false
                 repo.api(id).signals().collect {
+                    repo.streaming=true
                     // Drain retained pages even on a repeated revision after a restart.
                     while(repo.sync(id))delay(250)
                     repo.refresh(id)
@@ -36,11 +37,13 @@ class ForegroundSync(private val repo:Repository){
                 delay(1000)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
+                repo.streaming=false
+                if(failures>=2 || !retryable(e))repo.current.session?.takeIf{it.id==id}?.let{repo.onIssue(it,failureReason(e))}
                 if(!retryable(e))throw e
                 val wait=retryMillis(failures++)
                 status(Link.STALE,failureReason(e)+" Nuevo intento en "+wait/1000+" s.")
                 delay(wait)
-            }
+            }finally{repo.streaming=false}
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.*
 import es.resale.empire.*
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
+import es.resale.empire.sync.AlertsWork
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 
@@ -206,6 +207,37 @@ class NativeAlerts(private val context: Context) {
             "test",
             "Prueba local · RESALE EMPIRE" to
                 "Aviso de prueba. No corresponde a una oportunidad real.",
+        )
+    }
+
+    suspend fun health(session: Session, monitorIssue: Boolean) {
+        context.preferences.edit {
+            it[AlertsWork.last] = System.currentTimeMillis()
+            if (!monitorIssue) it.remove(AlertsWork.error)
+        }
+        if (monitorIssue) issue(session, "El monitor ha comunicado una incidencia. Revisa Sistema.")
+        else cancel(session, -1)
+    }
+
+    suspend fun issue(session: Session, message: String) {
+        val prefs = context.preferences.data.first()
+        if (prefs[AlertsWork.error] == message) return
+        context.preferences.edit { it[AlertsWork.error] = message }
+        if (
+            !allowed() ||
+                prefs[AlertPrefs.enabled] != true ||
+                "system" in prefs[AlertPrefs.muted].orEmpty()
+        )
+            return
+        channels()
+        val quiet =
+            silent(LocalTime.now().hour, prefs[Options.quiet] ?: 0, prefs[Options.wake] ?: 0)
+        post(
+            session,
+            -1,
+            if (quiet) "quiet" else "system",
+            "RESALE EMPIRE" to "Revisa la conexión y el estado del monitor.",
+            quiet,
         )
     }
 

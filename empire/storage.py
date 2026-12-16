@@ -625,6 +625,12 @@ class Store:
                 )
         return cmd
 
+    def notice_revision(self):
+        with self.connection() as db:
+            return db.execute(
+                "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='notice'),0)"
+            ).fetchone()[0]
+
     def notices(self, after=0, size=30, before=None):
         with self.connection() as db:
             db.execute("BEGIN")

@@ -21,6 +21,11 @@ private fun identity(page:Obj,limited:Boolean):String {
 
 class Repository(private val disk:Store, private val gateway:(Session)->Gateway=::Remote) {
     internal var onEvents:suspend (Session,List<Obj>)->Unit={_,_->}
+    @Volatile internal var streaming=false
+    internal var onHealth:suspend (Session,Boolean)->Unit={_,_->}
+    internal var onIssue:suspend (Session,String)->Unit={_,_->}
+    internal var onRead:(Session,Long)->Unit={_,_->}
+    internal var onSignOut:suspend (Session?)->Unit={}
     internal var onClear:()->Unit={}
     private val mutex=Mutex()
     private val mutable=MutableStateFlow(Snapshot())
@@ -45,15 +50,17 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
     }
     suspend fun logout()=mutex.withLock {
         check(current.pending==null)
+        onSignOut(current.session)
         disk.clear()
         onClear()
         mutable.value=Snapshot()
     }
     // Explicit recovery only, after a warning about reconciling the journal.
-    suspend fun eraseAfterReview()=mutex.withLock { disk.clear();onClear();mutable.value=Snapshot() }
+    suspend fun eraseAfterReview()=mutex.withLock { onSignOut(current.session);disk.clear();onClear();mutable.value=Snapshot() }
 
     suspend fun expire(id:String)=mutex.withLock {
         val s=current.session?.takeIf { it.id==id }?:return@withLock
+        onSignOut(s)
         val book=s.book.orEmpty()
         disk.write("session",json("address" to s.address,"book" to book,"feed" to s.feedOnly,"expired" to true))
         onClear()
@@ -131,9 +138,19 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
                 onEvents(session,rows)
                 saveFeed(mergeAlerts(rows,current.notices),rows.last().integer("id"))
             }
-            if(!page.flag("more"))return@withLock false
+            if(!page.flag("more")){
+                onHealth(session,page.flag("monitor_issue"))
+                return@withLock false
+            }
         }
         true
+    }
+    suspend fun readStatus(id:String,event:Long,seen:Boolean)=mutex.withLock{
+        val s=current.session?.takeIf{it.id==id}?:return@withLock
+        if(seen)onRead(s,event)
+        if(current.notices.any{it.num("id")==event}){
+            saveFeed(current.notices.map{if(it.num("id")==event)it.copyJson().put("seen",if(seen)1 else 0) else it},current.cursor)
+        }
     }
     suspend fun submit(id:String,request:Obj)=mutex.withLock {
         val api=api(id)

@@ -14,9 +14,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.datastore.preferences.core.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.work.WorkManager
 import es.resale.empire.*
 import es.resale.empire.alerts.*
 import es.resale.empire.data.Snapshot
+import es.resale.empire.domain.stamp
+import es.resale.empire.sync.*
 import kotlinx.coroutines.launch
 
 @Composable
@@ -45,7 +48,12 @@ internal fun DeviceAlerts(vm: SessionViewModel, ui: SessionUi, data: Snapshot) {
     }
     fun enable(value: Boolean) {
         update { it[AlertPrefs.enabled] = value }
-        if (!value) alerts.clear()
+        if (!value) {
+            alerts.clear()
+            coroutine.launch {
+                AlertsWork.configure(app, false, prefs[AlertsWork.period] ?: 30, false)
+            }
+        }
     }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -139,6 +147,111 @@ internal fun DeviceAlerts(vm: SessionViewModel, ui: SessionUi, data: Snapshot) {
                 vm.notice("Filtro local guardado.")
             }) {
                 Text("Guardar categorías")
+            }
+        }
+    }
+    BackgroundOptions(vm, ui, session, prefs, granted)
+}
+
+@Composable
+private fun BackgroundOptions(
+    vm: SessionViewModel,
+    ui: SessionUi,
+    s: es.resale.empire.data.Session,
+    prefs: Preferences,
+    granted: Boolean,
+) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as EmpireApp
+    val scope = rememberCoroutineScope()
+    val on = prefs[Options.background] == true
+    val push = prefs[AlertsWork.push] == true
+    val period = prefs[AlertsWork.period] ?: 30
+    val allowed = granted && prefs[AlertPrefs.enabled] == true
+    fun save(enabled: Boolean, minutes: Int, usePush: Boolean) {
+        scope.launch { AlertsWork.configure(app, enabled, minutes, usePush) }
+    }
+    Panel("Sincronización diferida") {
+        if (allowed) OptionSwitch("Buscar avisos en segundo plano", on) { save(it, period, false) }
+        else Hint("Activa las notificaciones para recibir avisos con la aplicación cerrada.")
+        if (on && allowed) {
+            val labels = AlertsWork.intervals.map { "$it min" }
+            Choices(labels, "$period min") { v ->
+                save(true, AlertsWork.intervals[labels.indexOf(v)], push)
+            }
+            Hint(
+                "Android decide el momento de entrega según red y batería. El servidor debe seguir monitorizando."
+            )
+            if (Push.available && !s.feedOnly && s.address.startsWith("https://")) {
+                OptionSwitch("Activar Firebase Cloud Messaging", push) { save(true, period, it) }
+                Hint(
+                    "Opcional. Registra el dispositivo para recibir señales de actualización sin datos comerciales."
+                )
+            }
+        }
+        Expand("Diagnóstico de conexión") {
+            PairLine(
+                "Servidor",
+                when (ui.link) {
+                    Link.CURRENT -> "Conectado"
+                    Link.CONNECTING -> "Conectando"
+                    Link.PAUSED -> "En pausa"
+                    else -> "Sin sincronizar"
+                },
+            )
+            PairLine("Canal SSE", if (app.repo.streaming) "Activo" else "Inactivo")
+            PairLine("Última consulta de avisos", stamp(prefs[AlertsWork.last] ?: 0))
+            PairLine("Último resumen", stamp(vm.snapshot.value.updated))
+            PairLine("Caché de avisos", vm.snapshot.value.notices.size.toString())
+            PairLine(
+                "FCM",
+                when {
+                    !Push.available -> "Sin configurar"
+                    s.feedOnly -> "Solo administración"
+                    !push -> "Desactivado"
+                    else -> "Activado"
+                },
+            )
+            PairLine(
+                "Último registro",
+                prefs[AlertsWork.registered]?.let(::stamp) ?: "Sin registro confirmado",
+            )
+            if (on) {
+                val jobs by
+                    remember {
+                            WorkManager.getInstance(ctx)
+                                .getWorkInfosForUniqueWorkFlow(AlertsWork.PERIODIC)
+                        }
+                        .collectAsState(initial = emptyList())
+                val next = jobs.firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
+                PairLine(
+                    "Próxima consulta aproximada",
+                    next?.takeIf { it > 0 && it < Long.MAX_VALUE }?.let(::stamp)
+                        ?: "Pendiente de Android",
+                )
+            }
+            listOfNotNull(prefs[AlertsWork.error], prefs[AlertsWork.pushError]).forEach { Text(it) }
+            OutlinedButton({ vm.probe(s.address) }, enabled = !ui.busy) {
+                Text("Comprobar servidor")
+            }
+            OutlinedButton(vm::reconnect, enabled = !ui.busy) { Text("Sincronizar ahora") }
+        }
+        Expand("Ayuda para Xiaomi y HyperOS") {
+            Hint(
+                "Revisa permisos y canales de esta app. Si faltan avisos, comprueba el inicio automático, los datos en segundo plano y el perfil de batería de RESALE EMPIRE. El ahorro de energía y la suspensión pueden retrasar las consultas."
+            )
+            TextButton({
+                runCatching {
+                        ctx.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + ctx.packageName),
+                            )
+                        )
+                    }
+                    .onFailure { vm.notice("Abre los ajustes de la aplicación.") }
+            }) {
+                Text("Ajustes de esta aplicación")
             }
         }
     }

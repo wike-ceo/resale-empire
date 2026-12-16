@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application") version "8.7.3"
     id("org.jetbrains.kotlin.android") version "2.0.21"
@@ -73,5 +74,23 @@ if (providers.gradleProperty("commercialRender").isPresent) {
             System.getProperty(key)?.let { systemProperty(key, it) }
         }
         outputs.dir("build/refined-renders")
+    }
+}
+
+// No Firebase SDK or identifiers in the personal build unless explicitly configured.
+val firebaseFile = providers.gradleProperty("firebaseConfig").orNull
+val pushSources = if (firebaseFile == null) "plain" else "firebase"
+android.sourceSets["main"].java.srcDir("src/$pushSources/java")
+if (firebaseFile != null) {
+    val config = Properties().apply { file(firebaseFile).inputStream().use { load(it) } }
+    listOf("google_app_id", "google_api_key", "project_id", "gcm_defaultSenderId").forEach { key ->
+        val value = requireNotNull(config.getProperty(key))
+        require(value.matches(Regex("[a-zA-Z0-9:_-]{1,160}")))
+        android.defaultConfig.resValue("string", key, value)
+    }
+    listOf("debug","release").forEach { android.sourceSets[it].manifest.srcFile("src/firebase/AndroidManifest.xml") }
+    dependencies {
+        implementation("com.google.firebase:firebase-messaging:24.1.1")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     }
 }

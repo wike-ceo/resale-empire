@@ -168,6 +168,7 @@ class SessionViewModel(
         check(repo.current.session?.feedOnly==false && repo.current.pending==null)
         check(System.currentTimeMillis()-repo.current.updated in 0L..120000L)
         withContext(io){repo.api(id).exchange(path,method,body,query)}
+        if(path=="read" && body!=null)withContext(io){repo.readStatus(id,body.integer("event"),body.flag("read"))}
         notice("Cambio aceptado. Actualizando…")
         reconnect()
     }

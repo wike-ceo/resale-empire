@@ -29,6 +29,10 @@ class EmpireApp:Application(),ImageLoaderFactory {
     val repo by lazy { Repository(Vault(this)).also{
         it.onEvents=alerts::deliver
         it.onClear=alerts::clear
+        it.onHealth=alerts::health
+        it.onIssue=alerts::issue
+        it.onRead=alerts::cancel
+        it.onSignOut={session->es.resale.empire.sync.AlertsWork.signOut(this,session)}
     } }
     override fun newImageLoader()=ImageLoader.Builder(this)
         .okHttpClient(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build())

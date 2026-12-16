@@ -16,7 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
-from . import panel, statement
+from . import panel, push, statement
 from .adapters import Telegram
 from .alerts import Favorite
 from .calibration import ModelChange
@@ -92,16 +92,21 @@ def create_app():
             transport,
         )
     monitor = Monitor(store, source, notifier, ai)
+    wakeups = push.Wakeups(push.firebase_sender())
 
     @asynccontextmanager
     async def lifespan(app):
         worker = None
+        sender = asyncio.create_task(wakeups.run(monitor)) if wakeups.send else None
         try:
             if await asyncio.to_thread(monitor.store.desired):
                 await monitor.start()
             monitor.worker = worker = asyncio.create_task(monitor.delivery_worker())
             yield
         finally:
+            if sender:
+                sender.cancel()
+                await asyncio.gather(sender, return_exceptions=True)
             if worker:
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)
@@ -308,6 +313,16 @@ def create_app():
         monitor.revision += 1
         return result
 
+    @app.put("/api/device")
+    async def device(request: Request, cmd: push.Registration):
+        if request.headers.get("x-resale-book") != store.book:
+            return problem(412)
+        if not wakeups.send:
+            return {"enabled": False, "registered": False}
+        revision = await asyncio.to_thread(store.notice_revision)
+        registered = wakeups.register(cmd, (revision, monitor.failures))
+        return {"enabled": True, "registered": registered}
+
     @app.get("/api/notifications")
     def notifications(
         request: Request,
@@ -319,6 +334,7 @@ def create_app():
             return problem(422)
         return {
             **store.notices(after, size, before),
+            "monitor_issue": bool(monitor.error),
             "book": store.book,
             "scope": "owner"
             if authorized(request.headers.get("authorization"), token)
