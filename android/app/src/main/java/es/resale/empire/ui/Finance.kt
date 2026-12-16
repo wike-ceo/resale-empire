@@ -6,10 +6,10 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
+import es.resale.empire.security.WindowPolicy
 import kotlinx.coroutines.CancellationException
 
 internal data class TradeDraft(
@@ -18,6 +18,7 @@ internal data class TradeDraft(
     val title: String = "",
     val amount: Long? = null,
     val prediction: Long? = null,
+    val cost: Long? = null,
 )
 
 internal fun LazyListScope.finance(d: Desk, page: Page) {
@@ -27,24 +28,30 @@ internal fun LazyListScope.finance(d: Desk, page: Page) {
     }
     if (page == MONEY)
         item {
-            Panel("Posición de caja") {
+            Panel("Tu dinero") {
                 val c = d.board.obj("capital")
                 val l = d.board.obj("limits")
-                listOf(
-                        "initial" to "Inicial",
-                        "available" to "Disponible",
-                        "invested" to "Invertido",
-                        "recovered" to "Recuperado",
-                        "profit" to "Beneficio realizado",
-                    )
-                    .forEach { (k, v) -> PairLine(v, c.money(k)) }
-                PairLine("Reserva", d.board.obj("settings").money("reserve"))
-                PairLine("Utilizable", l.money("spendable"))
-                PairLine("Máximo por compra", l.money("maximum"))
-                Chart(
-                    "Distribución",
-                    listOf("Disponible" to c.num("available"), "Invertido" to c.num("invested")),
+                Figure("Disponible", c.money("available"), accent = true)
+                PairLine("Invertido", c.money("invested"))
+                PairLine("Beneficio conseguido", c.money("profit"))
+                PairLine(
+                    "Beneficio potencial estimado",
+                    d.board.obj("performance").money("potential"),
                 )
+                Hint(
+                    "El capital invertido sigue en productos pendientes de vender. Recuperarlo depende de cada venta."
+                )
+                Expand("Distribución y límites", d.advanced) {
+                    PairLine("Inicial", c.money("initial"))
+                    PairLine("Recuperado", c.money("recovered"))
+                    PairLine("Reserva", d.board.obj("settings").money("reserve"))
+                    PairLine("Utilizable", l.money("spendable"))
+                    PairLine("Máximo por compra", l.money("maximum"))
+                    Chart(
+                        "Distribución",
+                        listOf("Disponible" to c.num("available"), "Invertido" to c.num("invested")),
+                    )
+                }
                 Button({
                     d.state.trade = TradeDraft("adjust")
                     d.go(HISTORY)
@@ -126,9 +133,35 @@ private fun Trade(d: Desk) {
             "incident" -> Field("Nota de incidencia", note) { note = it }
             "return" -> Text("Devolución íntegra de venta · " + euro(draft.amount))
             else -> {
-                Field("Importe €", amount) { amount = it }
+                Field(
+                    when (kind) {
+                        "buy" -> "Precio de compra €"
+                        "sell" -> "Importe de la venta €"
+                        else -> "Importe €"
+                    },
+                    amount,
+                ) {
+                    amount = it
+                }
                 if (kind == "buy")
                     Choices(listOf("rápida", "equilibrada", "margen"), strategy) { strategy = it }
+                if (kind == "buy")
+                    Expand("Gastos adicionales previstos", d.advanced) {
+                        val settings = d.board.obj("settings")
+                        listOf(
+                                "shipping" to "Envío",
+                                "repair" to "Reparación",
+                                "selling" to "Venta",
+                                "protection" to "Protección",
+                                "other" to "Otros",
+                            )
+                            .forEach { (key, name) -> PairLine(name, settings.money(key)) }
+                        Hint(
+                            "Estas estimaciones quedan fuera de la compra. Registra cada gasto real en Inventario antes de cerrar la venta."
+                        )
+                    }
+                if (kind == "sell")
+                    Hint("Comprueba que ya has registrado gastos y comisiones en Inventario.")
                 if (kind == "expense")
                     Text("Registra comisiones y gastos por separado antes de cerrar la venta.")
             }
@@ -168,16 +201,21 @@ private fun Trade(d: Desk) {
             val action = p.body.obj("action")
             AlertDialog(
                 { review = null },
-                    properties = WindowPolicy.dialog(d.demo),
+                properties = WindowPolicy.dialog(d.demo),
                 title = { Text(if (d.demo) "Simulación aislada" else "¿Confirmar $label?") },
                 text = {
                     Column(verticalArrangement = gap) {
                         Text(label + " · " + draft.title)
                         if (kind == "adjust") PairLine("Nuevo inicial", action.money("initial"))
                         if (kind == "incident") Text(action.str("note"))
-                        PairLine("Antes", euro(p.before))
+                        if (kind == "sell") {
+                            PairLine("Costes registrados", euro(draft.cost))
+                            PairLine("Ingreso por venta", action.money("amount"))
+                            Hint("El servidor determinará el beneficio al cerrar la venta.")
+                        }
+                        PairLine("Saldo anterior", euro(p.before))
                         PairLine("Variación", euro(p.after - p.before))
-                        PairLine("Después", euro(p.after))
+                        PairLine("Saldo previsto", euro(p.after))
                         Text(
                             if (d.demo) "No se guardará."
                             else "Se registrará en tu libro. No se envían órdenes a plataformas."
@@ -224,17 +262,19 @@ private fun Journal(d: Desk, page: Page) {
             PairLine("Ingresos", ledger.money("income"))
             PairLine("Gastos", ledger.money("spending"))
             var days by remember { mutableIntStateOf(30) }
-            Choices(listOf("7", "30", "90"), days.toString()) { days = it.toInt() }
-            val series = ledger.rows("series").takeLast(days)
-            val charts =
-                if (page == MONEY)
-                    mapOf("cash" to "Saldo", "profit" to "Beneficio", "equity" to "Patrimonio")
-                else mapOf("locked" to "Capital inmovilizado")
-            charts.forEach { (k, l) ->
-                Chart("$l · últimos $days días", series.map { it.str("day") to it.num(k) })
+            Expand("Evolución por días", d.advanced) {
+                Choices(listOf("7", "30", "90"), days.toString()) { days = it.toInt() }
+                val series = ledger.rows("series").takeLast(days)
+                val charts =
+                    if (page == MONEY)
+                        mapOf("cash" to "Saldo", "profit" to "Beneficio", "equity" to "Patrimonio")
+                    else mapOf("locked" to "Capital inmovilizado")
+                charts.forEach { (k, l) ->
+                    Chart("$l · últimos $days días", series.map { it.str("day") to it.num(k) })
+                }
             }
         } else Text("Resumen de la última sincronización")
-        var term by remember { mutableStateOf("") }
+        var term by d.state.journalQuery
         Field("Buscar en esta página", term) { term = it }
         val rows =
             (if (ledger.has("rows")) ledger.rows("rows") else d.board.rows("journal")).filter {
@@ -242,7 +282,8 @@ private fun Journal(d: Desk, page: Page) {
                     .contains(term, true)
             }
         if (rows.isEmpty()) Empty()
-        rows.forEach {
+        var all by remember(term, n, d.advanced) { mutableStateOf(d.advanced) }
+        (if (all) rows else rows.take(5)).forEach {
             HorizontalDivider()
             Text(
                 (actions[it.str("kind")] ?: "Movimiento") +
@@ -252,6 +293,12 @@ private fun Journal(d: Desk, page: Page) {
             PairLine(dateLabel(it.str("stamp")), it.money("delta"))
             PairLine("Saldo", it.money("available"))
         }
+        if (rows.size > 5)
+            TextButton({ all = !all }) {
+                Text(
+                    if (all) "Mostrar menos" else "Ver los ${rows.size} movimientos de esta página"
+                )
+            }
         if (d.online)
             Strip {
                 OutlinedButton({ n-- }, enabled = n > 1) { Text("Anterior") }
@@ -265,8 +312,8 @@ private fun Journal(d: Desk, page: Page) {
 @Composable
 private fun Inventory(d: Desk) {
     var n by remember { mutableIntStateOf(1) }
-    var term by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf("Todas") }
+    var term by d.state.stockQuery
+    var mode by d.state.stockMode
     var units by
         remember(n, d.data.updated, d.online) {
             mutableStateOf(if (n == 1) d.board.rows("inventory") else emptyList())
@@ -293,8 +340,10 @@ private fun Inventory(d: Desk) {
         Panel("Cartera · " + filtered.size) {
             Field("Buscar en inventario", term) { term = it }
             Choices(listOf("Todas", "Abiertas", "Vendidas"), mode) { mode = it }
-            Chart("Días en inventario", filtered.map { it.str("title") to it.num("days") }) {
-                it.toString()
+            Expand("Tiempo en inventario", d.advanced) {
+                Chart("Días en inventario", filtered.map { it.str("title") to it.num("days") }) {
+                    "$it días"
+                }
             }
             if (d.online)
                 Strip {
@@ -352,6 +401,7 @@ private fun UnitCard(d: Desk, u: Obj) {
                                 id,
                                 u.str("title"),
                                 if (k == "return") u.num("proceeds") else null,
+                                cost = u.num("cost"),
                             )
                         d.go(HISTORY)
                     }) {

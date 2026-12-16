@@ -116,7 +116,7 @@ class RenderTest {
                     android.graphics.Bitmap.Config.ARGB_8888,
                 )
             view.draw(android.graphics.Canvas(bmp))
-            File("build/commercial-renders")
+            File("build/refined-renders")
                 .also { it.mkdirs() }
                 .resolve("$id.png")
                 .outputStream()

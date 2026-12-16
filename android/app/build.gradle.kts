@@ -72,6 +72,6 @@ if (providers.gradleProperty("commercialRender").isPresent) {
         listOf("javax.net.ssl.trustStore","https.proxyHost","https.proxyPort").forEach { key ->
             System.getProperty(key)?.let { systemProperty(key, it) }
         }
-        outputs.dir("build/commercial-renders")
+        outputs.dir("build/refined-renders")
     }
 }

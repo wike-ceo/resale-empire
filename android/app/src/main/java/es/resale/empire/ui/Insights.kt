@@ -6,13 +6,16 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
+import es.resale.empire.security.WindowPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+
+private fun Obj.opportunityCount() =
+    if (num("opportunities") == 1L) "1 oportunidad" else str("opportunities") + " oportunidades"
 
 internal fun LazyListScope.insights(d: Desk, page: Page) {
     val b = d.board
@@ -23,25 +26,29 @@ internal fun LazyListScope.insights(d: Desk, page: Page) {
                 Panel("Cobertura comercial") {
                     Text(a.str("coverage"))
                     Text(dateLabel(a.str("as_of")))
-                    Chart(
-                        "Margen medio estimado",
-                        a.rows("markets").map { it.str("category") to it.num("avg_net_margin") },
-                    )
-                    if (a.rows("trends").isEmpty())
-                        Text("Sin historial suficiente para determinar tendencias.")
-                    a.rows("trends").forEach {
-                        PairLine(it.str("name"), pct(it.opt("price_change")))
+                    Expand("Márgenes y tendencias", d.advanced) {
+                        Chart(
+                            "Margen medio estimado",
+                            a.rows("markets").map { it.str("category") to it.num("avg_net_margin") },
+                        )
+                        if (a.rows("trends").isEmpty())
+                            Text("Sin historial suficiente para determinar tendencias.")
+                        a.rows("trends").forEach {
+                            PairLine(it.str("name"), pct(it.opt("price_change")))
+                        }
                     }
                 }
             }
             items(a.rows("markets")) { m ->
                 Panel(m.str("category")) {
-                    Text(m.str("origin") + " · " + m.str("opportunities") + " oportunidades")
+                    Text(m.str("origin") + " · " + m.opportunityCount())
                     PairLine("Comparables", m.str("comparables"))
                     PairLine("Demanda observada", m.str("observed_demand"))
-                    PairLine("Competencia activa", m.str("active_competition"))
-                    PairLine("Capital medio", m.money("avg_capital_required"))
-                    PairLine("Cobertura de calidad", pct(m.opt("data_quality_coverage"), true))
+                    Expand(initially = d.advanced) {
+                        PairLine("Competencia activa", m.str("active_competition"))
+                        PairLine("Capital medio", m.money("avg_capital_required"))
+                        PairLine("Cobertura de calidad", pct(m.opt("data_quality_coverage"), true))
+                    }
                     PairLine("Riesgo", pct(m.opt("risk_ratio"), true))
                     Button({
                         d.state.search = Search(fields = mapOf("category" to m.str("category")))
@@ -63,9 +70,29 @@ internal fun LazyListScope.insights(d: Desk, page: Page) {
         }
         DEMAND -> {
             item {
-                Panel("Cartera sugerida") {
-                    Text(a.str("coverage") + " · Estimaciones, sin garantía de venta")
-                    Plans(a.obj("portfolios"))
+                Panel("Actividad por categoría") {
+                    a.rows("markets").take(3).forEach { m ->
+                        PairLine(m.str("category"), m.opportunityCount())
+                    }
+                    Expand("Cómo interpretar los datos") {
+                        Hint("Rentabilidad · beneficio en relación con el coste de la inversión.")
+                        Hint(
+                            "Rotación · rapidez con la que se venden los productos. La liquidez indica la facilidad para convertirlos en dinero."
+                        )
+                        Hint(
+                            "Probabilidad de venta · estimación para el plazo indicado. La confianza depende de la evidencia disponible."
+                        )
+                        Hint(
+                            "Incertidumbre · un intervalo amplio indica que el resultado es menos preciso."
+                        )
+                        Hint(
+                            "Capital inmovilizado · dinero invertido en productos que aún no se han vendido."
+                        )
+                    }
+                    Expand("Distribución recomendada", d.advanced) {
+                        Text(a.str("coverage") + " · Estimaciones, sin garantía de venta")
+                        Plans(a.obj("portfolios"))
+                    }
                     OutlinedButton({ d.go(LAB) }) { Text("Probar otro presupuesto") }
                 }
             }
@@ -75,25 +102,36 @@ internal fun LazyListScope.insights(d: Desk, page: Page) {
                     Text(o.str("category") + " · " + o.str("origin"))
                     PairLine("Ventas observadas", o.str("sales"))
                     PairLine("Rotación", pct(o.opt("turnover"), true))
-                    PairLine("Saturación", o.str("saturation"))
-                    val ask = o.optJSONArray("ask")
-                    PairLine(
-                        "Precios anunciados",
-                        if (ask == null) "Sin datos"
-                        else
-                            (0 until ask.length()).joinToString(" · ") {
-                                euro(ask.opt(it) as? Number)
-                            },
-                    )
-                    val h = o.obj("horizons")
-                    val days = listOf("1", "3", "7", "14", "30", "60", "90").filter { h.has(it) }
-                    Chart(
-                        "Venta estimada por horizonte",
-                        days.map { "$it días" to (h.obj(it).opt("probability") as? Number) },
-                    ) {
-                        pct(it, true)
+
+                    if (!o.obj("horizons").isNull("30"))
+                        PairLine(
+                            "Venta estimada en 30 días",
+                            pct(o.obj("horizons").obj("30").opt("probability"), true),
+                        )
+                    Expand(initially = d.advanced) {
+                        PairLine("Saturación", o.str("saturation").replace('.', ','))
+                        val ask = o.optJSONArray("ask")
+                        PairLine(
+                            "Precios anunciados",
+                            if (ask == null) "Sin datos"
+                            else
+                                (0 until ask.length()).joinToString(" · ") {
+                                    euro(ask.opt(it) as? Number)
+                                },
+                        )
+                        val h = o.obj("horizons")
+                        val days =
+                            listOf("1", "3", "7", "14", "30", "60", "90").filter { h.has(it) }
+                        Chart(
+                            "Venta estimada por horizonte",
+                            days.map { "$it días" to (h.obj(it).opt("probability") as? Number) },
+                        ) {
+                            pct(it, true)
+                        }
+                        days
+                            .filter { !h.isNull(it) }
+                            .forEach { PairLine("$it días", h.obj(it).band()) }
                     }
-                    days.filter { !h.isNull(it) }.forEach { PairLine("$it días", h.obj(it).band()) }
                     d.board
                         .rows("rows")
                         .find { it.idKey == o.str("id") }
@@ -121,25 +159,27 @@ internal fun LazyListScope.insights(d: Desk, page: Page) {
                     PairLine("Cierres", p.str("closed"))
                     PairLine("Beneficio", p.money("profit"))
                     PairLine("Rentabilidad", pct(p.opt("roi")))
-                    PairLine("Error absoluto medio", p.money("mae"))
-                    PairLine("Modelo activo", b.obj("models").str("active"))
-                    Text(
-                        p.str(
-                            "selection_warning",
-                            "Las ventas cerradas pueden no representar toda la cartera.",
+                    Expand("Resultados por grupo y precisión", d.advanced) {
+                        PairLine("Error absoluto medio", p.money("mae"))
+                        PairLine("Modelo activo", b.obj("models").str("active"))
+                        Text(
+                            p.str(
+                                "selection_warning",
+                                "Las ventas cerradas pueden no representar toda la cartera.",
+                            )
                         )
-                    )
-                    Chart(
-                        "Beneficio por categoría",
-                        groups
-                            .filter { it.str("dimension") == "categoría" }
-                            .map { it.str("key") to it.num("profit") },
-                    )
-                    Chart(
-                        "Rentabilidad por grupo",
-                        groups.map { it.str("key") to (it.opt("roi") as? Number) },
-                    ) {
-                        pct(it)
+                        Chart(
+                            "Beneficio por categoría",
+                            groups
+                                .filter { it.str("dimension") == "categoría" }
+                                .map { it.str("key") to it.num("profit") },
+                        )
+                        Chart(
+                            "Rentabilidad por grupo",
+                            groups.map { it.str("key") to (it.opt("roi") as? Number) },
+                        ) {
+                            pct(it)
+                        }
                     }
                 }
             }
@@ -212,8 +252,15 @@ private fun Simulator(d: Desk) {
     Column(verticalArrangement = gap) {
         Panel("Simulación local · sin movimientos") {
             if (seed != null) Text(seed.product.str("title"))
-            listOf("Compra", "Envío", "Reparación", "Comisiones", "Otros y protección", "Reventa")
-                .forEachIndexed { i, label -> Field("$label €", inputs[i]) { inputs[i] = it } }
+            Field("Compra €", inputs[0]) { inputs[0] = it }
+            Field("Reventa €", inputs[5]) { inputs[5] = it }
+            Expand("Gastos incluidos", d.advanced) {
+                listOf("Envío", "Reparación", "Comisiones", "Otros y protección").forEachIndexed {
+                    i,
+                    label ->
+                    Field("$label €", inputs[i + 1]) { inputs[i + 1] = it }
+                }
+            }
             seed?.valuesOfOffer?.optJSONArray("targets")?.let { targets ->
                 Strip {
                     listOf("Rápida", "Equilibrada", "Mayor margen").forEachIndexed { i, l ->
@@ -283,8 +330,8 @@ private fun Simulator(d: Desk) {
 
 @Composable
 private fun Inbox(d: Desk) {
-    var term by remember { mutableStateOf("") }
-    var unread by remember { mutableStateOf(false) }
+    var term by d.state.inboxQuery
+    var unread by d.state.unreadOnly
     var before by remember(term, unread) { mutableStateOf<Long?>(null) }
     var msg by
         remember(before, term, unread, d.data.updated, d.online) { mutableStateOf<Obj?>(null) }
@@ -453,19 +500,28 @@ private fun Preferences(d: Desk) {
     var limit by remember(category) { mutableStateOf("") }
     Panel("Preferencias comerciales") {
         if (d.demo) Text("Ensayo temporal. Los ejemplos no se recalculan.")
-        fields.forEach { (k, l) ->
-            Field("$l €", edits[k] ?: inputMoney(base.num(k))) { edits[k] = it }
+        Field("Precio mínimo €", edits["minimum"] ?: inputMoney(base.num("minimum"))) {
+            edits["minimum"] = it
         }
-        val limits = base.obj("category_limits")
-        limits.keys().forEach { PairLine(it, limits.obj(it).money("budget")) }
-        Field("Categoría para límite específico", category) { category = it }
-        if (category.isNotBlank()) Field("Presupuesto de categoría €", limit) { limit = it }
-        alerts.forEach { (k, l) ->
-            if (base.opt(k) is Boolean)
-                Row(full, verticalAlignment = Alignment.CenterVertically) {
-                    Text(l, Modifier.weight(1f))
-                    Switch(toggles[k] ?: base.flag(k), { toggles[k] = it })
+        Expand("Presupuesto, límites y gastos", d.advanced) {
+            fields
+                .filterKeys { it != "minimum" }
+                .forEach { (k, l) ->
+                    Field("$l €", edits[k] ?: inputMoney(base.num(k))) { edits[k] = it }
                 }
+            val limits = base.obj("category_limits")
+            limits.keys().forEach { PairLine(it, limits.obj(it).money("budget")) }
+            Field("Categoría para límite específico", category) { category = it }
+            if (category.isNotBlank()) Field("Presupuesto de categoría €", limit) { limit = it }
+        }
+        Expand("Preferencias de avisos", d.advanced) {
+            alerts.forEach { (k, l) ->
+                if (base.opt(k) is Boolean)
+                    Row(full, verticalAlignment = Alignment.CenterVertically) {
+                        Text(l, Modifier.weight(1f))
+                        Switch(toggles[k] ?: base.flag(k), { toggles[k] = it })
+                    }
+            }
         }
         val valid =
             edits.values.all { cents(it) != null } && (category.isBlank() || cents(limit) != null)

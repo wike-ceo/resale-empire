@@ -4,25 +4,34 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.json.JSONArray
 
 internal class Explorer {
+    val journalQuery = mutableStateOf("")
+    val stockQuery = mutableStateOf("")
+    val stockMode = mutableStateOf("Todas")
+    val inboxQuery = mutableStateOf("")
+    val unreadOnly = mutableStateOf(false)
     var search by mutableStateOf(Search())
     var selected by mutableStateOf(listOf<Obj>())
     var detail by mutableStateOf<Obj?>(null)
@@ -71,111 +80,244 @@ internal fun Chart(
     points: List<Pair<String, Number?>>,
     format: (Number) -> String = { euro(it) },
 ) {
-    val valid = points.mapNotNull { (k, v) -> v?.let { k to it } }.takeLast(60)
+    val valid =
+        points.mapNotNull { (k, v) -> v?.takeIf { it.toDouble().isFinite() }?.let { k to it } }
     if (valid.isEmpty()) {
-        Text("$title · sin muestra suficiente")
+        Hint("$title · sin muestra suficiente")
         return
     }
+    Text(title, style = MaterialTheme.typography.titleMedium)
     var index by remember(valid) { mutableIntStateOf(valid.lastIndex) }
-    val scale = valid.maxOf { kotlin.math.abs(it.second.toDouble()) }.coerceAtLeast(1.0)
-    val negative = valid.any { it.second.toDouble() < 0 }
-    val c = ink
     val current = valid[index]
-    Text(title, style = MaterialTheme.typography.titleSmall)
-    Text(current.first + " · " + format(current.second), color = c.primary)
+    val value = current.first + " · " + format(current.second)
+    Text(value, color = ink.primary, style = MaterialTheme.typography.titleMedium)
+    if (valid.size == 1) return
+    val high = valid.maxOf { it.second.toDouble() }.coerceAtLeast(0.0)
+    val low = valid.minOf { it.second.toDouble() }.coerceAtMost(0.0)
+    if (high == low) {
+        Hint("Sin variación en la muestra")
+        return
+    }
+    val c = ink
     Canvas(
-        full.height(90.dp).semantics { contentDescription = title + ", " + valid.size + " valores" }
+        full.height(96.dp).semantics {
+            contentDescription = "$title. Escala de " + format(low) + " a " + format(high)
+        }
     ) {
-        val w = size.width / valid.size
-        val base = if (negative) size.height / 2 else size.height
+        val width = size.width / valid.size
+        val scale = size.height / (high - low)
+        val base = (high * scale).toFloat()
+        drawLine(c.outline, Offset(0f, base), Offset(size.width, base), 1.dp.toPx())
         valid.forEachIndexed { i, (_, n) ->
-            val h = (n.toDouble() / scale * base).toFloat()
-            val color = if (h < 0) c.error else c.primary
-            drawRect(
-                color.copy(alpha = if (i == index) 1f else .52f),
-                androidx.compose.ui.geometry.Offset(w * i + w * .1f, base - h.coerceAtLeast(0f)),
-                androidx.compose.ui.geometry.Size(w * .8f, kotlin.math.abs(h)),
+            val height = (n.toDouble() * scale).toFloat()
+            val color = if (height < 0) c.error else c.primary
+            val bar = (width * .72f).coerceAtMost(42.dp.toPx())
+            drawRoundRect(
+                color.copy(alpha = if (i == index) 1f else .42f),
+                Offset(width * (i + .5f) - bar / 2, base - height.coerceAtLeast(0f)),
+                Size(bar, kotlin.math.abs(height)),
+                CornerRadius(3.dp.toPx()),
             )
         }
     }
-    if (valid.size > 1)
-        Slider(
-            index.toFloat(),
-            { index = it.toInt().coerceIn(valid.indices) },
-            valueRange = 0f..valid.lastIndex.toFloat(),
-            steps = valid.size - 2,
+    Row(full, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(valid.first().first, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Text(
+            valid.last().first,
+            Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            style = MaterialTheme.typography.bodySmall,
         )
+    }
+    Slider(
+        index.toFloat(),
+        { index = it.roundToInt().coerceIn(valid.indices) },
+        modifier =
+            full.semantics {
+                contentDescription = title
+                stateDescription = value
+            },
+        valueRange = 0f..valid.lastIndex.toFloat(),
+        steps = valid.size - 2,
+    )
 }
 
-internal fun LazyListScope.home(d: Desk) {
+@Composable
+private fun Balance(d: Desk) {
+    val c = d.board.obj("capital")
+    val rows = d.board.rows("journal")
+    val mint = Color(0xFF76F4CC)
+    Surface(
+        full,
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF0D3536),
+        contentColor = Color.White,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Capital disponible", style = MaterialTheme.typography.bodyMedium)
+            Text(c.money("available"), style = MaterialTheme.typography.headlineLarge)
+            val profit = c.num("profit")
+            Text(
+                "Beneficio realizado  " + euro(profit),
+                color = if ((profit ?: 0) < 0) Color(0xFFFFBFAE) else mint,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            val cash = rows.reversed().mapNotNull { it.num("available") }
+            if (cash.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                val label =
+                    "Saldo · " +
+                        euro(cash.first()) +
+                        " → " +
+                        euro(cash.last()) +
+                        " · " +
+                        cash.size +
+                        " movimientos"
+                val min = cash.min()
+                val max = cash.max()
+                Canvas(full.height(44.dp).semantics { contentDescription = label }) {
+                    fun point(i: Int) =
+                        Offset(
+                            size.width * i / cash.lastIndex,
+                            if (max == min) size.height / 2
+                            else size.height * (1f - (cash[i] - min).toFloat() / (max - min)),
+                        )
+                    for (i in 1..cash.lastIndex) drawLine(
+                        mint,
+                        point(i - 1),
+                        point(i),
+                        2.dp.toPx(),
+                        StrokeCap.Round,
+                    )
+                    drawCircle(mint, 4.dp.toPx(), point(cash.lastIndex))
+                }
+                Text(label, style = MaterialTheme.typography.bodySmall)
+            } else Text("Falta historial para mostrar la evolución.")
+        }
+    }
+}
+
+@Composable
+private fun HomeSummary(d: Desk) {
     val b = d.board
     val c = b.obj("capital")
     val p = b.obj("performance")
-    item {
-        Surface(full, shape = MaterialTheme.shapes.extraLarge, color = ink.primaryContainer) {
-            Column(
-                Modifier.background(
-                        Brush.linearGradient(listOf(ink.primaryContainer, ink.secondaryContainer))
-                    )
-                    .padding(22.dp),
-                verticalArrangement = gap,
-            ) {
-                Text("Capital disponible", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    c.money("available"),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                PairLine("Utilizable", b.obj("limits").money("spendable"))
-            }
-        }
-    }
-    item {
-        Panel("Balance comercial") {
+    Panel("Balance comercial") {
+        PairLine("Dinero utilizable", b.obj("limits").money("spendable"))
+        Expand("Desglose del capital", d.advanced) {
             PairLine("Inicial", c.money("initial"))
             PairLine("Invertido", c.money("invested"))
             PairLine("Inventario estimado", p.money("market_value"))
-            PairLine("Realizado", c.money("profit"))
             PairLine("Potencial estimado", p.money("potential"))
             PairLine("Rentabilidad", pct(p.opt("roi")))
-            Strip {
-                listOf(MONEY, STOCK, LAB).forEach {
-                    Button({ d.go(it) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Text(it.label)
+            Hint("La rentabilidad relaciona el beneficio con el coste de la inversión.")
+        }
+        Strip {
+            listOf(MONEY, STOCK, HISTORY, LAB).forEach {
+                TextButton({ d.go(it) }) { Text(it.label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Highlights(d: Desk) {
+    val b = d.board
+    val picks =
+        b.obj("summary")
+            .rows("best")
+            .mapNotNull { best -> b.rows("rows").find { it.idKey == best.str("id") } }
+            .ifEmpty { b.rows("rows") }
+            .filter { it.valuesOfOffer.flag("opportunity") && !it.valuesOfOffer.isNull("margin") }
+            .take(3)
+
+    Column(verticalArrangement = gap) {
+        Row(full, verticalAlignment = Alignment.CenterVertically) {
+            Text("Para revisar", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton({ d.go(OFFERS) }) { Text("Ver todas") }
+        }
+        if (picks.isEmpty())
+            Hint("No hay oportunidades destacadas con un margen estimado en esta muestra.")
+        picks.forEach { row ->
+            val v = row.valuesOfOffer
+            Surface(
+                onClick = {
+                    d.state.detail = row
+                    d.state.compare = false
+                    d.go(OFFERS)
+                },
+                modifier = full,
+                shape = RoundedCornerShape(18.dp),
+                color = ink.surface,
+            ) {
+                Row(
+                    Modifier.padding(14.dp),
+                    horizontalArrangement = gap,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProductArt(
+                        d,
+                        row.idKey,
+                        row.product.str("title"),
+                        row.product.str("image_url"),
+                        Modifier.size(64.dp),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(row.product.str("title"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Compra " +
+                                row.product.money("price") +
+                                "  ·  Confianza " +
+                                v.str("confidence"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.onSurfaceVariant,
+                        )
+                        Text(
+                            "Beneficio est. " + v.money("margin"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if ((v.num("margin") ?: 0) < 0) ink.error else ink.primary,
+                        )
                     }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Analizar oportunidad")
                 }
             }
         }
     }
+}
+
+internal fun LazyListScope.home(d: Desk, wide: Boolean) {
+    val b = d.board
+    if (wide)
+        item {
+            Row(full, horizontalArrangement = gap) {
+                Column(Modifier.weight(1f), verticalArrangement = gap) {
+                    Balance(d)
+                    HomeSummary(d)
+                }
+                Column(Modifier.weight(1f)) { Highlights(d) }
+            }
+        }
+    else {
+        item { Balance(d) }
+        item { Highlights(d) }
+        item { HomeSummary(d) }
+    }
     item {
         Panel("Actividad") {
             PairLine("Oportunidades", b.obj("summary").str("opportunities"))
-            PairLine("En cartera", c.str("open"))
+            PairLine("En cartera", b.obj("capital").str("open"))
             PairLine("Avisos sin leer", b.obj("summary").str("unread"))
-            b.rows("alerts").take(3).forEach { Text(it.str("title") + " · " + it.money("price")) }
+            b.rows("alerts").take(2).forEach { PairLine(it.str("title"), it.money("price")) }
             TextButton({ d.go(INBOX) }) { Text("Consultar avisos") }
-        }
-    }
-    item {
-        Panel("Últimos movimientos") {
-            val rows = b.rows("journal")
-            Chart(
-                "Saldo tras cada movimiento",
-                rows.reversed().map { dateLabel(it.str("stamp")) to it.num("available") },
-            )
-            rows.take(3).forEach {
-                PairLine(actions[it.str("kind")] ?: "Movimiento", it.money("delta"))
-            }
-        }
-    }
-    items(b.rows("rows").filter { it.valuesOfOffer.flag("opportunity") }.take(3)) { row ->
-        Panel(row.product.str("title")) {
-            PairLine("Margen estimado", row.valuesOfOffer.money("margin"))
-            OutlinedButton({
-                d.state.detail = row
-                d.go(OFFERS)
-            }) {
-                Text("Analizar oportunidad")
+            Expand("Últimos movimientos", d.advanced) {
+                val rows = b.rows("journal")
+                Chart(
+                    "Saldo tras cada movimiento",
+                    rows.reversed().map { dateLabel(it.str("stamp")) to it.num("available") },
+                )
+                rows.take(3).forEach {
+                    PairLine(actions[it.str("kind")] ?: "Movimiento", it.money("delta"))
+                }
             }
         }
     }
@@ -341,7 +483,7 @@ internal fun LazyListScope.offers(d: Desk, page: Page, result: Results, columns:
                         horizontalArrangement = gap,
                     ) {
                         s.selected.forEach { row ->
-                            Column(Modifier.width(270.dp)) { Metrics(row, d.board) }
+                            Column(Modifier.width(270.dp)) { Metrics(row, d.board, d.advanced) }
                         }
                     }
                 }
@@ -352,13 +494,46 @@ internal fun LazyListScope.offers(d: Desk, page: Page, result: Results, columns:
     item {
         Column(verticalArrangement = gap) {
             if (page == OFFERS)
-                Panel("Explorar · mínimo configurado " + d.board.obj("limits").money("minimum")) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Field("Buscar producto o modelo", q.text) {
                         s.search = q.copy(text = it, page = 1)
                     }
+                    Strip {
+                        TabPill("En presupuesto", q.fields["affordable"] == "true") {
+                            s.search =
+                                q.copy(
+                                    page = 1,
+                                    fields =
+                                        q.fields +
+                                            ("affordable" to
+                                                (q.fields["affordable"] != "true").toString()),
+                                )
+                        }
+                        TabPill("Más beneficio", q.order == "margin") {
+                            s.search =
+                                q.copy(
+                                    page = 1,
+                                    order = if (q.order == "margin") "score" else "margin",
+                                )
+                        }
+                        TabPill("Recientes", q.order == "new") {
+                            s.search =
+                                q.copy(page = 1, order = if (q.order == "new") "score" else "new")
+                        }
+                    }
                     var show by remember { mutableStateOf(false) }
-                    TextButton({ show = !show }) { Text("Filtros y orden · " + orders[q.order]) }
+                    Strip {
+                        TextButton({ show = !show }) {
+                            Text("Filtros y orden · " + orders[q.order])
+                        }
+                        TextButton({ d.vm.compact(!d.ui.compact) }) {
+                            Text(if (d.ui.compact) "Vista normal" else "Compacta")
+                        }
+                    }
                     if (show) {
+                        Hint(
+                            "Precio mínimo configurado · " + d.board.obj("limits").money("minimum")
+                        )
                         val options = orders.filterKeys { d.online || it != "drop" }
                         Choices(options.values.toList(), orders[q.order].orEmpty()) { label ->
                             s.search =
@@ -465,21 +640,29 @@ internal fun LazyListScope.offers(d: Desk, page: Page, result: Results, columns:
 }
 
 @Composable
-private fun Metrics(row: Obj, b: Obj) {
+private fun Metrics(row: Obj, b: Obj, advanced: Boolean) {
     val v = row.valuesOfOffer
     Panel(row.product.str("title")) {
         PairLine("Inversión", v.money("cost"))
-        PairLine("Saldo disponible", b.obj("capital").money("available"))
-        PairLine("Peso en caja", pct(v.obj("exposure").opt("cash_fraction"), true))
-        PairLine("Costes previstos", b.obj("limits").money("fees"))
-        PairLine("Deducciones", v.money("deductions"))
         PairLine("Beneficio estimado", v.money("margin"))
         PairLine("Rentabilidad", pct(v.opt("roi")))
-        PairLine("Ventas · 30 días", v.obj("demand").obj("sales").str("30"))
-        PairLine("Rotación", pct(v.obj("demand").opt("turnover"), true))
-        PairLine("Venta · 30 días", v.obj("forecast").obj("horizons").obj("30").band())
-        PairLine("Riesgos", v.tags("risk").joinToString().ifBlank { "Sin indicios registrados" })
         PairLine("Confianza", v.str("confidence"))
+        PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
+        PairLine(
+            "Venta estimada · 30 días",
+            pct(v.obj("forecast").obj("horizons").obj("30").opt("probability"), true),
+        )
+        PairLine("Riesgos", v.tags("risk").joinToString().ifBlank { "Sin indicios registrados" })
+        Expand("Costes y evidencia", advanced) {
+            PairLine("Saldo disponible", b.obj("capital").money("available"))
+            PairLine("Peso en caja", pct(v.obj("exposure").opt("cash_fraction"), true))
+            PairLine("Costes previstos", b.obj("limits").money("fees"))
+            PairLine("Deducciones", v.money("deductions"))
+
+            PairLine("Ventas · 30 días", v.obj("demand").obj("sales").str("30"))
+            PairLine("Rotación", pct(v.obj("demand").opt("turnover"), true))
+            PairLine("Venta · 30 días", v.obj("forecast").obj("horizons").obj("30").band())
+        }
     }
 }
 
@@ -505,144 +688,224 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
     val s = d.state
     val id = r.idKey
     val photos = (listOf(i.str("image_url", "")) + i.tags("photos")).filter(::safePhoto).distinct()
-    Panel(i.str("title")) {
-        Text(
-            i.str("platform") + " · " + i.str("category") + " · " + i.str("state"),
-            color = ink.primary,
-        )
-        photos.take(if (detail) 12 else 1).forEach { Photo(d, it, i.str("title")) }
-        Text(
-            i.money("price") + " → " + v.money("estimate") + " · reventa estimada",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        PairLine("Margen estimado", v.money("margin") + " · " + pct(v.opt("roi")))
-        PairLine("Confianza", v.str("confidence") + " · " + v.str("score") + "/100")
-        if (v.str("price_status") != "confirmado")
-            Text("Precio sin confirmar · " + v.str("price_status"), color = ink.error)
-        if (!v.flag("in_range") || !v.flag("affordable"))
-            Text("Fuera de límites o presupuesto", color = ink.error)
-        if (!v.isNull("duplicate")) Text("Posible duplicado")
-        v.tags("risk").forEach { Text(it, color = ink.error) }
-        Strip {
-            if (!detail) Button({ s.detail = r }) { Text("Detalle") }
-            val chosen = s.selected.any { it.idKey == id }
-            FilterChip(
-                chosen,
-                {
-                    s.selected =
-                        if (s.selected.any { it.idKey == id })
-                            s.selected.filterNot { it.idKey == id }
-                        else (s.selected + r).take(4)
-                },
-                { Text("Comparar") },
-                enabled = chosen || s.selected.size < 4,
-            )
-            OutlinedButton(
-                {
-                    if (d.demo) s.stars[id] = !star
-                    else d.send("favorites", json("item" to id, "enabled" to !star))
-                },
-                enabled = d.demo || d.canWrite,
-            ) {
-                Text(if (star) "Dejar de seguir" else "Seguir")
-            }
-        }
-        if (detail) {
-            Expand(initially=d.advanced){
-        if (!v.isNull("score"))
-            LinearProgressIndicator(
-                progress = { v.optInt("score").coerceIn(0, 100) / 100f },
-                modifier = full.semantics { contentDescription = "Puntuación comercial" },
-            )
-        PairLine("Ventas en 30 días", v.obj("demand").obj("sales").str("30"))
-        PairLine("Probabilidad a 30 días", v.obj("forecast").obj("horizons").obj("30").band())
-        PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
-        Text(dateLabel(i.str("created")) + " · " + i.str("origin"))
-            }
-            Text(i.str("description"))
-            Text(
-                listOf("brand", "model", "variant", "condition", "location")
-                    .mapNotNull { i.str(it, "").ifBlank { null } }
-                    .joinToString(" · ")
-            )
-            Text(v.str("priority_reason"))
-            val components = v.obj("components")
-            Chart(
-                "Factores de la puntuación",
-                listOf(
-                        "Margen" to "margin",
-                        "Rotación" to "turnover",
-                        "Seguridad" to "safety",
-                        "Capital" to "capital",
-                        "Calidad" to "quality",
+    val compact = d.ui.compact && !detail
+    Surface(full, shape = RoundedCornerShape(20.dp), color = ink.surface) {
+        Column(
+            Modifier.padding(if (compact) 12.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
+        ) {
+            Row(full, horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                if (!compact)
+                    ProductArt(
+                        d,
+                        id,
+                        i.str("title"),
+                        photos.firstOrNull().orEmpty(),
+                        Modifier.size(if (detail) 88.dp else 64.dp),
                     )
-                    .map { it.first to components.num(it.second) },
-            ) {
-                it.toString()
-            }
-            PairLine("Oferta competidora", v.str("supply"))
-            PairLine("Liquidez", components.str("turnover"))
-            PairLine("Evidencia", v.str("classification"))
-            v.tags("invalidation").forEach { Text("Revisar · $it") }
-            v.tags("missing").forEach { Text("Sin confirmar · $it") }
-            Metrics(r, d.board)
-            val targets = v.optJSONArray("targets")
-            listOf("Rápida", "Equilibrada", "Mayor margen").forEachIndexed { n, label ->
-                PairLine(label, euro(targets?.opt(n) as? Number))
-            }
-            mapOf(
-                    "shipping" to "Envío",
-                    "selling" to "Venta",
-                    "repair" to "Reparación",
-                    "protection" to "Protección",
-                    "other" to "Otros",
-                )
-                .forEach { (k, l) -> PairLine(l, d.board.obj("settings").money(k)) }
-            Evidence(d, id)
-            val uri = LocalUriHandler.current
-            if (!d.demo && safeLink(i.str("url")))
-                OutlinedButton({
-                    runCatching { uri.openUri(i.str("url")) }
-                        .onFailure { d.vm.notice("No se pudo abrir el anuncio.") }
-                }) {
-                    Text("Abrir anuncio original")
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        i.str("title"),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        i.str("platform") + " · " + i.str("category"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ink.onSurfaceVariant,
+                    )
                 }
-            if (!d.demo && !v.isNull("prediction") && !v.flag("owned")) {
-                var reason by remember { mutableStateOf("") }
-                val discard = v.str("decision") != "discard"
-                Field("Motivo de revisión", reason) { reason = it }
+            }
+            if (!d.demo && photos.isNotEmpty()) {
+                if (detail) photos.take(12).forEach { Photo(d, it, i.str("title")) }
+                else if (!s.photos && !compact) Photo(d, photos.first(), i.str("title"))
+            }
+            Row(full, horizontalArrangement = gap) {
+                Figure("Compra", i.money("price"), Modifier.weight(1f))
+                Figure(
+                    "Beneficio est.",
+                    v.money("margin"),
+                    Modifier.weight(1.2f),
+                    (v.num("margin") ?: 0) > 0,
+                )
+                Figure("Rentabilidad", pct(v.opt("roi")), Modifier.weight(1.1f))
+            }
+            Text(
+                "Confianza " + v.str("confidence") + (if (detail) " · " + i.str("state") else ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ink.onSurfaceVariant,
+            )
+            if (detail || (d.advanced && !compact)) {
+                PairLine("Reventa estimada", v.money("estimate"))
+                val forecast = v.obj("forecast")
+                PairLine(
+                    "Venta en 30 días",
+                    pct(forecast.obj("horizons").obj("30").opt("probability"), true),
+                )
+                PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
+                if (detail) {
+                    val price = i.num("price")
+                    val typical = v.num("typical")
+                    val evidence = v.num("comparable_count") ?: 0
+                    val margin = v.num("margin")
+                    Hint(
+                        when {
+                            margin == null || evidence <= 0 ->
+                                "Hay poca evidencia para valorar esta oferta. Revisa el anuncio y los gastos."
+                            margin <= 0 ->
+                                "Con los costes previstos, la reventa estimada no dejaría beneficio."
+                            price != null && typical != null && price < typical ->
+                                "El anuncio está por debajo del precio de referencia (${v.money("typical")}). Hay $evidence comparables. Comprueba el estado antes de contar con ese margen."
+                            else ->
+                                "La estimación deja margen tras los costes previstos. Revisa los comparables y los gastos antes de decidir."
+                        }
+                    )
+                    v.obj("explanation").tags("invalidation_factors").take(2).forEach { Hint(it) }
+                }
+            }
+            if (v.str("price_status") != "confirmado")
+                Text("Precio sin confirmar · " + v.str("price_status"), color = ink.error)
+            if (!v.flag("in_range") || !v.flag("affordable"))
+                Text("Fuera de límites o presupuesto", color = ink.error)
+            if (!v.isNull("duplicate")) Text("Posible duplicado")
+            v.tags("risk").forEach { Text(it, color = ink.error) }
+            Strip {
+                if (!detail)
+                    Button({ s.detail = r }, contentPadding = PaddingValues(horizontal = 15.dp)) {
+                        Text("Detalle")
+                    }
+                val chosen = s.selected.any { it.idKey == id }
+                FilterChip(
+                    chosen,
+                    {
+                        s.selected =
+                            if (s.selected.any { it.idKey == id })
+                                s.selected.filterNot { it.idKey == id }
+                            else (s.selected + r).take(4)
+                    },
+                    { Text("Comparar") },
+                    enabled = chosen || s.selected.size < 4,
+                )
                 OutlinedButton(
                     {
-                        d.send(
-                            "decisions",
-                            json(
-                                "request" to UUID.randomUUID().toString(),
-                                "prediction" to v.num("prediction"),
-                                "previous" to v.num("previous_review"),
-                                "reason" to reason,
-                                "kind" to if (discard) "discard" else "reopen",
-                            ),
-                            "POST",
-                        )
+                        if (d.demo) s.stars[id] = !star
+                        else d.send("favorites", json("item" to id, "enabled" to !star))
                     },
-                    enabled = d.canWrite && reason.trim().length >= 3,
+                    enabled = d.demo || d.canWrite,
                 ) {
-                    Text(if (discard) "Descartar" else "Reabrir")
+                    Text(if (star) "Dejar de seguir" else "Seguir")
                 }
             }
-            if (!v.flag("owned"))
-                OutlinedButton({
-                    s.trade =
-                        TradeDraft("buy", id, i.str("title"), i.num("price"), v.num("prediction"))
-                    d.go(HISTORY)
-                }) {
-                    Text("Registrar compra")
+            if (detail) {
+                Expand(initially = d.advanced) {
+                    if (!v.isNull("score"))
+                        LinearProgressIndicator(
+                            progress = { v.optInt("score").coerceIn(0, 100) / 100f },
+                            modifier =
+                                full.semantics { contentDescription = "Puntuación comercial" },
+                        )
+                    PairLine("Ventas en 30 días", v.obj("demand").obj("sales").str("30"))
+                    PairLine(
+                        "Probabilidad a 30 días",
+                        v.obj("forecast").obj("horizons").obj("30").band(),
+                    )
+                    PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
+                    Text(dateLabel(i.str("created")) + " · " + i.str("origin"))
+                    Text(i.str("description"))
+                    Text(
+                        listOf("brand", "model", "variant", "condition", "location")
+                            .mapNotNull { i.str(it, "").ifBlank { null } }
+                            .joinToString(" · ")
+                    )
+                    PairLine("Puntuación", v.str("score") + " / 100")
+                    val components = v.obj("components")
+                    Chart(
+                        "Factores de la puntuación",
+                        listOf(
+                                "Margen" to "margin",
+                                "Rotación" to "turnover",
+                                "Seguridad" to "safety",
+                                "Capital" to "capital",
+                                "Calidad" to "quality",
+                            )
+                            .map { it.first to components.num(it.second) },
+                    ) {
+                        it.toString()
+                    }
+                    PairLine("Oferta competidora", v.str("supply"))
+                    PairLine("Liquidez", components.str("turnover"))
+                    PairLine("Evidencia", v.str("classification"))
+                    v.tags("invalidation").forEach { Text("Revisar · $it") }
+                    v.tags("missing").forEach { Text("Sin confirmar · $it") }
+                    Metrics(r, d.board, true)
+                    val targets = v.optJSONArray("targets")
+                    listOf("Conservadora · rápida", "Equilibrada", "Optimista · mayor margen")
+                        .forEachIndexed { n, label ->
+                            PairLine(label, euro(targets?.opt(n) as? Number))
+                        }
+                    mapOf(
+                            "shipping" to "Envío",
+                            "selling" to "Venta",
+                            "repair" to "Reparación",
+                            "protection" to "Protección",
+                            "other" to "Otros",
+                        )
+                        .forEach { (k, l) -> PairLine(l, d.board.obj("settings").money(k)) }
+                    Hint(v.str("priority_reason", "Sin explicación de prioridad."))
+                    Evidence(d, id)
                 }
-            Button({
-                s.simulation = r
-                d.go(LAB)
-            }) {
-                Text("Simular rentabilidad")
+                val uri = LocalUriHandler.current
+                if (!d.demo && safeLink(i.str("url")))
+                    OutlinedButton({
+                        runCatching { uri.openUri(i.str("url")) }
+                            .onFailure { d.vm.notice("No se pudo abrir el anuncio.") }
+                    }) {
+                        Text("Abrir anuncio original")
+                    }
+                if (!d.demo && !v.isNull("prediction") && !v.flag("owned"))
+                    Expand("Revisar oportunidad") {
+                        var reason by remember { mutableStateOf("") }
+                        val discard = v.str("decision") != "discard"
+                        Field("Motivo de revisión", reason) { reason = it }
+                        OutlinedButton(
+                            {
+                                d.send(
+                                    "decisions",
+                                    json(
+                                        "request" to UUID.randomUUID().toString(),
+                                        "prediction" to v.num("prediction"),
+                                        "previous" to v.num("previous_review"),
+                                        "reason" to reason,
+                                        "kind" to if (discard) "discard" else "reopen",
+                                    ),
+                                    "POST",
+                                )
+                            },
+                            enabled = d.canWrite && reason.trim().length >= 3,
+                        ) {
+                            Text(if (discard) "Descartar" else "Reabrir")
+                        }
+                    }
+                if (!v.flag("owned"))
+                    OutlinedButton({
+                        s.trade =
+                            TradeDraft(
+                                "buy",
+                                id,
+                                i.str("title"),
+                                i.num("price"),
+                                v.num("prediction"),
+                            )
+                        d.go(HISTORY)
+                    }) {
+                        Text("Registrar compra")
+                    }
+                Button({
+                    s.simulation = r
+                    d.go(LAB)
+                }) {
+                    Text("Simular rentabilidad")
+                }
             }
         }
     }

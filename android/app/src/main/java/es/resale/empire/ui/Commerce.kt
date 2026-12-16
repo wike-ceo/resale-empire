@@ -21,10 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.resale.empire.R
-import es.resale.empire.security.WindowPolicy
 import es.resale.empire.data.Snapshot
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
+import es.resale.empire.security.WindowPolicy
 import es.resale.empire.sync.Link
 import kotlinx.coroutines.delay
 
@@ -75,7 +75,9 @@ internal class Desk(
     val go: (Page) -> Unit,
 ) {
     val demo = ui.screen == Screen.DEMO
-    val advanced get()=ui.advanced
+    val advanced
+        get() = ui.advanced
+
     val sample = if (demo) vm.demoData else Obj()
     val board = if (demo) sample.obj("board") else data.board
 
@@ -129,11 +131,18 @@ internal fun Strip(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 internal fun Choices(labels: List<String>, selected: String, choose: (String) -> Unit) {
-    Strip { labels.forEach { TabPill(it,it==selected){choose(it)} } }
+    Strip { labels.forEach { TabPill(it, it == selected) { choose(it) } } }
 }
 
 @Composable
-internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth: Authenticate,policy:WindowPolicy?,exitDemo:()->Unit) {
+internal fun Commerce(
+    vm: SessionViewModel,
+    ui: SessionUi,
+    data: Snapshot,
+    auth: Authenticate,
+    policy: WindowPolicy?,
+    exitDemo: () -> Unit,
+) {
     val demo = ui.screen == Screen.DEMO
     var path by rememberSaveable { mutableStateOf(listOf(HOME.name)) }
     val page = Page.valueOf(path.last())
@@ -147,8 +156,11 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
     }
     val online = !demo && ui.link == Link.CURRENT && now - data.updated in 0L..120000L
     val state = vm.explorer
-    val sensitive=page==SETTINGS || data.pending!=null || (page==HISTORY && state.trade!=null)
-    SideEffect { policy?.update(WindowPolicy.commercial(ui.screen,ui.captures,ui.hidden,sensitive)) }
+    val sensitive =
+        page == SETTINGS || data.pending != null || (page == HISTORY && state.trade != null)
+    SideEffect {
+        policy?.update(WindowPolicy.commercial(ui.screen, ui.captures, ui.hidden, sensitive))
+    }
     val desk =
         Desk(vm, ui, data, online, state) {
             if (it != page) {
@@ -160,9 +172,12 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
             }
         }
     fun select(t: Page) {
-        val first=groups.getValue(t).first()
-        if(t==tab && page==first){ state.detail=null;state.compare=false }
-        path=listOf(first.name)
+        val first = groups.getValue(t).first()
+        if (t == tab && page == first) {
+            state.detail = null
+            state.compare = false
+        }
+        path = listOf(first.name)
     }
     fun back() {
         if (page in listOf(OFFERS, STARS) && (state.detail != null || state.compare)) {
@@ -260,57 +275,67 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                     TextButton({ vm.notice("") }) {
                         Text(ui.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
-                key(page) { LazyColumn(
-                    Modifier.weight(1f).widthIn(max = 920.dp).fillMaxWidth(),
-                    state = lists.getValue(page),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = gap,
-                ) {
-                    item {
-                        Text(
-                            page.label,
-                            style = MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics{heading()}.padding(bottom=6.dp),
-                            fontWeight = FontWeight.Bold,
-                        )
-                        val pages = groups.getValue(tab)
-                        if (pages.size > 1)
-                            Strip {
-                                pages.forEach { p ->
-                                    TabPill(if(p==DEMAND)"Cartera" else p.label,page==p){desk.go(p)}
-                                }
-                            }
-                        if (!demo && !online)
-                            Text(
-                                ui.network.ifBlank {
-                                    "Información posiblemente desactualizada. Solo consulta."
-                                }
-                            )
-                    }
-                    if(page==SETTINGS){
-                        item { Privacy(vm,ui,demo) }
-                        item { Presentation(desk) }
-                        if(!demo)item { Panel("Sesión y seguridad"){Connected(vm,ui,data,auth)} }
-                    }
-                    if (!demo && data.board.length() == 0) {
-                        item { Empty() }
-                    } else if (!demo && ui.hidden) {
+                key(page) {
+                    LazyColumn(
+                        Modifier.weight(1f).widthIn(max = 920.dp).fillMaxWidth(),
+                        state = lists.getValue(page),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = gap,
+                    ) {
                         item {
-                            Panel("Privacidad activada") {
-                                Text("Pulsa Mostrar para consultar tus datos comerciales.")
+                            Text(
+                                page.label,
+                                style = MaterialTheme.typography.headlineMedium,
+                                modifier = Modifier.semantics { heading() }.padding(bottom = 6.dp),
+                                fontWeight = FontWeight.Bold,
+                            )
+                            val pages = groups.getValue(tab)
+                            if (pages.size > 1)
+                                Strip {
+                                    pages.forEach { p ->
+                                        TabPill(
+                                            if (p == DEMAND) "Cartera" else p.label,
+                                            page == p,
+                                        ) {
+                                            desk.go(p)
+                                        }
+                                    }
+                                }
+                            if (!demo && !online)
+                                Text(
+                                    ui.network.ifBlank {
+                                        "Información posiblemente desactualizada. Solo consulta."
+                                    }
+                                )
+                        }
+                        if (page == SETTINGS) {
+                            item { Privacy(vm, ui, demo) }
+                            item { Presentation(desk) }
+                            if (!demo)
+                                item {
+                                    Panel("Sesión y seguridad") { Connected(vm, ui, data, auth) }
+                                }
+                        }
+                        if (!demo && data.board.length() == 0) {
+                            item { Empty() }
+                        } else if (!demo && ui.hidden) {
+                            item {
+                                Panel("Privacidad activada") {
+                                    Text("Pulsa Mostrar para consultar tus datos comerciales.")
+                                }
+                            }
+                        } else {
+                            when (page) {
+                                HOME -> home(desk, columns == 2)
+                                OFFERS,
+                                STARS -> offers(desk, page, requireNotNull(results), columns)
+                                MONEY,
+                                HISTORY,
+                                STOCK -> finance(desk, page)
+                                else -> insights(desk, page)
                             }
                         }
-                    } else {
-                        when (page) {
-                            HOME -> home(desk)
-                            OFFERS,
-                            STARS -> offers(desk, page, requireNotNull(results), columns)
-                            MONEY,
-                            HISTORY,
-                            STOCK -> finance(desk, page)
-                            else -> insights(desk, page)
-                        }
                     }
-                }
                 }
                 if (!rail)
                     NavigationBar(windowInsets = WindowInsets(0)) {
@@ -335,17 +360,32 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
     }
 }
 
-
-@Composable internal fun Privacy(vm:SessionViewModel,ui:SessionUi,demo:Boolean){
-    Panel("Privacidad"){
-        if(demo)Text("Capturas y grabaciones permitidas en toda la demostración. Solo se muestran ejemplos.")
+@Composable
+internal fun Privacy(vm: SessionViewModel, ui: SessionUi, demo: Boolean) {
+    Panel("Privacidad") {
+        if (demo)
+            Text(
+                "Capturas y grabaciones permitidas en toda la demostración. Solo se muestran ejemplos."
+            )
         else {
-            Row(full,verticalAlignment=Alignment.CenterVertically){
-                Text("Permitir capturas y grabaciones de pantalla",Modifier.weight(1f))
-                Switch(ui.captures,vm::captures,enabled=!ui.busy,modifier=Modifier.semantics{contentDescription="Permitir capturas y grabaciones de pantalla"})
+            Row(full, verticalAlignment = Alignment.CenterVertically) {
+                Text("Permitir capturas y grabaciones de pantalla", Modifier.weight(1f))
+                Switch(
+                    ui.captures,
+                    vm::captures,
+                    enabled = !ui.busy,
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = "Permitir capturas y grabaciones de pantalla"
+                        },
+                )
             }
-            Text("Permite capturar o grabar las pantallas comerciales. Las credenciales y pantallas especialmente sensibles permanecerán protegidas.")
-            Text("Esta sección, el acceso, las operaciones pendientes y los formularios financieros permanecen protegidos.")
+            Text(
+                "Permite capturar o grabar las pantallas comerciales. Las credenciales y pantallas especialmente sensibles permanecerán protegidas."
+            )
+            Text(
+                "Esta sección, el acceso, las operaciones pendientes y los formularios financieros permanecen protegidos."
+            )
         }
     }
 }
