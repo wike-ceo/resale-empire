@@ -3,9 +3,10 @@
 ## Prioridad de transferencia y reanudación
 
 - [x] Conservar el commit 7A `8a63a72`, el generador y la instantánea sintética. Inventario, resultados y pasos en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md).
-- [ ] Al reanudar por indicación del propietario, verificar work contra el corte fijo siguiendo [RECOVERY.md](RECOVERY.md). Leer el [encargo](PHASE_7_MASTER_PROMPT.md). No reiniciar la fase.
-- [ ] 7A. Crear MainActivity y ViewModel de sesión sobre EmpireApp.repo. Probar restauración cifrada, permisos, conexión al backend temporal, demo aislada, bloqueo, conexión interrumpida y reconciliación de pendientes. Verificar arranque en Android.
-- [ ] 7B. Completar las 13 vistas nativas, calculadora, comparación, gestión e inteligencia, confirmaciones, accesibilidad y pruebas de interfaz.
+- [x] Reanudación exclusiva de 7A desde el respaldo verificado. Infraestructura entregada, con procedimientos en [ANDROID_TESTING.md](ANDROID_TESTING.md).
+- [x] 7A. Entrada Compose, sesión, bloqueo opcional, cifrado, permisos, cursor y acuses. Comprobados servidor temporal y reinicio sin conexión en emulador.
+- [ ] Validaciones externas pendientes. Xiaomi Redmi 15 5G, sensor y credencial del dispositivo, TalkBack, red privada HTTPS con certificado confiable y restricciones de HyperOS.
+- [ ] 7B. Esperar autorización expresa. Empezar por navegación y completar las 13 vistas nativas, calculadora, comparación, gestión e inteligencia, confirmaciones, accesibilidad y pruebas de interfaz.
 - [ ] 7C. Avisos Android, ahorro de recursos, FCM opcional, recuperación, prueba de carga, evidencias visuales, compilación debug, distribución de prueba y documentación final. Ejecutar validación integral al cerrar. Sin fase 8.
 
 ## Entregado

@@ -1,6 +1,6 @@
 # Recuperación independiente de RESALE EMPIRE
 
-Leer primero [START_HERE.md](START_HERE.md). Los comandos de esta guía son para Bash en Linux. Una cuenta nueva no hereda los permisos, archivos privados, SDK ni sesiones de la anterior. Para comprobar solo el respaldo basta el apartado 1. Los demás apartados son preparación para cuando el propietario reanude el desarrollo.
+Leer primero [START_HERE.md](START_HERE.md). Los comandos de esta guía son para Bash en Linux. Una cuenta nueva no hereda los permisos, archivos privados, SDK ni sesiones de la anterior. Para comprobar solo el respaldo basta el apartado 1. El respaldo conserva 7A parcial. El cierre 7A y las pruebas actuales están en work. Consultar [instalación](ANDROID_SETUP.md) y [laboratorio](ANDROID_TESTING.md) para esta revisión.
 
 ## 1. Acceso privado y clonación limpia
 
@@ -106,7 +106,7 @@ En otra terminal, comprobar `adb devices` y `adb shell getprop sys.boot_complete
 
 ## 4. Compilación y controles posteriores a la reanudación
 
-El corte carece de MainActivity implementada. Android JVM y backend son comprobables por separado. Tras completar el arranque, desde android usar `./gradlew :app:assembleDebug :app:lintDebug :app:assembleRelease` y, con pruebas instrumentadas y dispositivo, `./gradlew :app:connectedDebugAndroidTest`. APK esperado en `app/build/outputs/apk/debug/app-debug.apk`. Verificar con apksigner del SDK, SHA-256, instalación, apertura e interacción. No distribuir claves debug ni firmar comercialmente. El bloque 7C especifica la alternativa de GitHub Actions manual si no se puede compilar.
+El corte original fd5e5de carece de MainActivity. En work ya está implementada. Desde android usar `./gradlew :app:assembleDebug :app:lintDebug :app:assembleRelease` y, con pruebas instrumentadas y dispositivo, `./gradlew :app:connectedDebugAndroidTest`. APK esperado en `app/build/outputs/apk/debug/app-debug.apk`. Verificar con apksigner del SDK, SHA-256, instalación, apertura e interacción. No distribuir claves debug ni firmar comercialmente. El bloque 7C especifica la alternativa de GitHub Actions manual si no se puede compilar.
 
 Al cierre o ante cambios transversales ejecutar desde la raíz con el entorno Python activo `python -m unittest discover -v`, `ruff check .` y `ruff format --check .`. Seguir README e informes para navegador, Docker y migraciones según los componentes modificados. Los chequeos históricos no equivalen a validación de la nueva versión. Registrar errores y resultados reales, mantener las pruebas anteriores, actualizar memoria, publicar únicamente `git push origin HEAD:refs/heads/work` desde work tras comprobar que avanza sin reescribir. Si se rechaza, revisar diferencias.
 

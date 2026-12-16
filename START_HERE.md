@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado de entrega** · Fases 0–6 desarrolladas. Fase 7A parcial, en pausa para transferencia. Sin APK verificado. La auditoría externa sigue pendiente. Esta copia del proyecto permite continuar sin historial de chat.
+**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial nativa no se ha iniciado. La auditoría independiente sigue pendiente. Esperar autorización antes de 7B.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
@@ -10,13 +10,13 @@ Repositorio privado [wike-ceo/resale-empire](https://github.com/wike-ceo/resale-
 
 | Referencia | Uso |
 |---|---|
-| `work` | Desarrollo. Último código de infraestructura 7A en `8a63a72`, seguido de recuperación de los datos demo y memoria |
+| `work` | Desarrollo. Ver [control 7A](PHASE_7_PROGRESS.md), código validado `9aee167` y cierre documental posterior |
 | `backup/phase-7a-handoff` | [Corte fijo de transferencia](https://github.com/wike-ceo/resale-empire/tree/backup/phase-7a-handoff). Su SHA identifica la entrega, aunque después avance work |
 | `main` → `76a20fa` | Protegida |
 | `archive/phase-3` → `474fe85` | Base histórica, conservar |
 | `phase-4/astra` → `846f846` y `phase-4/neon` → `5e53823` | Implementaciones originales, conservar ambas |
 
-Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, mensajes, movimientos reales, credenciales innecesarias o gastos. No iniciar fase 8. Ninguna declaración de auditoría externa superada. El mandato de transferencia pausa el desarrollo aunque el prompt archivado pida continuar automáticamente. Reanudar solo cuando el propietario lo indique.
+Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, mensajes, movimientos reales, credenciales innecesarias o gastos. No iniciar fase 8. Ninguna declaración de auditoría externa superada. El propietario reanudó únicamente 7A tras la transferencia. La orden de detenerse antes de 7B prevalece sobre la continuidad automática del encargo original.
 
 ## Lectura en orden
 
@@ -29,12 +29,12 @@ Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, m
 
 - `empire/__main__.py` y `empire/web.py` sirven FastAPI local, panel estático y API protegida. `empire/storage.py` gestiona SQLite. `finance.py` y `commercial.py` dentro de empire mantienen caja, decisiones y predicciones. La aplicación móvil no debe replicar los motores.
 - Monitor, conectores, análisis, cartera, aprendizaje, simulación y cola permanecen en el servidor. El cliente web de `empire/static/` es la referencia funcional para las 13 vistas. `tests/` contiene pruebas y fixtures de apoyo. `docs/phase6/` contiene evidencias.
-- `android/` es el proyecto Kotlin nativo, con wrapper Gradle. Transporte, dominio, repositorio, cifrado y primeras pruebas existen. `scripts/android_demo.py` y `android/app/src/main/assets/demo.json` son material sintético ya generado. No hay pantallas conectadas todavía.
+- `android/` es el proyecto Kotlin nativo, con wrapper Gradle. Transporte, dominio, repositorio, cifrado y primeras pruebas existen. `scripts/android_demo.py` y `android/app/src/main/assets/demo.json` son material sintético ya generado. Se ha conectado el asistente de acceso, la verificación de demo y el estado de sincronización. Ver [instalación](ANDROID_SETUP.md), [arquitectura](ANDROID_ARCHITECTURE.md), [seguridad móvil](ANDROID_SECURITY.md) y [pruebas](ANDROID_TESTING.md).
 
 ## Al recibir la orden de continuar
 
-Ejecutar el bloque de verificación de [RECOVERY.md](RECOVERY.md). Si `work` ha avanzado desde el respaldo, leer el delta y utilizar el punto más reciente válido. Conservar todo cambio local. No restaurar la fusión histórica. La siguiente tarea técnica al corte es **conectar el arranque 7A** con `MainActivity` y un ViewModel que restaure el repositorio y distinga sesión administrativa, lectura y demo aislada. Ver el orden y las comprobaciones en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No volver a generar los archivos existentes para empezar.
+Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Cuando se autorice 7B, empezar por la navegación adaptable de la sesión administrativa según [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
 
 ### Texto que puede proporcionar el propietario
 
-> Continúa RESALE EMPIRE desde el último punto de control de la rama work del repositorio privado wike-ceo/resale-empire. Lee primero START_HERE.md y sigue AGENTS.md, PHASE_7_PROGRESS.md y PHASE_7_MASTER_PROMPT.md. Autorizo reanudar la fase 7 pendiente y continuar con 7B y 7C. Conserva el respaldo y las ramas históricas, publica solo en work sin force push, deja abierta la PR #1 y detente antes de la fase 8.
+> Continúa RESALE EMPIRE en work del repositorio privado wike-ceo/resale-empire. Autorizo exclusivamente 7B. Lee START_HERE.md, AGENTS.md, PHASE_7_PROGRESS.md y los puntos 9–19 de PHASE_7_MASTER_PROMPT.md. Reutiliza 7A y conserva sus pruebas, las ramas históricas y el respaldo. Publica en work sin force push. Mantén abierta la PR #1 y detente antes de 7C.

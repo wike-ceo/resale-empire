@@ -1,6 +1,6 @@
 # Registro de desarrollo
 
-**Punto actual** · [Transferencia de 7A](PHASE_7_PROGRESS.md). Las entradas son cronológicas. Los límites de ejecución y próximos pasos de un hito pueden haber sido sustituidos por autorizaciones posteriores. Consultar [START_HERE.md](START_HERE.md) al cambiar de cuenta.
+**Punto actual** · [Cierre 7A](PHASE_7_PROGRESS.md). El registro es cronológico. Consultar [START_HERE.md](START_HERE.md) al cambiar de cuenta.
 
 ## V1.0 · Fase 0 · rama work sobre 76a20fa
 
@@ -136,3 +136,9 @@ Validación final con 176 pruebas superadas, 15 nuevas. Chromium 156, ocho ancho
 El propietario pidió pausar el desarrollo para transferencia. En el momento de inspección GitHub y HEAD coincidían en `8a63a72` y PR #1 seguía abierta. El seguimiento local de origin/work estaba atrasado respecto al servidor. Se identificaron dos archivos sin añadir, `scripts/android_demo.py` y `android/app/src/main/assets/demo.json`. Se conservan sin regenerar. Son datos sintéticos y una receta, no un modo demo ya operativo. No se modificó la lógica de la aplicación para la entrega.
 
 Se añadió [START_HERE](START_HERE.md), [encargo original](PHASE_7_MASTER_PROMPT.md), [decisiones](PROJECT_DECISIONS.md), [procedimiento](RECOVERY.md), memoria y manifiesto de integridad. Se comprobaron los registros locales de pruebas anteriores y los hashes del archivo histórico de fase 4. El control de transferencia se basa en Git y una copia independiente, sin repetir auditorías ni suites. El corte fijo identifica el commit de recuperación. Al reanudar, comenzar por el arranque 7A según PHASE_7_PROGRESS. La fase 8 no está autorizada.
+
+## 7A · cierre de infraestructura móvil tras la transferencia
+
+El propietario autorizó exclusivamente terminar 7A a partir de fd5e5de. Se verificaron el árbol y hashes antes de editar. La fase web y las versiones preservadas no se reiniciaron. e5b3e5e añade verificación de identidad, permisos y acuses. 2161656 conecta Compose, ViewModel, sincronización en primer plano y bloqueo. 9aee167 endurece el aislamiento del paquete, comprueba TLS y ejercita la recuperación de un proceso nuevo sin conexión contra FastAPI temporal en emulador. La diferencia entre una compilación parcial y una app con arranque se cerró con pruebas de dispositivo.
+
+180 pruebas Python y 25 JVM correctas. Tres métodos instrumentados en API 30 y una segunda ejecución sin conexión. Chromium a 390 y 1280 px. Android debug instalable, release sin firmar. Ruff correcto, Lint sin errores. [Procedimientos, incidencias y límites](ANDROID_TESTING.md). No se enviaron avisos externos ni se operó en un libro real. Quedan pendientes verificación física de HyperOS y biometría, VPN privada con TLS de confianza y auditoría independiente. Esperar una nueva orden antes de 7B.

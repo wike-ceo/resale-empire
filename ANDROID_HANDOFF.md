@@ -1,6 +1,6 @@
 # Contratos del panel para una futura aplicación Android
 
-**Actualización posterior** · Android nativo fue autorizado después de la fase 6 y está en pausa para transferencia. Estado y archivos en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). El dashboard completo ahora añade mobile_version y settings_digest. PUT /api/settings admite expected opcional con el digest anterior y responde 409 ante conflicto. El filtro unreviewed y las etapas adicionales figuran en empire/panel.py. El acceso remoto público sigue fuera del alcance.
+**Actualización posterior** · Infraestructura 7A cerrada. Ver [arquitectura](ANDROID_ARCHITECTURE.md), [estado y próxima tarea](PHASE_7_PROGRESS.md) y [seguridad](ANDROID_SECURITY.md). El dashboard completo añade mobile_version y settings_digest. PUT /api/settings admite expected opcional con el digest anterior y responde 409 ante conflicto. El filtro unreviewed y las etapas adicionales figuran en empire/panel.py. El acceso remoto público sigue fuera del alcance.
 
 Documento de referencia de fase 6. Al cerrar esa fase el cliente nativo y el acceso remoto estaban pendientes de autorización. El servidor actual funciona en bucle local con un único libro y operador. No habilitar el puerto en Internet ni reutilizar el token de administración como clave distribuida.
 
@@ -45,6 +45,10 @@ Para continuar, copiar `through` de la primera respuesta y mantener los filtros.
 ### Operaciones y recuperación
 
 Mostrar saldo anterior y posterior antes de enviar. Generar un identificador nuevo por intención de registro y conservar cuerpo, identificador y revisión ante pérdida de respuesta. Repetir solo el mismo cuerpo para la misma intención. Tras conflicto reconciliar con la última revisión del libro. Precios, compras y devoluciones requieren confirmación explícita. Los cambios de etapa no afectan a caja. Los resultados del laboratorio no actualizan inventario ni recomendaciones personales.
+
+### Vinculación del cliente 7A
+
+GET /api/notifications añade book, scope y high_water. El cliente asociado envía X-Resale-Book. HTTP 412 indica un libro diferente. POST /api/movements con esta cabecera responde con book y request_id además del saldo. POST /api/movements/check requiere privilegios de administración y el mismo cuerpo del movimiento. Devuelve book, request_id y committed, sin modificar caja. La ausencia de acuse no autoriza a duplicar el movimiento. Las apps anteriores sin cabecera mantienen el contrato del libro.
 
 ## Canal de solo lectura
 

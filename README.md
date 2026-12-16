@@ -1,6 +1,6 @@
 # Resale Empire V1.0 · Fase 6
 
-**Continuidad del desarrollo** · Comienza por [START_HERE.md](START_HERE.md) en la rama work. [Recuperación independiente](RECOVERY.md) · [Android nativo 7A en pausa](PHASE_7_PROGRESS.md). Este README documenta la versión web entregada.
+**Continuidad del desarrollo** · Comienza por [START_HERE.md](START_HERE.md) en la rama work. [Recuperación independiente](RECOVERY.md) · [Android nativo 7A validado](PHASE_7_PROGRESS.md). [Instalar y comprobar el acceso móvil](ANDROID_SETUP.md). El resto de este README documenta la versión web entregada.
 
 [Informe y pruebas](PHASE_6_REPORT.md) · [Sistema de diseño](DESIGN_SYSTEM.md) · [Capturas sintéticas](docs/phase6/visual.zip) · [Contratos para Android](ANDROID_HANDOFF.md)
 
