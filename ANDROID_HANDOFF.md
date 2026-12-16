@@ -58,3 +58,7 @@ GET /api/notifications añade book, scope y high_water. El cliente asociado env�
 4. Respetar límites de segundo plano de Android, permiso de notificaciones, categorías y silencio. No hay FCM ni garantía de entrega inmediata. La estrategia de transporte y ahorro de batería requiere diseño y pruebas posteriores.
 
 La referencia de interacción comprende inicio, exploración, comparación de hasta cuatro anuncios, seguimiento, avisos, libro, inventario, modelos, simulación y diagnóstico. Reutilizar [la identidad visual](DESIGN_SYSTEM.md), confirmar el comportamiento con TalkBack y verificar la procedencia de cada dato. Revisar [operación continua](MONITORING.md), [importaciones](IMPORTS.md) y [pruebas de contrato](tests/test_panel.py) antes de diseñar el cliente.
+
+## Implementación 7B
+
+Los nombres de las páginas se conservan en Page y su agrupación en Commerce.kt. La consulta de catálogo utiliza páginas de 24 y antigüedad en horas. Historial, comparables y escenarios de capital devuelven matrices JSON. Los avisos administrativos usan inbox para consultar seen y read para cambiarlo. El canal de lectura no llama a estas rutas. Los gastos y comisiones se registran antes de cerrar una venta. Una devolución requiere el importe íntegro de la venta vigente. No existe un asiento autónomo para marcar pérdidas.

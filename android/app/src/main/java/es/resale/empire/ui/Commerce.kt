@@ -1,21 +1,24 @@
 package es.resale.empire.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.resale.empire.R
 import es.resale.empire.data.Snapshot
@@ -24,127 +27,307 @@ import es.resale.empire.domain.Page.*
 import es.resale.empire.sync.Link
 import kotlinx.coroutines.delay
 
-internal val day=lightColorScheme(primary=Color(0xFF00684F),secondary=Color(0xFF415596),
-    background=Color(0xFFF1F6F5),surface=Color.White,onSurface=Color(0xFF10232A))
-internal val ink @Composable get()=MaterialTheme.colorScheme
-internal val gap=Arrangement.spacedBy(10.dp)
-internal val full=Modifier.fillMaxWidth()
-private val tabs=listOf(HOME,OFFERS,HISTORY,DEMAND,MORE)
-private val icons=listOf(Icons.Default.Home,Icons.Default.Search,Icons.Default.List,Icons.Default.Star,Icons.Default.MoreVert)
-internal val groups=mapOf(HOME to listOf(HOME),OFFERS to listOf(OFFERS,STARS),
-    HISTORY to listOf(HISTORY,MONEY,STOCK),DEMAND to listOf(DEMAND,MARKETS,LEARNING,LAB),
-    MORE to listOf(INBOX,SYSTEM,SETTINGS))
-internal class Desk(val vm:SessionViewModel,val ui:SessionUi,val data:Snapshot,val online:Boolean,
-    val state:Explorer,val go:(Page)->Unit){
-    val demo=ui.screen==Screen.DEMO
-    val sample=if(demo)vm.demoData else Obj()
-    val board=if(demo)sample.obj("board") else data.board
-    fun send(path:String,body:Obj?=null,method:String="PUT",query:Map<String,String> = emptyMap()){
-        if(canWrite)vm.change(requireNotNull(data.session).id,path,body,method,query)
+internal val day =
+    lightColorScheme(
+        primary = Color(0xFF00684F),
+        primaryContainer = Color(0xFFB4F5DC),
+        onPrimaryContainer = Color(0xFF06382D),
+        secondaryContainer = Color(0xFFD8EEE9),
+        onSecondaryContainer = Color(0xFF06382D),
+        surfaceContainer = Color.White,
+        secondary = Color(0xFF415596),
+        background = Color(0xFFF1F6F5),
+        surface = Color.White,
+        onSurface = Color(0xFF10232A),
+    )
+internal val ink
+    @Composable get() = MaterialTheme.colorScheme
+internal val gap = Arrangement.spacedBy(10.dp)
+internal val full = Modifier.fillMaxWidth()
+private val tabs = listOf(HOME, OFFERS, HISTORY, DEMAND, MORE)
+private val icons =
+    listOf(
+        Icons.Default.Home,
+        Icons.Default.Search,
+        Icons.AutoMirrored.Filled.List,
+        Icons.Default.Star,
+        Icons.Default.MoreVert,
+    )
+internal val groups =
+    mapOf(
+        HOME to listOf(HOME),
+        OFFERS to listOf(OFFERS, STARS),
+        HISTORY to listOf(HISTORY, MONEY, STOCK),
+        DEMAND to listOf(DEMAND, MARKETS, LEARNING, LAB),
+        MORE to listOf(INBOX, SYSTEM, SETTINGS),
+    )
+
+internal class Desk(
+    val vm: SessionViewModel,
+    val ui: SessionUi,
+    val data: Snapshot,
+    val online: Boolean,
+    val state: Explorer,
+    val go: (Page) -> Unit,
+) {
+    val demo = ui.screen == Screen.DEMO
+    val sample = if (demo) vm.demoData else Obj()
+    val board = if (demo) sample.obj("board") else data.board
+
+    fun send(
+        path: String,
+        body: Obj? = null,
+        method: String = "PUT",
+        query: Map<String, String> = emptyMap(),
+    ) {
+        if (canWrite) vm.change(requireNotNull(data.session).id, path, body, method, query)
     }
-    val canWrite=online && !ui.busy && !demo && data.pending==null
+
+    val canWrite = online && !ui.busy && !demo && data.pending == null
 }
 
-@Composable internal fun Panel(title:String,content:@Composable ColumnScope.()->Unit){
-    Surface(full,shape=RoundedCornerShape(20.dp),color=ink.surface){
-        Column(Modifier.padding(18.dp),verticalArrangement=gap){
-            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,
-                modifier=Modifier.semantics { heading() })
+@Composable
+internal fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(full, shape = RoundedCornerShape(20.dp), color = ink.surface) {
+        Column(Modifier.padding(18.dp), verticalArrangement = gap) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
+            )
             content()
         }
     }
 }
-@Composable internal fun PairLine(name:String,value:String){
-    Row(full,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Text(name,Modifier.weight(1f),color=ink.onSurfaceVariant)
-        Text(value,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+
+@Composable
+internal fun PairLine(name: String, value: String) {
+    Row(full, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(name, Modifier.weight(1f), color = ink.onSurfaceVariant)
+        Text(value, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
     }
-}
-@Composable internal fun Empty()=Text(stringResource(R.string.empty),color=ink.onSurfaceVariant)
-@Composable internal fun Strip(content:@Composable RowScope.()->Unit){
-    Row(full.horizontalScroll(rememberScrollState()),horizontalArrangement=gap,
-        verticalAlignment=Alignment.CenterVertically,content=content)
-}
-@Composable internal fun Choices(labels:List<String>,selected:String,choose:(String)->Unit){
-    Strip { labels.forEach { FilterChip(it==selected,{choose(it)},{Text(it)}) } }
 }
 
-@Composable internal fun Commerce(vm:SessionViewModel,ui:SessionUi,data:Snapshot,auth:Authenticate){
-    val demo=ui.screen==Screen.DEMO
+@Composable
+internal fun Empty() = Text(stringResource(R.string.empty), color = ink.onSurfaceVariant)
+
+@Composable
+internal fun Strip(content: @Composable RowScope.() -> Unit) {
+    Row(
+        full.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = gap,
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+internal fun Choices(labels: List<String>, selected: String, choose: (String) -> Unit) {
+    Strip { labels.forEach { FilterChip(it == selected, { choose(it) }, { Text(it) }) } }
+}
+
+@Composable
+internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth: Authenticate) {
+    val demo = ui.screen == Screen.DEMO
     var path by rememberSaveable { mutableStateOf(listOf(HOME.name)) }
-    val page=Page.valueOf(path.last())
-    val tab=groups.entries.first { page in it.value }.key
+    val page = Page.valueOf(path.last())
+    val tab = groups.entries.first { page in it.value }.key
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit){while(true){ delay(15000); now=System.currentTimeMillis() }}
-    val online=!demo && ui.link==Link.CURRENT && now-data.updated in 0L..120000L
-    val state=vm.explorer
-    val desk=Desk(vm,ui,data,online,state){ if(it!=page)path=path.takeLast(15)+it.name }
-    fun back(){ if(path.size>1)path=path.dropLast(1) else if(page!=HOME)path=listOf(HOME.name) else if(demo)vm.leaveDemo() }
-    BackHandler(demo || page!=HOME || path.size>1){ back() }
-    val lists=Page.entries.associateWith { rememberLazyListState() }
-    LaunchedEffect(state.detail,state.compare,state.search.page){
-        if(page==OFFERS || page==STARS)lists.getValue(page).scrollToItem(0)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15000)
+            now = System.currentTimeMillis()
+        }
     }
-    val labels=listOf("Inicio","Oportunidades","Operaciones","Inteligencia","Más")
-    BoxWithConstraints(Modifier.fillMaxSize()){
-        val rail=maxWidth>=720.dp
-        Row {
-            if(rail)NavigationRail(windowInsets=WindowInsets(0)){
-                tabs.forEachIndexed { i,t->NavigationRailItem(tab==t,{path=listOf(groups.getValue(t).first().name)},
-                    {Icon(icons[i],null)},label={Text(labels[i],style=MaterialTheme.typography.labelSmall)}) }
+    val online = !demo && ui.link == Link.CURRENT && now - data.updated in 0L..120000L
+    val state = vm.explorer
+    val desk =
+        Desk(vm, ui, data, online, state) {
+            if (it != page) {
+                if (it == STARS || (it == OFFERS && page == STARS)) {
+                    state.detail = null
+                    state.compare = false
+                }
+                path = path.takeLast(15) + it.name
             }
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(full.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-                    if(page!=HOME || path.size>1)IconButton({back()}){
-                        Icon(Icons.Default.ArrowBack,stringResource(R.string.back))
+        }
+    fun select(t: Page) {
+        state.detail = null
+        state.compare = false
+        path = listOf(groups.getValue(t).first().name)
+    }
+    fun back() {
+        if (page in listOf(OFFERS, STARS) && (state.detail != null || state.compare)) {
+            state.detail = null
+            state.compare = false
+        } else if (path.size > 1) path = path.dropLast(1)
+        else if (page != HOME) path = listOf(HOME.name) else if (demo) vm.leaveDemo()
+    }
+    BackHandler(demo || page != HOME || path.size > 1) { back() }
+    val lists = Page.entries.associateWith { rememberLazyListState() }
+    LaunchedEffect(page, state.trade) {
+        if (page == HISTORY && state.trade != null) lists.getValue(HISTORY).scrollToItem(0)
+    }
+    LaunchedEffect(state.detail, state.compare, state.search.page, state.starPage) {
+        if (page == OFFERS || page == STARS) lists.getValue(page).scrollToItem(0)
+    }
+    val labels = stringArrayResource(R.array.destinations)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rail = maxWidth >= 720.dp
+        val columns = if (maxWidth >= 880.dp) 2 else 1
+        val results =
+            if ((demo || !ui.hidden) && page in listOf(OFFERS, STARS)) catalogState(desk, page)
+            else null
+        val compact = maxWidth < 500.dp
+        val short = stringArrayResource(R.array.compact_destinations)
+        Row {
+            if (rail)
+                NavigationRail(
+                    Modifier.fillMaxHeight().width(108.dp).verticalScroll(rememberScrollState()),
+                    windowInsets = WindowInsets(0),
+                ) {
+                    tabs.forEachIndexed { i, t ->
+                        NavigationRailItem(
+                            tab == t,
+                            { select(t) },
+                            { Icon(icons[i], labels[i]) },
+                            label = {
+                                Text(
+                                    if (compact) short[i] else labels[i],
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                        )
                     }
-                    Column(Modifier.weight(1f)){
-                        Text(stringResource(if(demo)R.string.demo_banner else R.string.brand),color=ink.primary,
-                            style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
-                        Text(if(demo)"Datos ficticios · sin servidor" else if(online)"Sincronizado · "+stamp(data.updated)
-                            else "Copia local · "+stamp(data.updated),style=MaterialTheme.typography.bodySmall)
+                }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    full.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (page == HOME && path.size == 1)
+                        Image(
+                            painterResource(R.drawable.mark),
+                            null,
+                            Modifier.padding(end = 8.dp).size(28.dp),
+                        )
+                    else
+                        IconButton({ back() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(if (demo) R.string.demo_banner else R.string.brand),
+                            color = ink.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            if (demo) "Datos ficticios · sin servidor"
+                            else if (online) "Sincronizado · " + stamp(data.updated)
+                            else "Copia local · " + stamp(data.updated),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    if(demo)TextButton(vm::leaveDemo){Text("Salir")}
+                    if (demo) TextButton(vm::leaveDemo) { Text("Volver a conexión") }
                     else {
-                        IconButton(vm::reconnect,enabled=!ui.busy){Icon(Icons.Default.Refresh,stringResource(R.string.refresh))}
-                        TextButton({vm.setPrivacy(!ui.hidden)}){Text(if(ui.hidden)"Mostrar" else "Ocultar")}
+                        IconButton(vm::reconnect, enabled = !ui.busy) {
+                            Icon(Icons.Default.Refresh, stringResource(R.string.refresh))
+                        }
+                        TextButton({ vm.setPrivacy(!ui.hidden) }) {
+                            Text(if (ui.hidden) "Mostrar" else "Ocultar")
+                        }
                     }
                 }
-                if(ui.busy)LinearProgressIndicator(full)
-                if(!demo && data.pending!=null)TextButton(vm::reconcile,enabled=!ui.busy){
-                    Text("Movimiento pendiente · Comprobar acuse")
-                }
-                if(ui.message.isNotBlank())TextButton({vm.notice("")}){ Text(ui.message,Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
-                LazyColumn(Modifier.weight(1f).widthIn(max=920.dp).fillMaxWidth(),state=lists.getValue(page),
-                    contentPadding=PaddingValues(16.dp),verticalArrangement=gap){
+                if (ui.busy) LinearProgressIndicator(full)
+                if (!demo && data.board.length() == 0)
+                    Text("Sin copia comercial. Actualiza para recuperar el panel.")
+                if (!demo && data.pending != null)
+                    TextButton(vm::reconcile, enabled = !ui.busy) {
+                        Text("Movimiento pendiente · Comprobar acuse")
+                    }
+                if (ui.message.isNotBlank())
+                    TextButton({ vm.notice("") }) {
+                        Text(ui.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                LazyColumn(
+                    Modifier.weight(1f).widthIn(max = 920.dp).fillMaxWidth(),
+                    state = lists.getValue(page),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = gap,
+                ) {
                     item {
-                        Text(page.label,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        val pages=groups.getValue(tab)
-                        if(pages.size>1)Choices(pages.map{it.label},page.label){label->desk.go(pages.first{it.label==label})}
-                        if(!demo && !online)Text(ui.network.ifBlank{"Información posiblemente desactualizada. Solo consulta."})
+                        Text(
+                            page.label,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        val pages = groups.getValue(tab)
+                        if (pages.size > 1)
+                            Strip {
+                                pages.forEach { p ->
+                                    FilterChip(
+                                        page == p,
+                                        { desk.go(p) },
+                                        { Text(if (p == DEMAND) "Cartera" else p.label) },
+                                    )
+                                }
+                            }
+                        if (!demo && !online)
+                            Text(
+                                ui.network.ifBlank {
+                                    "Información posiblemente desactualizada. Solo consulta."
+                                }
+                            )
                     }
-                    if(!demo && ui.hidden){
-                        item { Panel("Privacidad activada"){Text("Pulsa Mostrar para consultar tus datos comerciales.")} }
-                    }else {
-                        when(page){
-                            HOME->home(desk)
-                            OFFERS,STARS->offers(desk,page)
-                            MONEY,HISTORY,STOCK->finance(desk,page)
-                            else->insights(desk,page)
+                    if (!demo && data.board.length() == 0) {
+                        item { Empty() }
+                    } else if (!demo && ui.hidden) {
+                        item {
+                            Panel("Privacidad activada") {
+                                Text("Pulsa Mostrar para consultar tus datos comerciales.")
+                            }
+                        }
+                    } else {
+                        when (page) {
+                            HOME -> home(desk)
+                            OFFERS,
+                            STARS -> offers(desk, page, requireNotNull(results), columns)
+                            MONEY,
+                            HISTORY,
+                            STOCK -> finance(desk, page)
+                            else -> insights(desk, page)
                         }
                     }
-                    if(page==SETTINGS || page==HOME)item {
-                        Panel("Apariencia"){
-                            Choices(listOf("Sistema","Claro","Oscuro"),ui.theme,vm::theme)
-                            if(demo)OutlinedButton(vm::leaveDemo){Text("Volver a conexión")}
-                            else if(page==SETTINGS)Connected(vm,ui,data,auth)
+                    if (page == SETTINGS || page == HOME)
+                        item {
+                            Panel("Apariencia") {
+                                Choices(listOf("Sistema", "Claro", "Oscuro"), ui.theme, vm::theme)
+                                if (!demo && page == SETTINGS) Connected(vm, ui, data, auth)
+                            }
+                        }
+                }
+                if (!rail)
+                    NavigationBar(windowInsets = WindowInsets(0)) {
+                        tabs.forEachIndexed { i, t ->
+                            NavigationBarItem(
+                                tab == t,
+                                { select(t) },
+                                { Icon(icons[i], labels[i]) },
+                                label = {
+                                    Text(
+                                        if (compact) short[i] else labels[i],
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                            )
                         }
                     }
-                }
-                if(!rail)NavigationBar(windowInsets=WindowInsets(0)){
-                    tabs.forEachIndexed { i,t->NavigationBarItem(tab==t,{path=listOf(groups.getValue(t).first().name)},
-                        {Icon(icons[i],null)},label={Text(labels[i],style=MaterialTheme.typography.labelSmall)}) }
-                }
             }
         }
     }

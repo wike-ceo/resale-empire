@@ -150,7 +150,9 @@ class SessionViewModel(
     }
     internal fun change(id:String,path:String,body:Obj?,method:String,query:Map<String,String>)=perform {
         check(path in setOf("favorites","decisions","settings","stock-stage","read","start","stop","scan"))
-        check(ui.value.screen==Screen.ACTIVE && ui.value.link==Link.CURRENT && repo.current.session?.feedOnly==false)
+        check(ui.value.screen==Screen.ACTIVE && ui.value.link==Link.CURRENT && !ui.value.hidden)
+        check(repo.current.session?.feedOnly==false && repo.current.pending==null)
+        check(System.currentTimeMillis()-repo.current.updated in 0L..120000L)
         withContext(io){repo.api(id).exchange(path,method,body,query)}
         notice("Cambio aceptado. Actualizando…")
         reconnect()

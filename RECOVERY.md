@@ -122,3 +122,7 @@ Los originales de fase 4 y su consolidación están en Git. La copia privada del
 | Astra-846f846-auditoria.zip | `5498d48ae99e38092781d23b1f65efabd1134ab06d01b03673b67d57a5212da3` |
 
 Si GitHub no está disponible y se conserva el bundle privado de esta entrega, comprobar su SHA contra el informe y usar `git bundle list-heads /ruta/archivo.bundle` y `git clone --branch work /ruta/archivo.bundle copia`. En el clon ejecutar `git bundle verify /ruta/archivo.bundle` y `git fsck --full --strict --no-dangling`. Al recuperar acceso establecer el remoto con `git remote set-url origin https://github.com/wike-ceo/resale-empire.git` y comparar referencias antes de publicar. Un bundle no traslada permisos de cuenta, configuración del servicio, estados de PR, sesiones ni secretos.
+
+## Entorno del segundo traspaso · 7B
+
+En la máquina preparada existe `/workspace/scratch/resale-tools/activate`. Usar `source /workspace/scratch/resale-tools/activate` si está presente. En otra máquina seguir los apartados 2 y 3. No copiar los certificados del proxy ni el almacén de firma debug. Comprobar la rama remota work y [el control 7B](PHASE_7_PROGRESS.md) antes de editar. El APK se genera en android con `gradle :app:assembleDebug`. El nombre de distribución es ResaleEmpire-7B-commercial-debug.apk. Una nueva firma puede obligar a desinstalar. Reconciliar antes cualquier movimiento pendiente y confirmar que se puede recuperar el acceso.

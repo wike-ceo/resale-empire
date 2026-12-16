@@ -1,6 +1,6 @@
-# Android nativo · arquitectura de 7A
+# Android nativo · arquitectura de 7A y 7B
 
-El módulo `android/:app` es un cliente de una sola cuenta. FastAPI y SQLite son la autoridad de los datos. El teléfono mantiene una copia acotada para consulta. El alcance actual termina en la infraestructura y una pantalla de conexión y diagnóstico. Para las vistas de negocio consultar [contratos](ANDROID_HANDOFF.md) y [encargo 7B](PHASE_7_MASTER_PROMPT.md).
+El módulo `android/:app` es un cliente de una sola cuenta. FastAPI y SQLite son la autoridad de los datos. El teléfono mantiene una copia acotada para consulta. El rol de lectura mantiene la pantalla de conexión y diagnóstico. El administrador entra en Commerce y la demo usa la misma presentación con una fuente local independiente. Para las vistas de negocio consultar [contratos](ANDROID_HANDOFF.md) y [encargo 7B](PHASE_7_MASTER_PROMPT.md).
 
 ## Componentes
 
@@ -44,3 +44,9 @@ La respuesta de movimiento móvil requiere HTTP 200, libro y referencia coincide
 ## Límites de consistencia
 
 Los archivos locales son atómicos por separado. Una caída entre un cierre de sesión y el borrado completo puede exigir recuperación. Tras restaurar el servidor, un retroceso del máximo de avisos o de la revisión contable detiene la actualización. Copias de la misma BD conservan su identificador y podrían haber alcanzado de nuevo contadores antiguos. Revisar pendientes en el diario y volver a emparejar tras cualquier restauración. No ejecutar copias divergentes con las mismas credenciales.
+
+## Composición comercial de 7B
+
+Dentro de `ui/`, Commerce.kt asocia los cinco destinos a las trece páginas del panel. Más abre Notificaciones. A partir de 720 dp se usa barra lateral. SessionViewModel mantiene Explorer en memoria y lo reemplaza al cambiar de sesión, vaciar caché o bloquear. La navegación guarda nombres de página y desplazamiento, sin copiar el libro ni el portador en la ruta. Los formularios no enviados pueden perderse. La referencia de una solicitud enviada sí persiste cifrada en Repository.
+
+Explore.kt combina la consulta paginada de catálogo con filtros sobre la copia local en ausencia de conexión. La comparación conserva las filas seleccionadas, no cotizaciones en directo. Finance.kt presenta el diario, el inventario y los movimientos. Insights.kt consume escenarios, horizontes y agrupaciones ya calculados. Hypothesis solo evalúa importes introducidos a modo de simulación. La demo ensaya cambios en memoria, no actualiza la base ni invoca servicios. Las imágenes externas requieren permiso durante la sesión y una URL admitida.

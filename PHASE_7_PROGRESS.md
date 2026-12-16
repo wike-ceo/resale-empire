@@ -1,6 +1,6 @@
-# Android · fase 7A cerrada en work
+# Android · 7A cerrada y 7B en validación en work
 
-**Detenerse antes de 7B.** El último encargo autoriza exclusivamente infraestructura 7A y prevalece sobre la continuidad automática del [encargo original](PHASE_7_MASTER_PROMPT.md). Sin autorización de 7B, 7C ni fase 8. Auditoría independiente pendiente.
+**Detenerse antes de 7C.** La autorización actual comprende solo 7B. El estado más reciente figura al final. Auditoría independiente pendiente.
 
 ## Control de versiones
 
@@ -27,7 +27,7 @@ Para recuperar el inventario exacto ejecutar `git diff --name-status fd5e5de..9a
 
 180 pruebas Python, 25 JVM sin omisiones, tres métodos instrumentados sobre API 30 más una segunda ejecución sin conexión en proceso nuevo. Chromium a 390 y 1280 px. Debug firmado localmente, release sin firmar y Lint con 0 errores y 9 advertencias. Procedimientos y límites en [ANDROID_TESTING.md](ANDROID_TESTING.md) e [instalación](ANDROID_SETUP.md). Sin comprobación física en HyperOS, verificación biométrica con sensor, TLS positivo por VPN ni despliegue. Los accesos y la recuperación se probaron con datos de laboratorio. No presentar el APK de infraestructura como entrega de la fase 7 completa.
 
-## Próxima acción solo al autorizar 7B
+## Plan original de 7B
 
 1. Verificar `work` y la PR #1. Revisar cambios desde el último código validado. Leer los puntos 9–19 del mandato, DESIGN_SYSTEM, ANDROID_HANDOFF y las guías 7A. Mantener el respaldo fijo y la historia.
 2. Comenzar por la navegación adaptable de las 13 vistas dentro de la sesión administrativa. Reutilizar MainActivity, SessionViewModel, Repository y los contratos. Mantener acceso mínimo de feed, privacidad, modo desconectado y separación de demo. Conservar la pantalla de conexión como acceso y configuración.
@@ -44,3 +44,17 @@ Base 1ae71ea. Validación integrada reservada para 7B.5. Continuar solo dentro d
 
 ### 7B.4 · Mercados, previsiones, rendimiento, simulación, avisos, monitor y preferencias
 Base cb0bb12. Validación integrada reservada para 7B.5. Continuar solo dentro de 7B.
+
+### 7B.5 · Integración y validación comercial
+
+Trabajo exclusivamente en work sobre 3d1797b, sin tocar MainActivity ni su protección selectiva. Hitos en orden de aplicación
+
+- 6cb4465 incorpora Commerce, SessionApp, preferencias y acceso a la demo.
+- 1ae71ea añade Explore con inicio, filtros, fichas, comparación y fuentes de evidencia.
+- cb0bb12 integra Finance, inventario, diario, revisión y confirmación de asientos.
+- a9e19f6 incorpora Insights con inteligencia, mercados, rendimiento, simulación, notificaciones, sistema y ajustes.
+- Integración final en los mismos componentes. Catálogo con composición diferida, dos columnas a partir de 880 dp, ajustes de contraste, filtros en horas, estado de conectores por lista y pruebas reproducibles en CommercialTest, RenderTest y SessionDeviceTest.
+
+Se mantienen los permisos de feed de 7A. Las escrituras exigen administración, una copia reciente y enlace activo. Los importes de compra y gasto son independientes. No volver a introducir un movimiento pendiente. Consultar el acuse antes de reenviar su misma referencia. La demo conserva 13 anuncios, 62 asientos y 13 avisos. Permite selección, simulación, seguimiento y cambios locales de lectura. El ensayo de un asiento muestra su efecto y termina sin contabilizar. Los ajustes de ensayo no regeneran estimaciones. El cliente no sustituye los modelos del servidor.
+
+Validación integrada en esta máquina. 180 pruebas Python, Ruff y formato correctos. Chromium 156 superó browser, interactions y visual. El laboratorio temporal de FastAPI superó 30 pruebas JVM sin omisiones. Las cuatro pruebas opcionales de renderizado de Compose pasaron en API simulada 34. Incluyen trece secciones en teléfono claro y tableta oscura, búsqueda sin resultados, detalle, confirmación de compra ficticia, salida, comparación y recreación de la actividad. No confundir los renders con capturas del emulador.

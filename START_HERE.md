@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial nativa no se ha iniciado. La auditoría independiente sigue pendiente. Esperar autorización antes de 7B.
+**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial 7B está integrada en work. Consultar el alcance comprobado y los pendientes en [progreso](PHASE_7_PROGRESS.md). No comenzar 7C. La auditoría independiente sigue pendiente.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
@@ -16,7 +16,7 @@ Repositorio privado [wike-ceo/resale-empire](https://github.com/wike-ceo/resale-
 | `archive/phase-3` → `474fe85` | Base histórica, conservar |
 | `phase-4/astra` → `846f846` y `phase-4/neon` → `5e53823` | Implementaciones originales, conservar ambas |
 
-Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, mensajes, movimientos reales, credenciales innecesarias o gastos. No iniciar fase 8. Ninguna declaración de auditoría externa superada. El propietario reanudó únicamente 7A tras la transferencia. La orden de detenerse antes de 7B prevalece sobre la continuidad automática del encargo original.
+Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, mensajes, movimientos reales, credenciales innecesarias o gastos. No iniciar fase 8. Ninguna declaración de auditoría externa superada. La autorización de 7B termina con la entrega de pruebas y no permite comenzar 7C.
 
 ## Lectura en orden
 
@@ -33,7 +33,7 @@ Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, m
 
 ## Al recibir la orden de continuar
 
-Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Cuando se autorice 7B, empezar por la navegación adaptable de la sesión administrativa según [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
+Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Consultar el último bloque y sus limitaciones en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
 
 ### Texto que puede proporcionar el propietario
 

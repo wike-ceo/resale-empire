@@ -57,3 +57,21 @@ dependencies {
 tasks.withType<Test>().configureEach {
     inputs.property("labPath", providers.environmentVariable("RESALE_TEST_LAB").orElse(""))
 }
+
+// Opt in only for the native rendering lab. The APK never depends on Robolectric.
+if (providers.gradleProperty("commercialRender").isPresent) {
+    android.testOptions.unitTests.isIncludeAndroidResources = true
+    android.sourceSets["test"].java.srcDir("src/renderTest/java")
+    dependencies {
+        testImplementation("org.robolectric:robolectric:4.14.1")
+        testImplementation("androidx.compose.ui:ui-test-junit4:1.7.6")
+    }
+    tasks.withType<Test>().configureEach {
+        maxHeapSize = "3g"
+        systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        listOf("javax.net.ssl.trustStore","https.proxyHost","https.proxyPort").forEach { key ->
+            System.getProperty(key)?.let { systemProperty(key, it) }
+        }
+        outputs.dir("build/commercial-renders")
+    }
+}

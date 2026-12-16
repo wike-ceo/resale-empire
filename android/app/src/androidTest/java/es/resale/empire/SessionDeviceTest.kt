@@ -51,8 +51,11 @@ class SetupDeviceTest {
         compose.waitUntil(60_000){
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.activityRule.scenario.onActivity { assertEquals(0,it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) }
+        compose.onNodeWithText("Capital disponible").assertExists()
         compose.onNodeWithText("Volver a conexión").performScrollTo().performClick()
         compose.onNodeWithText("Conecta tu servidor").assertExists()
+        compose.activityRule.scenario.onActivity { assertTrue((it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)!=0) }
     }
 }
 

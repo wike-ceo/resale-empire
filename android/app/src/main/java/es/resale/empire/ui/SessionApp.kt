@@ -24,7 +24,7 @@ import es.resale.empire.domain.*
 import es.resale.empire.sync.Link
 import kotlinx.coroutines.delay
 
-private val night=darkColorScheme(
+private val night=darkColorScheme(primaryContainer=Color(0xFF094E43),onPrimaryContainer=Color(0xFFDFFDF2),secondaryContainer=Color(0xFF173B3D),onSecondaryContainer=Color(0xFFDAFFF1),surfaceContainer=Color(0xFF131C27),
     primary=Color(0xFF51E2B2),onPrimary=Color(0xFF05231B),background=Color(0xFF0B1017),
     surface=Color(0xFF131C27),onSurface=Color(0xFFF0F5FC),onBackground=Color(0xFFF0F5FC),
     onSurfaceVariant=Color(0xFFBDCADB),secondary=Color(0xFFA8B5FF),error=Color(0xFFFFAAA7))

@@ -6,223 +6,389 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
+import es.resale.empire.data.*
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
-import es.resale.empire.data.*
-
 import kotlinx.coroutines.CancellationException
 
-internal data class TradeDraft(val kind:String,val id:String="",val title:String="",
-    val amount:Long?=null,val prediction:Long?=null)
+internal data class TradeDraft(
+    val kind: String,
+    val id: String = "",
+    val title: String = "",
+    val amount: Long? = null,
+    val prediction: Long? = null,
+)
 
-internal fun LazyListScope.finance(d:Desk,page:Page){
-    if(page==STOCK){item { Inventory(d) };return}
-    if(page==MONEY)item {
-        Panel("Posición de caja"){
-            val c=d.board.obj("capital")
-            val l=d.board.obj("limits")
-            listOf("initial" to "Inicial","available" to "Disponible","invested" to "Invertido",
-                "recovered" to "Recuperado","profit" to "Beneficio realizado").forEach{(k,v)->PairLine(v,c.money(k))}
-            PairLine("Reserva",d.board.obj("settings").money("reserve"))
-            PairLine("Utilizable",l.money("spendable"))
-            PairLine("Máximo por compra",l.money("maximum"))
-            Chart("Distribución",listOf("Disponible" to c.num("available"),"Invertido" to c.num("invested")))
-            Button({d.state.trade=TradeDraft("adjust");d.go(HISTORY)}){Text("Ajustar capital")}
-            TextButton({d.go(SETTINGS)}){Text("Presupuesto y límites")}
-        }
+internal fun LazyListScope.finance(d: Desk, page: Page) {
+    if (page == STOCK) {
+        item { Inventory(d) }
+        return
     }
-    if(page==HISTORY)item { Trade(d) }
-    item { Journal(d,page) }
+    if (page == MONEY)
+        item {
+            Panel("Posición de caja") {
+                val c = d.board.obj("capital")
+                val l = d.board.obj("limits")
+                listOf(
+                        "initial" to "Inicial",
+                        "available" to "Disponible",
+                        "invested" to "Invertido",
+                        "recovered" to "Recuperado",
+                        "profit" to "Beneficio realizado",
+                    )
+                    .forEach { (k, v) -> PairLine(v, c.money(k)) }
+                PairLine("Reserva", d.board.obj("settings").money("reserve"))
+                PairLine("Utilizable", l.money("spendable"))
+                PairLine("Máximo por compra", l.money("maximum"))
+                Chart(
+                    "Distribución",
+                    listOf("Disponible" to c.num("available"), "Invertido" to c.num("invested")),
+                )
+                Button({
+                    d.state.trade = TradeDraft("adjust")
+                    d.go(HISTORY)
+                }) {
+                    Text("Ajustar capital")
+                }
+                TextButton({ d.go(SETTINGS) }) { Text("Presupuesto y límites") }
+            }
+        }
+    if (page == HISTORY) item { Trade(d) }
+    item { Journal(d, page) }
 }
-@Composable private fun Trade(d:Desk){
-    val c=d.board.obj("capital")
-    val draft=d.state.trade
-    val pending=d.data.pending
-    Panel(if(d.demo)"Ensayo sin asiento" else "Registrar movimiento"){
-        if(pending!=null){
-            val a=pending.obj("action")
+
+@Composable
+private fun Trade(d: Desk) {
+    val c = d.board.obj("capital")
+    val draft = d.state.trade
+    val pending = d.data.pending
+    Panel(if (d.demo) "Ensayo sin asiento" else "Registrar movimiento") {
+        if (pending != null) {
+            val a = pending.obj("action")
             Text("No repitas la operación. Verifica antes el acuse y el diario.")
-            PairLine(actions[a.str("kind")]?:"Pendiente",a.money("amount"))
-            Text(a.str("item","Ajuste")+" · "+pending.str("request_id"))
-            var ask by remember(pending){mutableStateOf(false)}
-            OutlinedButton({ask=true},enabled=d.online && !d.ui.busy){Text("Revisar reintento")}
-            if(ask)AlertDialog({ask=false},title={Text("¿Reenviar la misma solicitud?")},
-                text={Text("Si aún no se registró, podrá ejecutarse con su revisión original. Se conserva el identificador.")},
-                confirmButton={Button({ask=false;d.vm.commitMovement(d.data.session!!.id,pending,true)},enabled=d.online && !d.ui.busy){Text("Reenviar")}},
-                dismissButton={TextButton({ask=false}){Text("Cancelar")}})
+            PairLine(actions[a.str("kind")] ?: "Pendiente", a.money("amount"))
+            Text(a.str("item", "Ajuste") + " · " + pending.str("request_id"))
+            var ask by remember(pending) { mutableStateOf(false) }
+            OutlinedButton({ ask = true }, enabled = d.online && !d.ui.busy) {
+                Text("Revisar reintento")
+            }
+            if (ask)
+                AlertDialog(
+                    { ask = false },
+                    title = { Text("¿Reenviar la misma solicitud?") },
+                    text = {
+                        Text(
+                            "Si aún no se registró, podrá ejecutarse con su revisión original. Se conserva el identificador."
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            {
+                                ask = false
+                                d.vm.commitMovement(d.data.session!!.id, pending, true)
+                            },
+                            enabled = d.online && !d.ui.busy,
+                        ) {
+                            Text("Reenviar")
+                        }
+                    },
+                    dismissButton = { TextButton({ ask = false }) { Text("Cancelar") } },
+                )
             return@Panel
         }
-        if(draft==null){
-            Text("Inicia una compra desde el detalle de una oportunidad. Para ventas, comisiones y gastos elige una unidad.")
+        if (draft == null) {
+            Text(
+                "Inicia una compra desde el detalle de una oportunidad. Para ventas, comisiones y gastos elige una unidad."
+            )
             Strip {
-                Button({d.go(OFFERS)}){Text("Comprar")}
-                OutlinedButton({d.go(STOCK)}){Text("Ver inventario")}
+                Button({ d.go(OFFERS) }) { Text("Comprar") }
+                OutlinedButton({ d.go(STOCK) }) { Text("Ver inventario") }
             }
             return@Panel
         }
-        val kind=draft.kind
-        val label=actions.getValue(kind)
-        Text(label+" · "+draft.title)
-        var amount by remember(draft){mutableStateOf(inputMoney(draft.amount))}
-        var initial by remember(draft){mutableStateOf(inputMoney(c.num("initial")))}
-        var cash by remember(draft){mutableStateOf(inputMoney(c.num("available")))}
-        var strategy by remember(draft){mutableStateOf("rápida")}
-        var note by remember(draft){mutableStateOf("")}
-        var review by remember(draft,c.num("revision")){mutableStateOf<Preview?>(null)}
-        when(kind){
-            "adjust"->{
-                Field("Capital inicial €",initial){initial=it}
-                Field("Saldo disponible €",cash){cash=it}
+        val kind = draft.kind
+        val label = actions.getValue(kind)
+        Text(label + " · " + draft.title)
+        var amount by remember(draft) { mutableStateOf(inputMoney(draft.amount)) }
+        var initial by remember(draft) { mutableStateOf(inputMoney(c.num("initial"))) }
+        var cash by remember(draft) { mutableStateOf(inputMoney(c.num("available"))) }
+        var strategy by remember(draft) { mutableStateOf("rápida") }
+        var note by remember(draft) { mutableStateOf("") }
+        var review by remember(draft, c.num("revision")) { mutableStateOf<Preview?>(null) }
+        when (kind) {
+            "adjust" -> {
+                Field("Capital inicial €", initial) { initial = it }
+                Field("Saldo disponible €", cash) { cash = it }
                 Text("El ajuste sustituye los saldos y no genera beneficios.")
             }
-            "incident"->Field("Nota de incidencia",note){note=it}
-            "return"->Text("Devolución íntegra de venta · "+euro(draft.amount))
-            else->{
-                Field("Importe €",amount){amount=it}
-                if(kind=="buy")Choices(listOf("rápida","equilibrada","margen"),strategy){strategy=it}
-                if(kind=="expense")Text("Registra comisiones y gastos por separado antes de cerrar la venta.")
+            "incident" -> Field("Nota de incidencia", note) { note = it }
+            "return" -> Text("Devolución íntegra de venta · " + euro(draft.amount))
+            else -> {
+                Field("Importe €", amount) { amount = it }
+                if (kind == "buy")
+                    Choices(listOf("rápida", "equilibrada", "margen"), strategy) { strategy = it }
+                if (kind == "expense")
+                    Text("Registra comisiones y gastos por separado antes de cerrar la venta.")
             }
         }
-        val preview=runCatching {
-            val a=json("kind" to kind)
-            when(kind){
-                "adjust"->{a.put("initial",requireNotNull(cents(initial)));a.put("available",requireNotNull(cents(cash)))}
-                "incident"->{require(note.trim().length>=3);a.put("note",note.trim());a.put("item",draft.id)}
-                else->{
-                    a.put("item",draft.id);a.put("amount",requireNotNull(cents(amount)))
-                    if(kind=="buy"){a.put("strategy",strategy);a.put("prediction",draft.prediction)}
+        val preview =
+            runCatching {
+                    val a = json("kind" to kind)
+                    when (kind) {
+                        "adjust" -> {
+                            a.put("initial", requireNotNull(cents(initial)))
+                            a.put("available", requireNotNull(cents(cash)))
+                        }
+                        "incident" -> {
+                            require(note.trim().length >= 3)
+                            a.put("note", note.trim())
+                            a.put("item", draft.id)
+                        }
+                        else -> {
+                            a.put("item", draft.id)
+                            a.put("amount", requireNotNull(cents(amount)))
+                            if (kind == "buy") {
+                                a.put("strategy", strategy)
+                                a.put("prediction", draft.prediction)
+                            }
+                        }
+                    }
+                    preview(c, a).also { require(it.after in 0..100000000) }
+                }
+                .getOrNull()
+        if (preview == null) Text("Revisa los importes, la nota y el saldo disponible.")
+        if (!d.demo && !d.online) Text("Vuelve a sincronizar para registrar el movimiento.")
+        Button({ review = preview }, enabled = preview != null && (d.demo || d.canWrite)) {
+            Text("Revisar movimiento")
+        }
+        TextButton({ d.state.trade = null }) { Text("Descartar borrador") }
+        review?.let { p ->
+            val action = p.body.obj("action")
+            AlertDialog(
+                { review = null },
+                title = { Text(if (d.demo) "Simulación aislada" else "¿Confirmar $label?") },
+                text = {
+                    Column(verticalArrangement = gap) {
+                        Text(label + " · " + draft.title)
+                        if (kind == "adjust") PairLine("Nuevo inicial", action.money("initial"))
+                        if (kind == "incident") Text(action.str("note"))
+                        PairLine("Antes", euro(p.before))
+                        PairLine("Variación", euro(p.after - p.before))
+                        PairLine("Después", euro(p.after))
+                        Text(
+                            if (d.demo) "No se guardará."
+                            else "Se registrará en tu libro. No se envían órdenes a plataformas."
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        {
+                            review = null
+                            if (d.demo) d.state.trade = null
+                            else d.vm.commitMovement(d.data.session!!.id, p.body)
+                        },
+                        enabled = d.demo || d.canWrite,
+                    ) {
+                        Text(if (d.demo) "Terminar ensayo" else "Confirmar asiento")
+                    }
+                },
+                dismissButton = { TextButton({ review = null }) { Text("Cancelar") } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Journal(d: Desk, page: Page) {
+    var n by remember { mutableIntStateOf(1) }
+    var ledger by remember(d.data.updated, n, d.online) { mutableStateOf(d.sample.obj("ledger")) }
+    LaunchedEffect(d.online, d.data.updated, n) {
+        if (d.online)
+            try {
+                ledger =
+                    d.vm.read(d.data.session!!.id) {
+                        post("statement", json("size" to 100, "page" to n))
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                d.vm.notice(failureReason(e))
+            }
+    }
+    Panel("Diario financiero") {
+        if (ledger.has("series")) {
+            PairLine("Ingresos", ledger.money("income"))
+            PairLine("Gastos", ledger.money("spending"))
+            var days by remember { mutableIntStateOf(30) }
+            Choices(listOf("7", "30", "90"), days.toString()) { days = it.toInt() }
+            val series = ledger.rows("series").takeLast(days)
+            val charts =
+                if (page == MONEY)
+                    mapOf("cash" to "Saldo", "profit" to "Beneficio", "equity" to "Patrimonio")
+                else mapOf("locked" to "Capital inmovilizado")
+            charts.forEach { (k, l) ->
+                Chart("$l · últimos $days días", series.map { it.str("day") to it.num(k) })
+            }
+        } else Text("Resumen de la última sincronización")
+        var term by remember { mutableStateOf("") }
+        Field("Buscar en esta página", term) { term = it }
+        val rows =
+            (if (ledger.has("rows")) ledger.rows("rows") else d.board.rows("journal")).filter {
+                (it.str("title", "") + " " + it.str("item", "") + " " + actions[it.str("kind")])
+                    .contains(term, true)
+            }
+        if (rows.isEmpty()) Empty()
+        rows.forEach {
+            HorizontalDivider()
+            Text(
+                (actions[it.str("kind")] ?: "Movimiento") +
+                    " · " +
+                    it.str("title", it.str("item", "Caja"))
+            )
+            PairLine(dateLabel(it.str("stamp")), it.money("delta"))
+            PairLine("Saldo", it.money("available"))
+        }
+        if (d.online)
+            Strip {
+                OutlinedButton({ n-- }, enabled = n > 1) { Text("Anterior") }
+                OutlinedButton({ n++ }, enabled = n * 100L < (ledger.num("count") ?: 0)) {
+                    Text("Siguiente")
                 }
             }
-            preview(c,a).also{require(it.after in 0..100000000)}
-        }.getOrNull()
-        if(preview==null)Text("Revisa los importes, la nota y el saldo disponible.")
-        if(!d.demo && !d.online)Text("Vuelve a sincronizar para registrar el movimiento.")
-        Button({review=preview},enabled=preview!=null && (d.demo || d.canWrite)){Text("Revisar movimiento")}
-        TextButton({d.state.trade=null}){Text("Descartar borrador")}
-        review?.let { p->
-            val action=p.body.obj("action")
-            AlertDialog({review=null},title={Text(if(d.demo)"Simulación aislada" else "¿Confirmar $label?")},
-                text={Column(verticalArrangement=gap){
-                    Text(label+" · "+draft.title)
-                    if(kind=="adjust")PairLine("Nuevo inicial",action.money("initial"))
-                    if(kind=="incident")Text(action.str("note"))
-                    PairLine("Antes",euro(p.before))
-                    PairLine("Variación",euro(p.after-p.before))
-                    PairLine("Después",euro(p.after))
-                    Text(if(d.demo)"No se guardará." else "Se registrará en tu libro. No se envían órdenes a plataformas.")
-                }},
-                confirmButton={Button({
-                    review=null
-                    if(d.demo)d.state.trade=null else d.vm.commitMovement(d.data.session!!.id,p.body)
-                },enabled=d.demo || d.canWrite){Text(if(d.demo)"Terminar ensayo" else "Confirmar asiento")}},
-                dismissButton={TextButton({review=null}){Text("Cancelar")}})
-        }
     }
 }
-@Composable private fun Journal(d:Desk,page:Page){
-    var n by remember{mutableIntStateOf(1)}
-    var ledger by remember(d.data.updated,n,d.online){mutableStateOf(d.sample.obj("ledger"))}
-    LaunchedEffect(d.online,d.data.updated,n){
-        if(d.online)try{
-            ledger=d.vm.read(d.data.session!!.id){post("statement",json("size" to 100,"page" to n))}
-        }catch(e:CancellationException){throw e}catch(e:Exception){d.vm.notice(failureReason(e))}
-    }
-    Panel("Diario financiero"){
-        if(ledger.has("series")){
-            PairLine("Ingresos",ledger.money("income"))
-            PairLine("Gastos",ledger.money("spending"))
-            var days by remember{mutableIntStateOf(30)}
-            Choices(listOf("7","30","90"),days.toString()){days=it.toInt()}
-            val series=ledger.rows("series").takeLast(days)
-            val charts=if(page==MONEY)mapOf("cash" to "Saldo","profit" to "Beneficio","equity" to "Patrimonio")
-                else mapOf("locked" to "Capital inmovilizado")
-            charts.forEach { (k,l)->Chart("$l · últimos $days días",series.map { it.str("day") to it.num(k) }) }
-        }else Text("Resumen de la última sincronización")
-        var term by remember{mutableStateOf("")}
-        Field("Buscar en esta página",term){term=it}
-        val rows=(if(ledger.has("rows"))ledger.rows("rows") else d.board.rows("journal")).filter{
-            (it.str("title","")+" "+it.str("item","")+" "+actions[it.str("kind")]).contains(term,true)
+
+@Composable
+private fun Inventory(d: Desk) {
+    var n by remember { mutableIntStateOf(1) }
+    var term by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf("Todas") }
+    var units by
+        remember(n, d.data.updated, d.online) {
+            mutableStateOf(if (n == 1) d.board.rows("inventory") else emptyList())
         }
-        if(rows.isEmpty())Empty()
-        rows.forEach{
-            HorizontalDivider()
-            Text((actions[it.str("kind")]?:"Movimiento")+" · "+it.str("title",it.str("item","Caja")))
-            PairLine(dateLabel(it.str("stamp")),it.money("delta"))
-            PairLine("Saldo",it.money("available"))
-        }
-        if(d.online)Strip{
-            OutlinedButton({n--},enabled=n>1){Text("Anterior")}
-            OutlinedButton({n++},enabled=n*100L<(ledger.num("count")?:0)){Text("Siguiente")}
-        }
-    }
-}
-@Composable private fun Inventory(d:Desk){
-    var n by remember{mutableIntStateOf(1)}
-    var term by remember{mutableStateOf("")}
-    var mode by remember{mutableStateOf("Todas")}
-    var units by remember(n,d.data.updated,d.online){mutableStateOf(if(n==1)d.board.rows("inventory") else emptyList())}
-    LaunchedEffect(n,d.online,d.data.updated){
-        if(n>1 && d.online)try{
-            units=d.vm.read(d.data.session!!.id){get("dashboard",mapOf("stock_page" to n.toString())).rows("inventory")}
-        }catch(e:CancellationException){throw e}catch(e:Exception){d.vm.notice(failureReason(e))}
-    }
-    val filtered=units.filter{it.str("title").contains(term,true) &&
-        (mode=="Todas" || (mode=="Abiertas")==it.isNull("sold"))}
-    Column(verticalArrangement=gap){
-        Panel("Cartera · "+filtered.size){
-            Field("Buscar en inventario",term){term=it}
-            Choices(listOf("Todas","Abiertas","Vendidas"),mode){mode=it}
-            Chart("Días en inventario",filtered.map{it.str("title") to it.num("days")}){it.toString()}
-            if(d.online)Strip{
-                OutlinedButton({n--},enabled=n>1){Text("Anterior")}
-                Text("Página $n")
-                OutlinedButton({n++},enabled=units.size>=24){Text("Siguiente")}
+    LaunchedEffect(n, d.online, d.data.updated) {
+        if (n > 1 && d.online)
+            try {
+                units =
+                    d.vm.read(d.data.session!!.id) {
+                        get("dashboard", mapOf("stock_page" to n.toString())).rows("inventory")
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                d.vm.notice(failureReason(e))
             }
+    }
+    val filtered =
+        units.filter {
+            it.str("title").contains(term, true) &&
+                (mode == "Todas" || (mode == "Abiertas") == it.isNull("sold"))
         }
-        if(filtered.isEmpty())Empty()
-        filtered.forEach { u->key(u.str("item")){UnitCard(d,u)} }
+    Column(verticalArrangement = gap) {
+        Panel("Cartera · " + filtered.size) {
+            Field("Buscar en inventario", term) { term = it }
+            Choices(listOf("Todas", "Abiertas", "Vendidas"), mode) { mode = it }
+            Chart("Días en inventario", filtered.map { it.str("title") to it.num("days") }) {
+                it.toString()
+            }
+            if (d.online)
+                Strip {
+                    OutlinedButton({ n-- }, enabled = n > 1) { Text("Anterior") }
+                    Text("Página $n")
+                    OutlinedButton({ n++ }, enabled = units.size >= 24) { Text("Siguiente") }
+                }
+        }
+        if (filtered.isEmpty()) Empty()
+        filtered.forEach { u -> key(u.str("item")) { UnitCard(d, u) } }
     }
 }
-@Composable private fun UnitCard(d:Desk,u:Obj){
-    val id=u.str("item")
-    val sold=!u.isNull("sold")
-    var open by remember{mutableStateOf(false)}
-    Panel(u.str("title")){
-        Photo(d,u.str("photo"),u.str("title"))
-        Text(u.str("stage")+" · "+u.str("days")+" días")
-        PairLine("Coste acumulado",u.money("cost"))
-        PairLine(if(sold)"Venta" else "Valor estimado",u.money(if(sold)"proceeds" else "reference"))
-        if(!sold){
-            PairLine("Potencial estimado",u.money("potential"))
-            if((u.num("days")?:0)>=(d.board.obj("settings").num("locked_days")?:Long.MAX_VALUE))
-                Text("Revisar capital inmovilizado",color=ink.error)
+
+@Composable
+private fun UnitCard(d: Desk, u: Obj) {
+    val id = u.str("item")
+    val sold = !u.isNull("sold")
+    var open by remember { mutableStateOf(false) }
+    Panel(u.str("title")) {
+        Photo(d, u.str("photo"), u.str("title"))
+        Text(u.str("stage") + " · " + u.str("days") + " días")
+        PairLine("Coste acumulado", u.money("cost"))
+        PairLine(
+            if (sold) "Venta" else "Valor estimado",
+            u.money(if (sold) "proceeds" else "reference"),
+        )
+        if (!sold) {
+            PairLine("Potencial estimado", u.money("potential"))
+            if (
+                (u.num("days") ?: 0) >=
+                    (d.board.obj("settings").num("locked_days") ?: Long.MAX_VALUE)
+            )
+                Text("Revisar capital inmovilizado", color = ink.error)
         }
-        TextButton({open=!open}){Text(if(open)"Cerrar ficha" else "Detalle y operaciones")}
-        if(open){
-            PairLine("Adquisición",u.money("acquisition"))
-            PairLine("Equilibrio",u.money("break_even"))
-            PairLine("Riesgo de depreciación",u.str("depreciation_risk"))
-            Text(u.str("note","Sin notas"))
-            u.rows("steps").forEach{PairLine(dateLabel(it.str("stamp")),it.str("stage"))}
-            u.rows("events").forEach{
-                PairLine(actions[it.str("kind")]?:"Movimiento",it.money("amount"))
-                if(!it.isNull("note"))Text(it.str("note"))
+        TextButton({ open = !open }) { Text(if (open) "Cerrar ficha" else "Detalle y operaciones") }
+        if (open) {
+            PairLine("Adquisición", u.money("acquisition"))
+            PairLine("Equilibrio", u.money("break_even"))
+            PairLine("Riesgo de depreciación", u.str("depreciation_risk"))
+            Text(u.str("note", "Sin notas"))
+            u.rows("steps").forEach { PairLine(dateLabel(it.str("stamp")), it.str("stage")) }
+            u.rows("events").forEach {
+                PairLine(actions[it.str("kind")] ?: "Movimiento", it.money("amount"))
+                if (!it.isNull("note")) Text(it.str("note"))
             }
-            val kinds=if(sold)listOf("return","incident") else listOf("sell","expense","repair","maintenance","incident")
-            Strip { kinds.forEach { k->
-                OutlinedButton({
-                    d.state.trade=TradeDraft(k,id,u.str("title"),if(k=="return")u.num("proceeds") else null)
-                    d.go(HISTORY)
-                }){Text(actions.getValue(k))}
-            } }
-            if(!d.demo){
-                val stages=if(sold)listOf("vendido","liquidado") else listOf("en inventario","en tránsito","recibido",
-                    "en revisión","publicado","reservado","en reparación","preparado","disponible")
-                var next by remember(u.num("step_id")){mutableStateOf(u.str("stage"))}
-                Choices(stages,next){next=it}
-                Button({d.send("stock-stage",json("item" to id,"stage" to next,"previous" to u.num("step_id"),
-                    "revision" to d.board.obj("capital").num("revision")))},enabled=d.canWrite && next!=u.str("stage")){Text("Guardar estado")}
+            val kinds =
+                if (sold) listOf("return", "incident")
+                else listOf("sell", "expense", "repair", "maintenance", "incident")
+            Strip {
+                kinds.forEach { k ->
+                    OutlinedButton({
+                        d.state.trade =
+                            TradeDraft(
+                                k,
+                                id,
+                                u.str("title"),
+                                if (k == "return") u.num("proceeds") else null,
+                            )
+                        d.go(HISTORY)
+                    }) {
+                        Text(actions.getValue(k))
+                    }
+                }
+            }
+            if (!d.demo) {
+                val stages =
+                    if (sold) listOf("vendido", "liquidado")
+                    else
+                        listOf(
+                            "en inventario",
+                            "en tránsito",
+                            "recibido",
+                            "en revisión",
+                            "publicado",
+                            "reservado",
+                            "en reparación",
+                            "preparado",
+                            "disponible",
+                        )
+                var next by remember(u.num("step_id")) { mutableStateOf(u.str("stage")) }
+                Choices(stages, next) { next = it }
+                Button(
+                    {
+                        d.send(
+                            "stock-stage",
+                            json(
+                                "item" to id,
+                                "stage" to next,
+                                "previous" to u.num("step_id"),
+                                "revision" to d.board.obj("capital").num("revision"),
+                            ),
+                        )
+                    },
+                    enabled = d.canWrite && next != u.str("stage"),
+                ) {
+                    Text("Guardar estado")
+                }
             }
         }
     }
