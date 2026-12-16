@@ -141,7 +141,9 @@ def net_scenarios(scenarios, v, cfg, own_ask):
     return result
 
 
-def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
+def analyze(
+    db, items, values, cfg, cash, selected, *, benchmark=False, rows_only=False
+):
     now = datetime.now(UTC)
     samples = cohorts(db, now.timestamp())
     sales = defaultdict(list)
@@ -156,6 +158,8 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
     outlook = []
     candidates = defaultdict(list)
     for identity, keys in groups.items():
+        if rows_only and selected.isdisjoint(keys):
+            continue
         origin, category, *name = identity
         active = [
             items[k]
@@ -199,21 +203,21 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
         point = model["horizons"]["30"]
         if active:
             outlook.append(
-                dict(
-                    id=active[0].external_id,
-                    name=label or active[0].title,
-                    category=category,
-                    origin=origin,
-                    sales=data["sales"]["30"],
-                    turnover=data["turnover"],
-                    saturation=data["saturation"],
-                    supply=len(active),
-                    units=model["units"],
-                    horizons=model["horizons"],
-                    ask=[asking[0], asking[len(asking) // 2], asking[-1]]
+                {
+                    "id": active[0].external_id,
+                    "name": label or active[0].title,
+                    "category": category,
+                    "origin": origin,
+                    "sales": data["sales"]["30"],
+                    "turnover": data["turnover"],
+                    "saturation": data["saturation"],
+                    "supply": len(active),
+                    "units": model["units"],
+                    "horizons": model["horizons"],
+                    "ask": [asking[0], asking[len(asking) // 2], asking[-1]]
                     if asking
                     else [],
-                )
+                }
             )
         if active and point:
             ranking.append(
@@ -267,7 +271,7 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
                     if item.state == State.AVAILABLE and not v["duplicate"]
                     else None,
                 )
-            if v["opportunity"]:
+            if not rows_only and v["opportunity"]:
                 categories[origin, category].append(v["margin"])
                 factors = [
                     f"Estabilidad {v['stability']}/100",
@@ -298,6 +302,8 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
                         ),
                     }
                 )
+    if rows_only:
+        return {}
     sectors = [
         {"origin": o, "category": c, "count": len(m), "median": median(m)}
         for (o, c), m in categories.items()

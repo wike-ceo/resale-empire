@@ -246,7 +246,7 @@ def rank(row, order):
         if v["days_mean"] is not None
         else None,
         "risk": -len(v["risk"]),
-        "confidence": v["confidence"] != "baja",
+        "confidence": {"alta": 2, "simulada": 1, "baja": 0}[v["confidence"]],
         "sales": v["comparable_count"],
         "probability": v.get("p30"),
         "days": -v["days_mean"] if v["days_mean"] is not None else None,
@@ -263,7 +263,7 @@ def rank(row, order):
     )
 
 
-def overview(db, items, values, stock, now):
+def overview(db, items, values, now):
     best = sorted(
         (k for k, v in values.items() if v["opportunity"]),
         key=lambda k: -values[k]["score"],
@@ -300,11 +300,6 @@ def overview(db, items, values, stock, now):
             }
             for k in best[:5]
         ],
-        "attention": [
-            {"title": s.get("title") or s["item"], "note": s["note"]}
-            for s in stock
-            if not s["sold"] and s["depreciation_risk"] == "alto"
-        ][:3],
     }
 
 

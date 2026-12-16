@@ -83,6 +83,7 @@ def simulate_chronological(
     book = Wallet(cfg.virtual_capital)
     closes = []
     closed_trades = []
+    curve = []
     skipped_unfilled = skipped_strategy = 0
 
     def settle(through):
@@ -91,6 +92,9 @@ def simulate_chronological(
             raw = round(ev.actual_resale * ev.market_shift_mult)
             charge = commission(raw, ev.commission_bps)
             profit = book.sell(unit, raw, charge)
+            curve.append(
+                {"stamp": when.isoformat(), "cash": book.cash, "locked": book.locked}
+            )
             closed_trades.append(
                 {
                     "event_id": unit,
@@ -130,6 +134,13 @@ def simulate_chronological(
             continue
         book.buy(ev.event_id, cat, ev.buy_cost)
         book.repair(ev.event_id, ev.repair_cost)
+        curve.append(
+            {
+                "stamp": ev.available_at.astimezone(UTC).isoformat(),
+                "cash": book.cash,
+                "locked": book.locked,
+            }
+        )
         if (
             ev.actual_days is not None
             and ev.actual_resale is not None
@@ -166,6 +177,8 @@ def simulate_chronological(
         "realized_roi": round(book.realized / cfg.virtual_capital, 4),
         "max_drawdown": book.drawdown,
         "trades": closed_trades,
+        "stock": book.stock,
+        "curve": curve,
     }
 
 

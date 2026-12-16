@@ -242,11 +242,13 @@ def create_app():
         stock_page: Page = 1,
         watch: Annotated[str, Query(max_length=20)] = "",
         filters: Annotated[str, Query(max_length=3000)] = "{}",
+        rows_only: bool = False,
     ):
         try:
             criteria = panel.Filters.model_validate_json(filters)
         except ValueError:
             return problem(422)
+        status = monitor.status()
         return {
             **monitor.store.dashboard(
                 page,
@@ -258,8 +260,9 @@ def create_app():
                 stock_page,
                 watch,
                 criteria,
+                rows_only,
             ),
-            "health": monitor.status(),
+            "health": status,
         }
 
     @app.post("/api/statement")

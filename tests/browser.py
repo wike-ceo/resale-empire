@@ -72,6 +72,7 @@ def exercise(browser, base, token, width):
     page.locator("#favorites").get_by_role("button", name="Quitar favorito").click()
     expect(page.locator("#favorites")).to_contain_text("Usa")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("go('home')")
     page.locator("#toggle").click()
     expect(page.locator("#toggle")).to_have_text("Detener monitor")
     page.locator("#toggle").click()
@@ -95,9 +96,11 @@ def exercise(browser, base, token, width):
     expect(page.locator("#analytics")).to_contain_text("Mejor compra individual")
     expect(forecast).to_contain_text("Mayor margen")
     expect(forecast.locator("meter").first).to_be_visible()
+    page.evaluate("go('system')")
     with page.expect_response(lambda response: "/api/dashboard?" in response.url):
         page.locator("#scan").click()
     expect(page.locator("#scan")).to_be_enabled()
+    page.evaluate("go('opportunities')")
     expect(
         page.locator('article[data-listing="demo-0"] .forecastData meter').first
     ).to_be_visible()

@@ -618,6 +618,7 @@ class Store:
         stock_page=1,
         watch=None,
         filters=None,
+        rows_only=False,
     ):
         with self.connection() as db:
             db.execute("BEGIN")
@@ -625,9 +626,10 @@ class Store:
             account = finance.balance(db)
             items = self.live_items(db)
             values = catalog.analyze(db, items, cfg)
-            products, sectors = catalog.overview(items, values)
-            generated = discovery.candidates(
-                items, values, cfg, account["available"], db
+            generated = (
+                discovery.candidates(items, values, cfg, account["available"], db)
+                if watch or not rows_only
+                else []
             )
             jobs = discovery.watchlist(cfg, generated)
             histories = {
@@ -642,6 +644,8 @@ class Store:
                 }
                 for k, s in jobs.items()
             ]
+            # This also annotates each offer with its price and popularity ranks.
+            products, sectors = catalog.overview(items, values)
             filters = filters or panel.Filters()
             now, saved = panel.prepare(db, items, values, filters, order)
             rows = []
@@ -668,16 +672,7 @@ class Store:
                 cfg,
                 account["available"],
                 {r["item"]["external_id"] for r in selected},
-            )
-            markets = discovery.classify_markets(items, values, db)
-            observed = [m for m in markets if m["origin"] == "observado"]
-            intelligence_report["markets"] = markets[:20]
-            intelligence_report["allocation_preview"] = (
-                discovery.balance_exploration(
-                    observed, exploration_ratio=cfg.exploration / 100
-                )
-                if observed and cfg.exploration
-                else None
+                rows_only=rows_only,
             )
             peers = {}
             for k, v in values.items():
@@ -731,6 +726,18 @@ class Store:
                     ).fetchone()
                     if old:
                         row["value"]["favorites_delta"] = item.favorites - old[0]
+            if rows_only:
+                return {"rows": selected, "total": len(rows)}
+            markets = discovery.classify_markets(items, values, db)
+            observed = [m for m in markets if m["origin"] == "observado"]
+            intelligence_report["markets"] = markets[:20]
+            intelligence_report["allocation_preview"] = (
+                discovery.balance_exploration(
+                    observed, exploration_ratio=cfg.exploration / 100
+                )
+                if observed and cfg.exploration
+                else None
+            )
             alerts = [
                 dict(row)
                 for row in db.execute(
@@ -776,7 +783,7 @@ class Store:
                 c["cooling"] = c["next_try"] > time.time()
 
             return {
-                "summary": panel.overview(db, items, values, stock, now),
+                "summary": panel.overview(db, items, values, now),
                 "performance": performance,
                 "models": calibration.report(db),
                 "analytics": intelligence_report,

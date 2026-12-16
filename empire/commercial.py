@@ -528,6 +528,7 @@ def performance(db, stock, values, cfg):
     closed = []
     total = Counter()
     shadow = defaultdict(list)
+    attention = []
     portfolio = Counter()
     for r in calibration.linked(db):
         unit = r["item"]
@@ -555,6 +556,8 @@ def performance(db, stock, values, cfg):
                 )
             ]
         if not r["sold"]:
+            if info["depreciation_risk"] == "alto" and len(attention) < 3:
+                attention.append({"title": r["title"] or unit, "note": info["note"]})
             portfolio[
                 (
                     r["origin"] or "anterior",
@@ -618,6 +621,7 @@ def performance(db, stock, values, cfg):
         FROM predictions p LEFT JOIN purchases b ON b.prediction=p.seq WHERE p.origin='observado' GROUP BY disposition""")
     )
     return summary(closed) | {
+        "attention": attention,
         "realized_cost": cost,
         "potential_roi": round(100 * total["potential"] / total["potential_basis"], 2)
         if total["potential_basis"]
