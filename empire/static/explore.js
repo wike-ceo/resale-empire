@@ -181,10 +181,18 @@ function offerCard({ item: i, value: v }, expanded) {
     figures,
     node("small", i.state + " · " + (i.condition || "Estado sin datos") + " · Confianza " + v.confidence),
   );
+  if (v.brief) {
+    const b = v.brief;
+    card.append(node("strong", b.verdict), node("small",
+      "Reventa estimada " + money(v.estimate) + " · Gastos previstos " + money(b.expenses) +
+      (v.days_mean == null ? " · Plazo desconocido" : " · Ventas similares en " + v.days_mean.toLocaleString("es-ES") + " días de media")));
+    if (b.gaps.length) card.append(node("small", b.gaps.join(" · ")));
+    card.append(node("small", b.check));
+  }
   if (v.risk.length || v.price_status !== "confirmado")
     card.append(ui("small", "warning", "Precio " + v.price_status + " · " + riskLabel(v)));
   if (layout === "list") tagLine(card, i, v);
-  else card.append(node("small", "Inversión " + money(v.cost) + " · Salida est. " + money(v.estimate)));
+  else if (!v.brief) card.append(node("small", "Inversión " + money(v.cost) + " · Salida est. " + money(v.estimate)));
   if (i.image_url || i.photos?.length) gallery(card, i);
   const actions = ui("div", "controls");
   const detail = action("Analizar", () => detailFor(id));

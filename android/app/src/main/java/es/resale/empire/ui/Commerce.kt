@@ -84,6 +84,8 @@ internal class Desk(
     val sample = if (demo) vm.demoData else Obj()
     val board = if (demo) sample.obj("board") else data.board
 
+    val observing = !demo && board.obj("health").flag("observation")
+
     fun send(
         path: String,
         body: Obj? = null,
@@ -352,6 +354,7 @@ internal fun Commerce(
                                         }
                                     }
                                 }
+                            if (desk.observing) Text("Observación · saldo de prueba · sin compras ni ventas")
                             if (!demo && !online)
                                 Text(
                                     ui.network.ifBlank {

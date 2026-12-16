@@ -351,7 +351,7 @@ function renderShell(data, first) {
   el("bell").replaceChildren(icon("bell"));
   if (data.summary.unread) el("bell").append(ui("b", "badge", Math.min(data.summary.unread, 99)));
   el("effective").textContent = el("range").textContent;
-  el("cashLink").textContent = money(data.capital.available) + " disponibles →";
+  el("cashLink").textContent = data.health.observation ? "Observación · sin operaciones" : money(data.capital.available) + " disponibles →";
   el("disk").textContent =
     "Base de datos local · " +
     (data.summary.db_bytes / 1048576).toFixed(2) +

@@ -741,7 +741,10 @@ class Store:
                     rows.append({"item": item, "value": value})
             rows.sort(key=lambda r: panel.rank(r, order), reverse=True)
             selected = rows[(page - 1) * size : page * size]
+            from .market import brief
+
             for r in selected:
+                r["value"]["brief"] = brief(r["item"], r["value"])
                 r["item"] = r["item"].model_dump(
                     mode="json", exclude={"sales", "seller_ref", "shared_ref"}
                 )

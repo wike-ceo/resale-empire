@@ -15,3 +15,7 @@ En Linux se instalaron dependencias por hash en un entorno nuevo, se comprobó s
 ## 8.4 · Validar configuración Firebase y comprobar el destinatario de Telegram
 
 23 casos de avisos y configuración correctos. Compiló el APK opcional con propiedades de laboratorio. No se hicieron envíos externos. Siguiente 8.5, simplificación comercial.
+
+## 8.5 · Explicar margen, riesgos, plazos y comprobaciones en Android y web
+
+Resumen determinista compartido en tarjetas, capital estimado separado y controles de observación. Kotlin compilado y 32 pruebas de panel, mercado y API correctas. Siguiente 8.6, registrar el periodo y proteger el almacenamiento.

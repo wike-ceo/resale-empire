@@ -228,6 +228,12 @@ async function loadSeries() {
 }
 function renderHome(data) {
   const { capital: c, performance: p, summary: s, limits: l } = data;
+  el("businessBrief").textContent =
+    (data.health.observation ? "Observación · capital de prueba. Compras y ventas bloqueadas. " : "") +
+    (data.health.error ? "Revisa los errores en Sistema. " : "") +
+    (p.potential == null ? "Sin estimación del inventario." :
+      "Beneficio potencial del inventario " + money(p.potential) + ". Aún no se ha ganado.") +
+    " La rentabilidad compara el beneficio con el coste. La rotación indica cuánto tarda en venderse. La confianza refleja la evidencia disponible.";
   showKpis(el("kpis"), [
     [
       "wallet",

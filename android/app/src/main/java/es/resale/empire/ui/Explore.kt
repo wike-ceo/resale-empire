@@ -158,7 +158,7 @@ private fun Balance(d: Desk) {
         contentColor = Color.White,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Capital disponible", style = MaterialTheme.typography.bodyMedium)
+            Text(if (d.observing) "Presupuesto de prueba" else "Capital disponible", style = MaterialTheme.typography.bodyMedium)
             Text(c.money("available"), style = MaterialTheme.typography.headlineLarge)
             val profit = c.num("profit")
             Text(
@@ -208,11 +208,16 @@ private fun HomeSummary(d: Desk) {
     val p = b.obj("performance")
     Panel("Balance comercial") {
         PairLine("Dinero utilizable", b.obj("limits").money("spendable"))
+        PairLine("Invertido en productos", c.money("invested"))
+        PairLine("Pendientes de vender", c.str("open"))
+        PairLine("Ganancia posible del inventario", p.money("potential"))
+        Hint("La ganancia posible es una estimación. Solo cuenta como realizada al vender.")
+        if (!b.obj("health").isNull("error")) Hint("Revisa la conexión y las fuentes en Sistema.")
         Expand("Desglose del capital", d.advanced) {
             PairLine("Inicial", c.money("initial"))
-            PairLine("Invertido", c.money("invested"))
+
             PairLine("Inventario estimado", p.money("market_value"))
-            PairLine("Potencial estimado", p.money("potential"))
+
             PairLine("Rentabilidad", pct(p.opt("roi")))
             Hint("La rentabilidad relaciona el beneficio con el coste de la inversión.")
         }
@@ -757,6 +762,18 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink.onSurfaceVariant,
             )
+            val brief = v.obj("brief")
+            if (!d.advanced || detail) {
+                if (!brief.isNull("verdict")) Text(brief.str("verdict"), style = MaterialTheme.typography.titleMedium)
+                if (!detail) {
+                    PairLine("Reventa estimada", v.money("estimate"))
+                    Hint(if (v.isNull("days_mean")) "Plazo de venta desconocido" else "Ventas similares en " + v.str("days_mean").replace('.', ',') + " días de media")
+                }
+                if (!brief.isNull("expenses")) PairLine("Gastos previstos", brief.money("expenses"))
+                val gaps = brief.tags("gaps").ifEmpty { v.tags("risk") + v.tags("missing") }
+                gaps.take(if (detail) 2 else 1).forEach { Hint(it) }
+                if (!compact || detail) Hint(brief.str("check", "Confirma estado, modelo y gastos de envío."))
+            }
             if (detail || (d.advanced && !compact)) {
                 PairLine("Reventa estimada", v.money("estimate"))
                 val forecast = v.obj("forecast")
@@ -840,6 +857,7 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
                             .joinToString(" · ")
                     )
                     PairLine("Puntuación", v.str("score") + " / 100")
+                    Hint("La puntuación sirve para ordenar ofertas. La confianza resume la calidad de las pruebas. Un intervalo amplio indica más incertidumbre sobre la venta.")
                     val components = v.obj("components")
                     Chart(
                         "Factores de la puntuación",
@@ -908,7 +926,7 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
                             Text(if (discard) "Descartar" else "Reabrir")
                         }
                     }
-                if (!v.flag("owned"))
+                if (!d.observing && !v.flag("owned"))
                     OutlinedButton({
                         s.trade =
                             TradeDraft(

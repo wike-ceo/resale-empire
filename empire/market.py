@@ -282,3 +282,64 @@ def valuation(
             and score >= cfg.min_score
         ),
     }
+
+
+def brief(item, v):
+    """Describe existing evidence. No new score or forecast."""
+    checks = [
+        (
+            ("movil", "telefon", "smartphone"),
+            "Comprueba batería, bloqueo de cuenta y capacidad.",
+        ),
+        (
+            ("informat", "ordenador", "grafica", "portatil"),
+            "Verifica el modelo exacto y pide una prueba de funcionamiento con carga.",
+        ),
+        (("videojuego", "juegos"), "Comprueba plataforma, región y formato físico."),
+        (("consol",), "Verifica versión, mandos y lectura de juegos."),
+        (("herramient",), "Comprueba desgaste, batería y cargador."),
+        (
+            ("electrodom",),
+            "Pide una prueba completa y confirma el coste del transporte.",
+        ),
+        (
+            ("mueble", "mobiliario"),
+            "Mide el producto y confirma el coste de recogida y transporte.",
+        ),
+        (("deport",), "Verifica talla, desgaste y seguridad del material."),
+    ]
+    category = normalize(item.category)
+    check = next(
+        (tip for keys, tip in checks if any(k in category for k in keys)),
+        "Confirma modelo, estado, accesorios y coste de envío.",
+    )
+    if item.state != State.AVAILABLE:
+        verdict = "No consta disponible."
+    elif v.get("owned") or v.get("duplicate"):
+        verdict = "Revisa si ya lo tienes o si el anuncio está repetido."
+    elif v.get("decision") == "discard":
+        verdict = "Has descartado esta oferta."
+    elif not v["affordable"]:
+        verdict = "No encaja con tu presupuesto disponible."
+    elif not v["in_range"]:
+        verdict = "Fuera de los límites que has configurado."
+    elif v["risk"]:
+        verdict = "Hay riesgos que conviene aclarar."
+    elif v["margin"] is None:
+        verdict = "Faltan datos para estimar la ganancia."
+    elif v["margin"] <= 0:
+        verdict = "La reventa estimada no cubriría un beneficio."
+    elif v["opportunity"]:
+        verdict = "Merece la pena investigar. Hay margen estimado tras los gastos."
+    elif v["days_mean"] is None:
+        verdict = "Hay margen estimado, pero se desconoce el plazo de venta."
+    else:
+        verdict = "El margen estimado por sí solo no basta para decidir."
+    return {
+        "verdict": verdict,
+        "check": check,
+        "gaps": (v["risk"] + v["missing"])[:2],
+        "expenses": v["cost"] - item.price + v["deductions"]
+        if v["deductions"] is not None
+        else None,
+    }

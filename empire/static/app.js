@@ -76,7 +76,8 @@ function renderListing(item, evaluation, showHistory) {
   controls.append(favoriteButton(item.external_id, saved));
   photo(controls, item.image_url);
   if (item.url) controls.append(link(item));
-  if (!evaluation.owned && item.state === "disponible")
+  if (evaluation.brief) card.append(node("strong",evaluation.brief.verdict),node("p",evaluation.brief.check));
+  if (!dashboard.health.observation && !evaluation.owned && item.state === "disponible")
     controls.append(
       action("Registrar compra", () =>
         movement(
@@ -596,6 +597,7 @@ function offerPager(total) {
 }
 function renderBusiness(data) {
   const { capital: c, limits, settings, inventory, journal, catalog, sectors, health, queue } = data;
+  for (const id of ["manage","addTrade"]) el(id).disabled = !!health.observation;
   el("balances").replaceChildren(
     ...[
       ["Disponible", c.available],
@@ -724,6 +726,7 @@ function renderBusiness(data) {
 
 let draft;
 function movement(kind, item = "", amount = null, prediction = null) {
+  if (dashboard.health.observation) return;
   const adjust = kind === "adjust";
   el("incidentField").hidden = kind !== "incident";
   el("incident").required = kind === "incident";

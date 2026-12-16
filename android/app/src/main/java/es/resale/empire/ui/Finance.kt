@@ -53,7 +53,7 @@ internal fun LazyListScope.finance(d: Desk, page: Page, units: StockBatch) {
                         listOf("Disponible" to c.num("available"), "Invertido" to c.num("invested")),
                     )
                 }
-                Button({
+                if (!d.observing) Button({
                     d.state.trade = TradeDraft("adjust")
                     d.go(HISTORY)
                 }) {
@@ -71,6 +71,13 @@ private fun Trade(d: Desk) {
     val c = d.board.obj("capital")
     val draft = d.state.trade
     val pending = d.data.pending
+    if (d.observing) {
+        Panel("Solo observación") {
+            Hint("Puedes simular una reventa sin pagar ni cambiar el saldo.")
+            Button({ d.go(LAB) }) { Text("Simular rentabilidad") }
+        }
+        return
+    }
     Panel(if (d.demo) "Ensayo sin asiento" else "Registrar movimiento") {
         if (pending != null) {
             val a = pending.obj("action")

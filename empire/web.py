@@ -278,6 +278,7 @@ def create_app():
         except ValueError:
             return problem(422)
         status = monitor.status()
+        status["observation"] = observe
         return {
             **monitor.store.dashboard(
                 page,
