@@ -117,7 +117,7 @@ function policyInput(key, value, required = true) {
     key === "platform"
       ? { all: "Todas", wallapop: "Wallapop", ebay: "eBay", demo: "Demo" }
       : key === "ai"
-        ? { rules: "Solo reglas", openai: "OpenAI · opcional" }
+        ? { rules: "Solo reglas", providers: "Proveedores autorizados · solo texto", openai: "OpenAI · opcional" }
         : null;
   const input = document.createElement(options ? "select" : "input");
   input.dataset.field = key;
@@ -226,7 +226,7 @@ function renderTracking(data) {
     "/" +
     settings.browse_daily +
     " consultas en 24 h · IA " +
-    (settings.ai === "rules" ? "local" : health.ai_available ? "OpenAI" : "sin clave") +
+    (settings.ai === "rules" ? "local" : health.ai_available ? "configurado" : "sin clave") +
     " · Mes: " +
     ai.calls +
     " llamadas · " +

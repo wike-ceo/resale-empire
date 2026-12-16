@@ -47,6 +47,9 @@ def validated_usage(tokens):
 
 class OpenAI:
     name = "openai/gpt-4o-mini"
+    model = "gpt-4o-mini"
+    endpoint = "https://api.openai.com/v1/chat/completions"
+    json_object = False
 
     def __init__(self, key, transport=None):
         self.key = key
@@ -59,7 +62,7 @@ class OpenAI:
                 {"type": "image_url", "image_url": {"url": photo, "detail": "low"}}
             )
         body = {
-            "model": "gpt-4o-mini",
+            "model": self.model,
             "max_tokens": 300,
             "temperature": 0,
             "messages": [
@@ -78,11 +81,17 @@ class OpenAI:
                 },
             },
         }
+        if self.json_object:
+            body["response_format"] = {"type": "json_object"}
+            body["messages"][0]["content"] += (
+                " Devuelve solo JSON con este esquema: "
+                + json.dumps(Extraction.model_json_schema())
+            )
         async with httpx.AsyncClient(
             transport=self.transport, trust_env=False, timeout=8
         ) as client:
             response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
+                self.endpoint,
                 json=body,
                 headers={"Authorization": "Bearer " + self.key},
             )
@@ -135,6 +144,14 @@ def rules(item):
 def fingerprint(item, photos):
     data = [
         item.origin,
+        item.category,
+        item.price,
+        item.state,
+        item.condition,
+        item.variant,
+        item.model,
+        item.brand,
+        item.defects,
         item.title,
         item.description,
         item.image_url if photos else None,
@@ -171,7 +188,8 @@ class Intelligence:
                 (digest, self.provider.name),
             ).rowcount:
                 return None
-            if stats(db)["reserved"] + cfg.ai_reserve > cfg.ai_budget:
+            reserve = 0 if cfg.ai == "providers" else cfg.ai_reserve
+            if reserve and stats(db)["reserved"] + reserve > cfg.ai_budget:
                 return None
             now = time.time()
             if (
@@ -189,7 +207,7 @@ class Intelligence:
             month = datetime.now(UTC).strftime("%Y-%m")
             seq = db.execute(
                 "INSERT INTO ai_calls(month,digest,stamp,reserve) VALUES(?,?,?,?)",
-                (month, digest, now, cfg.ai_reserve),
+                (month, digest, now, reserve),
             ).lastrowid
             return seq, digest
 
@@ -200,18 +218,26 @@ class Intelligence:
                 ("ok" if fields is not None else "error", tokens, seq),
             )
             if fields is not None:
+                db.execute("DELETE FROM ai_cache WHERE digest=?", (digest,))
+                db.execute(
+                    "DELETE FROM ai_cache WHERE rowid IN (SELECT rowid FROM ai_cache ORDER BY rowid DESC LIMIT -1 OFFSET 1999)"
+                )
                 db.execute(
                     "INSERT OR REPLACE INTO ai_cache(digest,provider,body) VALUES(?,?,?)",
                     (digest, self.provider.name, json.dumps(fields)),
                 )
 
     async def enrich(self, items, cfg, *, live=False):
-        if not self.provider or cfg.ai == "rules" or not cfg.ai_budget:
+        if (
+            not self.provider
+            or cfg.ai == "rules"
+            or (not cfg.ai_budget and cfg.ai != "providers")
+        ):
             return
         count = 0
         for item in sorted(items, key=lambda i: i.created, reverse=True):
             local = rules(item)
-            photo = item.image_url if cfg.ai_photos else None
+            photo = item.image_url if cfg.ai_photos and cfg.ai != "providers" else None
             if (
                 item.state != "disponible"
                 or local["risks"]

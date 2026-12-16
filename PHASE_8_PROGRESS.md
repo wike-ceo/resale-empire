@@ -7,3 +7,7 @@ En Linux se instalaron dependencias por hash en un entorno nuevo, se comprobó s
 ## 8.2 · Validar exportaciones, separar sandbox y reforzar la renovación de eBay
 
 22 pruebas locales de fuentes, mercado y separación correctas. Sin acceso real. La consulta pública de condiciones devolvió HTTP 403. Siguiente 8.3, conectar proveedores solo por consentimiento.
+
+## 8.3 · Controlar proveedores de extracción, cuotas y presupuesto local
+
+24 casos de laboratorio correctos, con transporte simulado, rechazo de mezcla y reserva de coste. No se realizaron inferencias externas. Siguiente 8.4, canales de avisos.

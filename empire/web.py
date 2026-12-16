@@ -16,14 +16,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
-from . import panel, push, statement
+from . import panel, providers, push, statement
 from .adapters import Telegram
 from .alerts import Favorite
 from .calibration import ModelChange
 from .commercial import Decision
 from .domain import Model, Settings
 from .finance import Conflict, Movement
-from .intelligence import Intelligence, OpenAI
+from .intelligence import OpenAI
 from .inventory import InventoryMetaInput
 from .learning import DecisionInput, OutcomeInput, Scope
 from .monitor import Monitor
@@ -84,7 +84,9 @@ def create_app():
     store = Store(database, initial_minimum=1000)
     source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
     api_key = os.environ.get("RESALE_OPENAI_KEY")
-    ai = Intelligence(store, OpenAI(api_key) if api_key else None)
+    ai = providers.Selective(
+        store, providers.configured(store), OpenAI(api_key) if api_key else None
+    )
     transport = notifier = None
     if os.environ.get("RESALE_TELEGRAM_ENABLED") == "1":
         transport = httpx.AsyncHTTPTransport(trust_env=False)

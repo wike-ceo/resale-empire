@@ -218,7 +218,7 @@ class Settings(Model):
     candidates: Annotated[int, Field(strict=True, ge=1, le=20)] = 6
     browse_daily: Annotated[int, Field(strict=True, ge=1, le=5000)] = 1000
     browse_interval: Annotated[int, Field(strict=True, ge=20, le=86400)] = 120
-    ai: Literal["rules", "openai"] = "rules"
+    ai: Literal["rules", "openai", "providers"] = "rules"
     ai_photos: bool = Field(default=False, strict=True)
     ai_budget: Money = 0
     ai_reserve: Money = Field(default=5, gt=0)
