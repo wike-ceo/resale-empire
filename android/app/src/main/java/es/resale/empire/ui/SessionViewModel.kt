@@ -189,9 +189,26 @@ class SessionViewModel(
         withContext(io){repo.clearCache()}
         mutable.update{it.copy(link=Link.PAUSED,network="",message="Caché vaciada. Actualiza para volver a sincronizar.")}
     }
+    internal fun commitMovement(id:String,request:Obj,retry:Boolean=false)=perform {
+        check(ui.value.screen==Screen.ACTIVE && ui.value.link==Link.CURRENT && !ui.value.hidden)
+        val current=repo.current
+        check(current.session?.id==id && current.session.feedOnly==false)
+        check(System.currentTimeMillis()-current.updated in 0L..120000L)
+        if(retry)check(current.pending===request)
+        else {
+            check(current.pending==null)
+            check(current.board.obj("capital").integer("revision")==request.integer("revision"))
+        }
+        try {
+            withContext(io){repo.submit(id,request)}
+            explorer.trade=null
+            notice("Movimiento confirmado. Actualizando el libro.")
+        } finally { reconnect() }
+    }
     fun reconcile()=perform {
         val id=requireNotNull(repo.current.session).id
         if(withContext(io){repo.reconcile(id)}){
+            explorer.trade=null
             notice("El servidor confirmó el asiento. Actualizando la copia local.")
             reconnect()
         }else notice("Sin acuse confirmado. Comprueba el diario antes de tomar otra decisión.")

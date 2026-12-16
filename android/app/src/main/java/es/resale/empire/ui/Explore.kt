@@ -29,6 +29,7 @@ internal class Explorer {
     var compare by mutableStateOf(false)
     val stars=mutableStateMapOf<String,Boolean>()
     var photos by mutableStateOf(false)
+    var trade by mutableStateOf<TradeDraft?>(null)
     var simulation by mutableStateOf<Obj?>(null)
 }
 
@@ -298,6 +299,7 @@ internal fun LazyListScope.offers(d:Desk,page:Page){
                     "previous" to v.num("previous_review"),"reason" to reason,"kind" to if(discard)"discard" else "reopen"),"POST")},
                     enabled=d.canWrite && reason.trim().length>=3){Text(if(discard)"Descartar" else "Reabrir")}
             }
+            if(!v.flag("owned"))OutlinedButton({s.trade=TradeDraft("buy",id,i.str("title"),i.num("price"),v.num("prediction"));d.go(HISTORY)}){Text("Registrar compra")}
             Button({s.simulation=r;d.go(LAB)}){Text("Simular rentabilidad")}
         }
     }
