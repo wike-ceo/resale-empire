@@ -21,14 +21,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.resale.empire.R
-import es.resale.empire.data.Snapshot
 import es.resale.empire.alerts.alertScope
+import es.resale.empire.data.Snapshot
 import es.resale.empire.data.lookup
-import kotlinx.coroutines.CancellationException
 import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
 import es.resale.empire.security.WindowPolicy
 import es.resale.empire.sync.Link
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 internal val day =
@@ -198,33 +198,48 @@ internal fun Commerce(
         if (page == OFFERS || page == STARS) lists.getValue(page).scrollToItem(0)
     }
     val route by vm.alertRoute.collectAsState()
-    LaunchedEffect(route,ui.hidden,data.session?.id){
-        val target=route?:return@LaunchedEffect
-        val session=data.session?:return@LaunchedEffect
-        if(demo || target.scope!=session.alertScope()){vm.openAlert(null);return@LaunchedEffect}
-        val event=data.notices.find{it.num("id")==target.event}
-        val destination=when{
-            target.event<0->SYSTEM
-            event?.str("kind") in setOf("aging","depreciation")->STOCK
-            event?.str("kind")=="market"->MARKETS
-            else->INBOX
+    LaunchedEffect(route, ui.hidden, data.session?.id) {
+        val target = route ?: return@LaunchedEffect
+        val session = data.session ?: return@LaunchedEffect
+        if (demo || target.scope != session.alertScope()) {
+            vm.openAlert(null)
+            return@LaunchedEffect
         }
-        path=listOf(destination.name)
-        if(ui.hidden)return@LaunchedEffect
-        state.inboxQuery.value=""
-        state.inboxKind.value=""
-        state.unreadOnly.value=false
+        val event = data.notices.find { it.num("id") == target.event }
+        val destination =
+            when {
+                target.event < 0 -> SYSTEM
+                event?.str("kind") in setOf("aging", "depreciation") -> STOCK
+                event?.str("kind") == "market" -> MARKETS
+                else -> INBOX
+            }
+        path = listOf(destination.name)
+        if (ui.hidden) return@LaunchedEffect
+        state.inboxQuery.value = ""
+        state.inboxKind.value = ""
+        state.unreadOnly.value = false
         lists.getValue(destination).scrollToItem(0)
-        val item=event?.str("item","").orEmpty()
-        if(destination==INBOX && es.resale.empire.domain.key(item)){
-            var row=data.board.rows("rows").find{it.idKey==item}
-            if(row==null && online)try{
-                row=vm.read(session.id){lookup(listOf(item)).firstOrNull()}
-            }catch(e:CancellationException){throw e}catch(_:Exception){vm.notice("Consulta el aviso. La ficha no está disponible.")}
-            if(row!=null && path.last()==INBOX.name){
-                state.compare=false
-                state.detail=row
-                path=listOf(INBOX.name,OFFERS.name)
+        val item = event?.str("item", "").orEmpty()
+        if (destination == STOCK) {
+            state.stockPage = 1
+            state.stockMode.value = "Todas"
+            state.stockQuery.value = item
+            state.openUnits[item] = true
+        }
+        if (destination == INBOX && es.resale.empire.domain.key(item)) {
+            var row = data.board.rows("rows").find { it.idKey == item }
+            if (row == null && online)
+                try {
+                    row = vm.read(session.id) { lookup(listOf(item)).firstOrNull() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    vm.notice("Consulta el aviso. La ficha no está disponible.")
+                }
+            if (row != null && path.last() == INBOX.name) {
+                state.compare = false
+                state.detail = row
+                path = listOf(INBOX.name, OFFERS.name)
             }
         }
         vm.openAlert(null)
@@ -236,7 +251,7 @@ internal fun Commerce(
         val results =
             if ((demo || !ui.hidden) && page in listOf(OFFERS, STARS)) catalogState(desk, page)
             else null
-        val units = if (page == STOCK && (demo || !ui.hidden)) inventoryPage(desk) else emptyList()
+        val units = if (page == STOCK && (demo || !ui.hidden)) inventoryPage(desk) else StockBatch()
         val compact = maxWidth < 500.dp
         val short = stringArrayResource(R.array.compact_destinations)
         Row {

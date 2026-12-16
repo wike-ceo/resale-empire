@@ -658,6 +658,35 @@ class Store:
                 (stamp, elapsed, int(failed)),
             )
 
+    def stock_page(self, query):
+        """Filter before LIMIT. Reuse the dashboard valuation and unit details."""
+        with self.connection() as db:
+            db.execute("BEGIN")
+            page = list(
+                finance.inventory(
+                    db,
+                    query.page,
+                    query.size,
+                    term=query.term,
+                    mode=query.mode,
+                    extra=True,
+                )
+            )
+            stock = page[: query.size]
+            if stock:
+                cfg = self.settings(db)
+                items = self.live_items(db)
+                values = catalog.analyze(db, items, cfg)
+                visible = {r["item"]: r for r in stock}
+                now = datetime.now(UTC)
+                for r in calibration.linked(db):
+                    key = r["item"]
+                    if key in visible:
+                        info = commercial.stock_plan(r, values.get(key), cfg, now)
+                        commercial.attach_unit(db, visible[key], r, info)
+                panel.add_steps(db, stock, items)
+            return {"inventory": stock, "more": len(page) > query.size}
+
     def dashboard(
         self,
         page=1,
@@ -801,7 +830,8 @@ class Store:
                 commercial.attach(db, alert)
                 if alert["detail"]:
                     alert["detail"] = json.loads(alert["detail"])
-            stock = list(finance.inventory(db, stock_page, size))
+            batch = list(finance.inventory(db, stock_page, size, extra=True))
+            stock = batch[:size]
             performance = commercial.performance(db, stock, values, cfg)
             favorites = [
                 dict(r)
@@ -869,6 +899,7 @@ class Store:
                 "capital": account,
                 "limits": finance.limits(cfg, account["available"]),
                 "inventory": stock,
+                "inventory_more": len(batch) > size,
                 "journal": [
                     dict(r)
                     for r in db.execute(

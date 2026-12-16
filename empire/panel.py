@@ -330,6 +330,13 @@ def favorites_detail(db, rows, items, values):
         )
 
 
+class StockPage(Model):
+    term: Short = ""
+    mode: Literal["all", "open", "sold"] = "all"
+    page: int = Field(default=1, ge=1, le=1_000_000, strict=True)
+    size: int = Field(default=24, ge=1, le=100, strict=True)
+
+
 class Inbox(Model):
     kind: Short = ""
     text: Short = ""

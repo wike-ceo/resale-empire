@@ -182,10 +182,15 @@ class SessionTest {
         }
         record("buy",5000)
         val stock=admin.current.board.rows("inventory").first()
+        val page=api.post("stock-page",json("mode" to "open","term" to key))
+        assertEquals(key,page.rows("inventory").single().str("item"))
+        assertFalse(page.flag("more"))
+        assertEquals(1L,api.post("statement",json("term" to key,"kind" to "buy")).integer("count"))
         api.exchange("stock-stage","PUT",json("item" to key,"stage" to "publicado",
             "previous" to stock.integer("step_id"),"revision" to admin.current.board.obj("capital").integer("revision")))
         record("expense",100)
         record("sell",6500)
+        assertEquals(key,api.post("stock-page",json("mode" to "sold")).rows("inventory").single().str("item"))
         record("return",6500)
         assertEquals(14900L,admin.current.board.obj("capital").integer("available"))
         assertEquals(5L,api.post("statement",json()).integer("count"))

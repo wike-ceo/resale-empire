@@ -166,6 +166,7 @@ def create_app():
                     "/api/movements",
                     "/api/movements/check",
                     "/api/statement",
+                    "/api/stock-page",
                     "/api/inbox",
                     "/api/outcomes",
                     "/api/inventory/meta",
@@ -273,6 +274,10 @@ def create_app():
             ),
             "health": status,
         }
+
+    @app.post("/api/stock-page")
+    def stock_page(query: panel.StockPage):
+        return store.stock_page(query)
 
     @app.post("/api/statement")
     def ledger(query: statement.Report):

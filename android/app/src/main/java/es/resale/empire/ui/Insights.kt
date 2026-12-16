@@ -333,16 +333,26 @@ private fun Inbox(d: Desk) {
     var term by d.state.inboxQuery
     var unread by d.state.unreadOnly
     var kind by d.state.inboxKind
-    var before by remember(term, unread,kind) { mutableStateOf<Long?>(null) }
+    var before by remember(term, unread, kind) { mutableStateOf<Long?>(null) }
     var msg by
-        remember(before, term, unread,kind, d.data.updated, d.online) { mutableStateOf<Obj?>(null) }
-    LaunchedEffect(before, term, unread,kind, d.data.updated, d.online) {
+        remember(before, term, unread, kind, d.data.updated, d.online) {
+            mutableStateOf<Obj?>(null)
+        }
+    LaunchedEffect(before, term, unread, kind, d.data.updated, d.online) {
         if (d.online)
             try {
                 kotlinx.coroutines.delay(300)
                 msg =
                     d.vm.read(d.data.session!!.id) {
-                        post("inbox", json("before" to before, "text" to term, "unread" to unread,"kind" to kind))
+                        post(
+                            "inbox",
+                            json(
+                                "before" to before,
+                                "text" to term,
+                                "unread" to unread,
+                                "kind" to kind,
+                            ),
+                        )
                     }
             } catch (e: CancellationException) {
                 throw e
@@ -354,15 +364,29 @@ private fun Inbox(d: Desk) {
         if (d.demo) d.sample.obj("feed").rows("items") else msg?.rows("items") ?: d.data.notices
     fun seen(row: Obj) = if (d.demo) d.state.seen[row.num("id")] ?: false else row.num("seen") == 1L
     val filtered =
-        rows.filter {
-            (kind.isEmpty() || it.str("kind")==kind) && (!unread || !seen(it)) &&
-                (it.obj("body").str("product") + it.obj("body").str("reason")).contains(term, true)
-        }
+        if (msg != null) rows
+        else
+            rows.filter {
+                (kind.isEmpty() || it.str("kind") == kind) &&
+                    (!unread || !seen(it)) &&
+                    (it.obj("body").str("product") + it.obj("body").str("reason")).contains(
+                        term,
+                        true,
+                    )
+            }
     Column(verticalArrangement = gap) {
-        val kinds=mapOf("" to "Todos") + es.resale.empire.alerts.AlertPrefs.kinds.filterKeys{it!="system"}
-        Hint(if(d.demo)"Ejemplos locales" else if(d.online)"Sincronizado · "+stamp(d.data.updated) else "Historial local · "+stamp(d.data.updated))
-        TextButton({d.go(SETTINGS)}){Text("Preferencias de notificación")}
-        Choices(kinds.values.toList(),kinds.getValue(kind)){label->kind=kinds.entries.first{it.value==label}.key}
+        val kinds =
+            mapOf("" to "Todos") +
+                es.resale.empire.alerts.AlertPrefs.kinds.filterKeys { it != "system" }
+        Hint(
+            if (d.demo) "Ejemplos locales"
+            else if (d.online && msg != null) "Sincronizado · " + stamp(d.data.updated)
+            else "Historial local · " + stamp(d.data.updated)
+        )
+        TextButton({ d.go(SETTINGS) }) { Text("Preferencias de notificación") }
+        Choices(kinds.values.toList(), kinds.getValue(kind)) { label ->
+            kind = kinds.entries.first { it.value == label }.key
+        }
         Field("Buscar aviso", term) { term = it }
         FilterChip(
             unread,
@@ -503,9 +527,10 @@ private fun Preferences(d: Desk) {
     val toggles = remember(digest, base.toString()) { mutableStateMapOf<String, Boolean>() }
     var category by remember { mutableStateOf("") }
     var limit by remember(category) { mutableStateOf("") }
-    var roi by remember(digest){mutableStateOf(inputMoney(base.num("min_roi_bps")))}
-    var change by remember(digest){mutableStateOf(base.str("price_change_pct","1"))}
-    var categories by remember(digest){mutableStateOf(base.tags("categories").joinToString(", "))}
+    var roi by remember(digest) { mutableStateOf(inputMoney(base.num("min_roi_bps"))) }
+    var change by remember(digest) { mutableStateOf(base.str("price_change_pct", "1")) }
+    var categories by
+        remember(digest) { mutableStateOf(base.tags("categories").joinToString(", ")) }
     Panel("Preferencias comerciales") {
         if (d.demo) Text("Ensayo temporal. Los ejemplos no se recalculan.")
         Field("Precio mínimo €", edits["minimum"] ?: inputMoney(base.num("minimum"))) {
@@ -523,10 +548,12 @@ private fun Preferences(d: Desk) {
             if (category.isNotBlank()) Field("Presupuesto de categoría €", limit) { limit = it }
         }
         Expand("Preferencias de avisos", d.advanced) {
-            Hint("Estos criterios afectan al servidor y a todas las búsquedas. Los filtros del teléfono solo cambian los avisos locales.")
-            Field("Rentabilidad mínima %",roi){roi=it}
-            Field("Cambio de precio mínimo %",change){change=it}
-            Field("Categorías separadas por comas",categories){categories=it}
+            Hint(
+                "Estos criterios afectan al servidor y a todas las búsquedas. Los filtros del teléfono solo cambian los avisos locales."
+            )
+            Field("Rentabilidad mínima %", roi) { roi = it }
+            Field("Cambio de precio mínimo %", change) { change = it }
+            Field("Categorías separadas por comas", categories) { categories = it }
             alerts.forEach { (k, l) ->
                 if (base.opt(k) is Boolean)
                     Row(full, verticalAlignment = Alignment.CenterVertically) {
@@ -536,13 +563,22 @@ private fun Preferences(d: Desk) {
             }
         }
         val valid =
-            (cents(roi)?:-1) in 0L..1000000L && (change.toIntOrNull()?:0) in 1..100 && edits.values.all { cents(it) != null } && (category.isBlank() || cents(limit) != null)
+            (cents(roi) ?: -1) in 0L..1000000L &&
+                (change.toIntOrNull() ?: 0) in 1..100 &&
+                edits.values.all { cents(it) != null } &&
+                (category.isBlank() || cents(limit) != null)
         if (!valid) Text("Revisa los importes.")
         Button(
             {
                 val cfg = base.copyJson()
-                cfg.put("min_roi_bps",cents(roi)).put("price_change_pct",change.toInt())
-                if(categories!=base.tags("categories").joinToString(", "))cfg.put("categories",JSONArray(categories.split(',').map{it.trim()}.filter{it.isNotBlank()}))
+                cfg.put("min_roi_bps", cents(roi)).put("price_change_pct", change.toInt())
+                if (categories != base.tags("categories").joinToString(", "))
+                    cfg.put(
+                        "categories",
+                        JSONArray(
+                            categories.split(',').map { it.trim() }.filter { it.isNotBlank() }
+                        ),
+                    )
                 edits.forEach { (k, v) -> cfg.put(k, cents(v)) }
                 toggles.forEach { (k, v) -> cfg.put(k, v) }
                 if (category.isNotBlank()) {

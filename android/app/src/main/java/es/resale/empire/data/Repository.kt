@@ -71,6 +71,7 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
     suspend fun clearCache()=mutex.withLock {
         disk.write("snapshot",null)
         saveFeed(emptyList(),current.cursor)
+        onClear()
         mutable.value=current.copy(board=Obj(),updated=0)
     }
     private fun saveFeed(items:List<Obj>,cursor:Long){

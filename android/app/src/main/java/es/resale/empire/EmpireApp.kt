@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import es.resale.empire.data.*
 import coil.*
+import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
 
 val Context.preferences by preferencesDataStore("interface")
@@ -25,10 +26,11 @@ object Options {
 }
 
 class EmpireApp:Application(),ImageLoaderFactory {
+    private val photos by lazy {MemoryCache.Builder(this).maxSizeBytes(16*1024*1024).build()}
     val alerts by lazy { es.resale.empire.alerts.NativeAlerts(this) }
     val repo by lazy { Repository(Vault(this)).also{
         it.onEvents=alerts::deliver
-        it.onClear=alerts::clear
+        it.onClear={alerts.clear();photos.clear()}
         it.onHealth=alerts::health
         it.onIssue=alerts::issue
         it.onRead=alerts::cancel
@@ -36,5 +38,5 @@ class EmpireApp:Application(),ImageLoaderFactory {
     } }
     override fun newImageLoader()=ImageLoader.Builder(this)
         .okHttpClient(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build())
-        .diskCache(null).build()
+        .memoryCache(photos).diskCache(null).build()
 }

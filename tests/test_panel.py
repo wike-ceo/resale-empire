@@ -37,6 +37,43 @@ class Panel(unittest.TestCase):
         with self.store.connection() as db:
             return statement.report(db, statement.Report(**params))
 
+    def test_global_inventory_and_journal(self):
+        for i in range(26):
+            self.store.movement(op(i, "buy", 100, f"manual-{i:02}"))
+        self.store.movement(op(26, "sell", 110, "manual-00"))
+        query = panel.StockPage
+        first = self.store.stock_page(query())
+        self.assertEqual(len(first["inventory"]), 24)
+        self.assertTrue(first["more"])
+        matches = self.store.stock_page(query(term="MANUAL 00", mode="sold"))
+        self.assertEqual([r["item"] for r in matches["inventory"]], ["manual-00"])
+        self.assertEqual(matches["inventory"][0]["profit"], 10)
+        self.assertFalse(matches["more"])
+        self.assertFalse(
+            self.store.stock_page(query(term="manual-00", mode="open"))["inventory"]
+        )
+        second = self.store.stock_page(query(page=2, mode="open"))
+        self.assertEqual(len(second["inventory"]), 1)
+        self.assertFalse(second["more"])
+        self.assertEqual(
+            self.ledger(term="MANUAL 00", size=1, page=2)["rows"][0]["kind"], "buy"
+        )
+        self.assertEqual(self.ledger(kind="sell")["count"], 1)
+        board = self.store.dashboard()
+        for actual, expected in zip(
+            first["inventory"], board["inventory"], strict=True
+        ):
+            for field in (
+                "item",
+                "cost",
+                "title",
+                "events",
+                "step_id",
+                "break_even",
+                "potential",
+            ):
+                self.assertEqual(actual[field], expected[field])
+
     def test_return_and_resale(self):
         for rev, (action, n) in enumerate(
             [
@@ -288,6 +325,7 @@ class PanelHTTP(unittest.IsolatedAsyncioTestCase):
     async def test_boundaries(self):
         for method, path in [
             ("POST", "statement"),
+            ("POST", "stock-page"),
             ("POST", "inbox"),
             ("PUT", "stock-stage"),
             ("PUT", "read"),

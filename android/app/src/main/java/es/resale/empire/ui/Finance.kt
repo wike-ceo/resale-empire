@@ -11,6 +11,7 @@ import es.resale.empire.domain.*
 import es.resale.empire.domain.Page.*
 import es.resale.empire.security.WindowPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 internal data class TradeDraft(
     val kind: String,
@@ -21,7 +22,7 @@ internal data class TradeDraft(
     val cost: Long? = null,
 )
 
-internal fun LazyListScope.finance(d: Desk, page: Page, units: List<Obj>) {
+internal fun LazyListScope.finance(d: Desk, page: Page, units: StockBatch) {
     if (page == STOCK) {
         inventory(d, units)
         return
@@ -245,22 +246,61 @@ private fun Trade(d: Desk) {
 
 @Composable
 private fun Journal(d: Desk, page: Page) {
-    var n by remember { mutableIntStateOf(1) }
-    var ledger by remember(d.data.updated, n, d.online) { mutableStateOf(d.sample.obj("ledger")) }
-    LaunchedEffect(d.online, d.data.updated, n) {
+    var term by d.state.journalQuery
+    var kind by d.state.journalKind
+    var n by remember(term, kind, d.online) { mutableIntStateOf(1) }
+    var through by remember(term, kind, d.online, d.data.updated) { mutableStateOf<Long?>(null) }
+    var ledger by
+        remember(d.data.updated, n, d.online, term, kind) {
+            mutableStateOf(if (d.demo) d.sample.obj("ledger") else Obj())
+        }
+    var error by remember(d.data.updated, n, d.online, term, kind) { mutableStateOf("") }
+    LaunchedEffect(d.online, d.data.updated, n, term, kind) {
         if (d.online)
             try {
-                ledger =
+                delay(300)
+                val snapshot =
                     d.vm.read(d.data.session!!.id) {
-                        post("statement", json("size" to 100, "page" to n))
+                        post(
+                            "statement",
+                            json(
+                                "size" to 50,
+                                "page" to n,
+                                "term" to term.trim(),
+                                "kind" to kind,
+                                "through" to through,
+                            ),
+                        )
                     }
+                if (!snapshot.has("rows") || !snapshot.has("count")) throw ContractError()
+                through = snapshot.num("through")?.takeIf { it > 0 }
+                ledger = snapshot
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                d.vm.notice(failureReason(e))
+                error = failureReason(e)
             }
     }
     Panel("Diario financiero") {
+        Field(if (d.online) "Buscar en todo el diario" else "Buscar en la copia local", term) {
+            term = it
+        }
+        val kinds = mapOf("" to "Todos") + actions
+        Choices(kinds.values.toList(), kinds.getValue(kind)) { name ->
+            kind = kinds.entries.first { it.value == name }.key
+        }
+        if (error.isNotBlank()) {
+            Hint(error)
+            return@Panel
+        }
+        if (d.online && !ledger.has("rows")) {
+            LinearProgressIndicator(full)
+            return@Panel
+        }
+        if (d.online) Hint("Movimientos encontrados · " + ledger.str("count"))
+        if (!d.online && !d.demo) Hint("Solo se consulta el historial guardado.")
+        if (d.demo && (term.isNotBlank() || kind.isNotBlank()))
+            Hint("Totales de la muestra completa")
         if (ledger.has("series")) {
             PairLine("Ingresos", ledger.money("income"))
             PairLine("Gastos", ledger.money("spending"))
@@ -277,13 +317,14 @@ private fun Journal(d: Desk, page: Page) {
                 }
             }
         } else Text("Resumen de la última sincronización")
-        var term by d.state.journalQuery
-        Field("Buscar en esta página", term) { term = it }
+        val entries = if (ledger.has("rows")) ledger.rows("rows") else d.board.rows("journal")
         val rows =
-            (if (ledger.has("rows")) ledger.rows("rows") else d.board.rows("journal")).filter {
-                (it.str("title", "") + " " + it.str("item", "") + " " + actions[it.str("kind")])
-                    .contains(term, true)
-            }
+            if (d.online) entries
+            else
+                entries.filter {
+                    (kind.isEmpty() || it.str("kind") == kind) &&
+                        (it.str("title", "") + " " + it.str("item", "")).contains(term.trim(), true)
+                }
         if (rows.isEmpty()) Empty()
         var all by remember(term, n, d.advanced) { mutableStateOf(d.advanced) }
         (if (all) rows else rows.take(5)).forEach {
@@ -305,34 +346,65 @@ private fun Journal(d: Desk, page: Page) {
         if (d.online)
             Strip {
                 OutlinedButton({ n-- }, enabled = n > 1) { Text("Anterior") }
-                OutlinedButton({ n++ }, enabled = n * 100L < (ledger.num("count") ?: 0)) {
+                OutlinedButton({ n++ }, enabled = n * 50L < (ledger.num("count") ?: 0)) {
                     Text("Siguiente")
                 }
             }
     }
 }
 
+internal data class StockBatch(
+    val rows: List<Obj> = emptyList(),
+    val more: Boolean = false,
+    val loading: Boolean = false,
+    val error: String = "",
+)
+
 @Composable
-internal fun inventoryPage(d: Desk): List<Obj> {
-    val n = if (d.online) d.state.stockPage else 1
-    var units by
-        remember(n, d.data.updated, d.online) {
-            mutableStateOf(if (n == 1) d.board.rows("inventory") else emptyList())
-        }
-    LaunchedEffect(n, d.online, d.data.updated) {
-        if (n > 1 && d.online)
-            try {
-                units =
-                    d.vm.read(d.data.session!!.id) {
-                        get("dashboard", mapOf("stock_page" to n.toString())).rows("inventory")
-                    }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                d.vm.notice(failureReason(e))
+internal fun inventoryPage(d: Desk): StockBatch {
+    val n = d.state.stockPage
+    val term = d.state.stockQuery.value.trim()
+    val mode = d.state.stockMode.value
+    val cached = d.board.rows("inventory")
+    if (!d.online)
+        return StockBatch(
+            cached.filter {
+                (it.str("title", "") + " " + it.str("item", "")).contains(term, true) &&
+                    (mode == "Todas" || (mode == "Abiertas") == it.isNull("sold"))
             }
+        )
+    if (n == 1 && term.isBlank() && mode == "Todas" && d.board.has("inventory_more"))
+        return StockBatch(cached, d.board.flag("inventory_more"))
+    var result by
+        remember(n, term, mode, d.data.updated) { mutableStateOf(StockBatch(loading = true)) }
+    LaunchedEffect(n, term, mode, d.data.updated) {
+        try {
+            delay(300)
+            val state =
+                when (mode) {
+                    "Abiertas" -> "open"
+                    "Vendidas" -> "sold"
+                    else -> "all"
+                }
+            val response =
+                d.vm.read(d.data.session!!.id) {
+                    post("stock-page", json("term" to term, "mode" to state, "page" to n))
+                }
+            val rows = response.rows("inventory")
+            if (
+                !response.has("inventory") ||
+                    rows.size > 24 ||
+                    rows.map { it.str("item") }.distinct().size != rows.size
+            )
+                throw ContractError()
+            result = StockBatch(rows, response.flag("more"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = StockBatch(error = failureReason(e))
+        }
     }
-    return units
+    return result
 }
 
 private fun days(value: Number?) =
@@ -342,19 +414,22 @@ private fun days(value: Number?) =
         else -> "${value.toLong()} días"
     }
 
-private fun LazyListScope.inventory(d: Desk, units: List<Obj>) {
+private fun LazyListScope.inventory(d: Desk, units: StockBatch) {
     var term by d.state.stockQuery
     var mode by d.state.stockMode
     var n by d.state::stockPage
-    val filtered =
-        units.filter {
-            it.str("title").contains(term, true) &&
-                (mode == "Todas" || (mode == "Abiertas") == it.isNull("sold"))
-        }
+    val filtered = units.rows
     item {
         Panel("Cartera · " + filtered.size) {
-            Field("Buscar en inventario", term) { term = it }
-            Choices(listOf("Todas", "Abiertas", "Vendidas"), mode) { mode = it }
+            Field("Buscar en inventario", term) {
+                n = 1
+                term = it
+            }
+            Hint(if (d.online) "Búsqueda en todo el inventario" else "Búsqueda en la copia local")
+            Choices(listOf("Todas", "Abiertas", "Vendidas"), mode) {
+                n = 1
+                mode = it
+            }
             Expand("Tiempo en inventario", d.advanced) {
                 Chart("Días en inventario", filtered.map { it.str("title") to it.num("days") }) {
                     days(it)
@@ -364,11 +439,13 @@ private fun LazyListScope.inventory(d: Desk, units: List<Obj>) {
                 Strip {
                     OutlinedButton({ n-- }, enabled = n > 1) { Text("Anterior") }
                     Text("Página $n")
-                    OutlinedButton({ n++ }, enabled = units.size >= 24) { Text("Siguiente") }
+                    OutlinedButton({ n++ }, enabled = units.more) { Text("Siguiente") }
                 }
         }
     }
-    if (filtered.isEmpty()) item { Empty() }
+    if (units.loading) item { LinearProgressIndicator(full) }
+    else if (units.error.isNotBlank()) item { Hint(units.error) }
+    else if (filtered.isEmpty()) item { Empty() }
     items(filtered, key = { it.str("item") }) { u -> UnitCard(d, u) }
 }
 

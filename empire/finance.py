@@ -186,12 +186,22 @@ def apply(db: sqlite3.Connection, operation: Movement):
     return balance(db)
 
 
-def inventory(db, page, size):
+def inventory(db, page, size, *, term="", mode="all", extra=False):
+    from .market import normalize
+
+    db.create_function("fold", 1, normalize, deterministic=True)
+    needle = normalize(term)
     for row in db.execute(
         """SELECT i.*, json_extract(l.body,'$.title') AS title,
         json_extract(l.body,'$.origin') AS origin FROM inventory i
-        LEFT JOIN listings l ON i.item=l.id ORDER BY sold IS NULL DESC,bought DESC,item LIMIT ? OFFSET ?""",
-        (size, (page - 1) * size),
+        LEFT JOIN listings l ON i.item=l.id
+        LEFT JOIN inventory_meta m ON m.item=i.item
+        LEFT JOIN purchases p ON p.item=i.item
+        WHERE (?='all' OR (?='open' AND i.sold IS NULL) OR (?='sold' AND i.sold IS NOT NULL))
+        AND (?='' OR instr(fold(i.item || ' ' || coalesce(m.title,'') || ' ' ||
+        coalesce(p.title,'') || ' ' || coalesce(json_extract(l.body,'$.title'),'')),?))
+        ORDER BY i.sold IS NULL DESC,i.bought DESC,i.item LIMIT ? OFFSET ?""",
+        (mode, mode, mode, needle, needle, size + int(extra), (page - 1) * size),
     ):
         data = dict(row)
         end = datetime.fromisoformat(row["sold"]) if row["sold"] else datetime.now(UTC)

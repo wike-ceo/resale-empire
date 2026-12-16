@@ -521,6 +521,31 @@ def errors(r, age):
     }
 
 
+def attach_unit(db, target, r, info):
+    unit = r["item"]
+    target.update(
+        info,
+        category=r["identity"][1] if r["identity"] else r["declared_category"],
+        platform=r["platform"] or r["declared_platform"],
+    )
+    if r["origin"]:
+        target.update(title=r["title"], origin=r["origin"])
+    target["marks"] = [
+        dict(x)
+        for x in db.execute(
+            "SELECT day,estimate FROM marks WHERE item=? ORDER BY day DESC LIMIT 30",
+            (unit,),
+        )
+    ][::-1]
+    target["events"] = [
+        dict(x)
+        for x in db.execute(
+            """SELECT kind,amount,stamp,json_extract(payload,'$.action.note') note FROM journal WHERE item=? ORDER BY seq DESC LIMIT 20""",
+            (unit,),
+        )
+    ]
+
+
 def performance(db, stock, values, cfg):
     now = datetime.now(UTC)
     visible = {s["item"]: s for s in stock}
@@ -534,27 +559,7 @@ def performance(db, stock, values, cfg):
         unit = r["item"]
         info = stock_plan(r, values.get(unit), cfg, now)
         if unit in visible:
-            visible[unit].update(
-                info,
-                category=r["identity"][1] if r["identity"] else r["declared_category"],
-                platform=r["platform"] or r["declared_platform"],
-            )
-            if r["origin"]:
-                visible[unit].update(title=r["title"], origin=r["origin"])
-            visible[unit]["marks"] = [
-                dict(x)
-                for x in db.execute(
-                    "SELECT day,estimate FROM marks WHERE item=? ORDER BY day DESC LIMIT 30",
-                    (unit,),
-                )
-            ][::-1]
-            visible[unit]["events"] = [
-                dict(x)
-                for x in db.execute(
-                    """SELECT kind,amount,stamp,json_extract(payload,'$.action.note') note FROM journal WHERE item=? ORDER BY seq DESC LIMIT 20""",
-                    (unit,),
-                )
-            ]
+            attach_unit(db, visible[unit], r, info)
         if not r["sold"]:
             if info["depreciation_risk"] == "alto" and len(attention) < 3:
                 attention.append({"title": r["title"] or unit, "note": info["note"]})

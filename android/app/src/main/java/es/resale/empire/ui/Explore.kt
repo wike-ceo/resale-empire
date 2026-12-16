@@ -27,6 +27,7 @@ import kotlinx.coroutines.isActive
 import org.json.JSONArray
 
 internal class Explorer {
+    val journalKind = mutableStateOf("")
     val journalQuery = mutableStateOf("")
     var stockPage by mutableIntStateOf(1)
     val openUnits = mutableStateMapOf<String, Boolean>()
@@ -413,7 +414,10 @@ internal fun catalogState(d: Desk, page: Page): Results {
         if (page == STARS) Search(fields = mapOf("favorite" to "true"), page = s.starPage)
         else s.search
 
-    var remote by remember(q, d.online) { mutableStateOf<Obj?>(null) }
+    // A synchronized dashboard already contains the first score-ordered page.
+    if (d.online && q == Search() && d.board.has("total"))
+        return Results(q, stars, d.board.rows("rows"), d.board.num("total"), "", false)
+    var remote by remember(q, d.online, d.data.updated) { mutableStateOf<Obj?>(null) }
     var error by remember(q, d.online, d.data.updated) { mutableStateOf("") }
     val valid = runCatching { q.filters() }.isSuccess
     LaunchedEffect(q, d.online, d.data.updated, s.detail, s.compare) {
@@ -700,7 +704,7 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
         ) {
             Row(full, horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
-                if (!compact)
+                if (!compact && (d.demo || !detail))
                     ProductArt(
                         d,
                         id,
