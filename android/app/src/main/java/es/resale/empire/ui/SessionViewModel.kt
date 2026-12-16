@@ -1,0 +1,180 @@
+package es.resale.empire.ui
+
+import android.os.SystemClock
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import es.resale.empire.Options
+import es.resale.empire.data.*
+import es.resale.empire.domain.*
+import es.resale.empire.sync.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+enum class Screen { BOOT, LOCK, SETUP, ACTIVE, DEMO, RECOVERY }
+data class SessionUi(val screen:Screen=Screen.BOOT,val link:Link=Link.PAUSED,
+    val busy:Boolean=false,val message:String="",val network:String="",
+    val hidden:Boolean=true,val lockMinutes:Int=-1,val demoCount:Int=0)
+
+class SessionViewModel(
+    private val repo:Repository,
+    private val preferences:DataStore<Preferences>,
+    private val readDemo:()->Obj,
+    private val io:CoroutineDispatcher=Dispatchers.IO,
+    private val clock:()->Long=SystemClock::elapsedRealtime
+):ViewModel(){
+    private val mutable=MutableStateFlow(SessionUi())
+    val ui=mutable.asStateFlow()
+    val snapshot=repo.state
+    private var foreground=false
+    private var leftAt:Long?=null
+    private var stream:Job?=null
+    private var action:Job?=null
+    private var restored=false
+
+    init { boot() }
+
+    private fun boot(){
+        viewModelScope.launch {
+            try {
+                val prefs=preferences.data.first()
+                val lock=prefs[Options.lock]?:-1
+                mutable.value=SessionUi(hidden=prefs[Options.privacy]?:true,lockMinutes=lock)
+                if(lock>=0)lock() else restore()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){ recovery() }
+        }
+    }
+    private suspend fun restore(){
+        if(!restored)withContext(io){repo.restore()}
+        restored=true
+        route()
+    }
+    private fun route(message:String=""){
+        val next=if(repo.current.session==null)Screen.SETUP else Screen.ACTIVE
+        mutable.update { it.copy(screen=next,message=message,network="",link=Link.PAUSED) }
+        if(next==Screen.ACTIVE)reconnect()
+    }
+    private fun recovery(){
+        stream?.cancel()
+        mutable.update { it.copy(screen=Screen.RECOVERY, busy=false,
+            message="No se pudo abrir el almacenamiento protegido. Comprueba el desbloqueo y el espacio del dispositivo.") }
+    }
+    fun start(){
+        foreground=true
+        val since=leftAt
+        leftAt=null
+        val minutes=ui.value.lockMinutes
+        if(since!=null && minutes>=0 && clock()-since>=minutes*60000L)lock()
+        else reconnect()
+    }
+    fun stop(){
+        foreground=false
+        leftAt=clock()
+        stream?.cancel()
+        mutable.update { it.copy(link=Link.PAUSED,network="") }
+        if(ui.value.lockMinutes==0)lock()
+    }
+    private fun lock(){
+        stream?.cancel()
+        mutable.update { it.copy(screen=Screen.LOCK,link=Link.PAUSED,network="",message="") }
+    }
+    fun unlocked(){
+        if(ui.value.screen!=Screen.LOCK)return
+        viewModelScope.launch {
+            try { restore() }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){recovery()}
+        }
+    }
+    fun notice(message:String){mutable.update { it.copy(message=message) }}
+    fun reconnect(){
+        if(!foreground || ui.value.screen!=Screen.ACTIVE)return
+        val id=repo.current.session?.id?:return
+        stream?.cancel()
+        stream=viewModelScope.launch {
+            try {
+                withContext(io){
+                    ForegroundSync(repo).follow(id){link,text->
+                        if(isActive && repo.current.session?.id==id)
+                            mutable.update { it.copy(link=link,network=text) }
+                    }
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                ensureActive()
+                if(repo.current.session?.id!=id)return@launch
+                if(e is Failure && e.code==401)expire(id)
+                else mutable.update { it.copy(link=Link.STOPPED,network=failureReason(e)) }
+            }
+        }
+    }
+    private suspend fun expire(id:String){
+        try {
+            withContext(io){repo.expire(id)}
+            if(ui.value.screen!=Screen.LOCK)route("Sesión caducada. Introduce una credencial nueva del mismo servidor.")
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){recovery()}
+    }
+    private fun perform(block:suspend ()->Unit){
+        if(action?.isActive==true || ui.value.screen in setOf(Screen.LOCK,Screen.BOOT))return
+        action=viewModelScope.launch {
+            mutable.update { it.copy(busy=true,message="") }
+            try { block() }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                val id=repo.current.session?.id
+                if(e is Failure && e.code==401 && id!=null)expire(id) else notice(failureReason(e))
+            }finally{
+                mutable.update { it.copy(busy=false) }
+                if(!foreground && ui.value.lockMinutes>=0)lock()
+            }
+        }
+    }
+    fun probe(address:String)=perform {
+        withContext(io){Remote.probe(address)}
+        notice("Servidor accesible. Falta validar la credencial y la versión.")
+    }
+    fun login(address:String,token:String,limited:Boolean)=perform {
+        withContext(io){repo.login(address,token,limited)}
+        if(ui.value.screen!=Screen.LOCK)route()
+    }
+    fun demo()=perform {
+        check(repo.current.session==null && repo.current.expired==null)
+        val count=withContext(io){
+            val rows=dashboard(readDemo().obj("board")).rows("rows")
+            require(rows.isNotEmpty() && rows.all { it.obj("item").str("origin")=="sintético" })
+            rows.size
+        }
+        mutable.update { it.copy(screen=Screen.DEMO,demoCount=count) }
+    }
+    fun leaveDemo(){ if(ui.value.screen==Screen.DEMO)route() }
+    fun logout(erase:Boolean=false)=perform {
+        stream?.cancelAndJoin()
+        withContext(io){ if(erase)repo.eraseAfterReview() else repo.logout() }
+        restored=true
+        route("Sesión local eliminada.")
+    }
+    fun clearCache()=perform {
+        stream?.cancelAndJoin()
+        withContext(io){repo.clearCache()}
+        mutable.update{it.copy(link=Link.PAUSED,network="",message="Caché vaciada. Actualiza para volver a sincronizar.")}
+    }
+    fun reconcile()=perform {
+        val id=requireNotNull(repo.current.session).id
+        if(withContext(io){repo.reconcile(id)}){
+            notice("El servidor confirmó el asiento. Actualizando la copia local.")
+            reconnect()
+        }else notice("Sin acuse confirmado. Comprueba el diario antes de tomar otra decisión.")
+    }
+    fun setPrivacy(hidden:Boolean)=perform {
+        preferences.edit { it[Options.privacy]=hidden }
+        mutable.update { it.copy(hidden=hidden) }
+    }
+    fun setLock(minutes:Int)=perform {
+        require(minutes in setOf(-1,0,1,5))
+        preferences.edit { it[Options.lock]=minutes }
+        mutable.update { it.copy(lockMinutes=minutes) }
+    }
+}

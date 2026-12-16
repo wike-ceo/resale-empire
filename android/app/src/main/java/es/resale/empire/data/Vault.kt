@@ -19,10 +19,11 @@ interface Store {
 }
 
 // One installation, one active account. Slot name is authenticated as well.
-class Vault(context:Context):Store {
-    private val dir=File(context.noBackupFilesDir,"empire").apply { mkdirs() }
+class Vault(context:Context,namespace:String="empire"):Store {
+    init { require(namespace.matches(Regex("[a-zA-Z0-9_-]+"))) }
+    private val dir=File(context.noBackupFilesDir,namespace).apply { mkdirs() }
     private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
-    private val alias="empire.local.1"
+    private val alias="$namespace.local.1"
     private fun secret()=store.getKey(alias,null) as? SecretKey ?:
         KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
