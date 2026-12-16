@@ -54,6 +54,14 @@ class Listing(Traits):
     category_ids: list[Annotated[str, Field(pattern=r"^[0-9]{1,12}$")]] = Field(
         default_factory=list, max_length=32
     )
+    location: Label | None = None
+    photos: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("photos")
+    @classmethod
+    def validate_photos(cls, values):
+        return [photo_url(v) for v in values]
+
     image_url: str | None = None
     shared_ref: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] | None = None
     feed: Literal["file", "browse"] = "file"

@@ -532,7 +532,11 @@ def performance(db, stock, values, cfg):
         unit = r["item"]
         info = stock_plan(r, values.get(unit), cfg, now)
         if unit in visible:
-            visible[unit].update(info)
+            visible[unit].update(
+                info,
+                category=r["identity"][1] if r["identity"] else r["declared_category"],
+                platform=r["platform"] or r["declared_platform"],
+            )
             if r["origin"]:
                 visible[unit].update(title=r["title"], origin=r["origin"])
             visible[unit]["marks"] = [
@@ -559,6 +563,10 @@ def performance(db, stock, values, cfg):
             if info["potential"] is not None:
                 total["potential"] += info["potential"]
                 total["known"] += 1
+                total["potential_basis"] += r["cost"]
+            if info["reference"] is not None:
+                total["priced"] += 1
+                total["market_value"] += info["reference"]
             if info["age"] >= 30:
                 total["stale"] += r["cost"]
             continue
@@ -610,6 +618,18 @@ def performance(db, stock, values, cfg):
     )
     return summary(closed) | {
         "realized_cost": cost,
+        "potential_roi": round(100 * total["potential"] / total["potential_basis"], 2)
+        if total["potential_basis"]
+        else None,
+        "priced": total["priced"],
+        "market_value": total["market_value"] if total["priced"] else None,
+        "error_series": [
+            {"stamp": r["sold"], "error": r["errors"]["profit"]} for r in matched[-80:]
+        ],
+        "duration_series": [
+            {"stamp": r["sold"], "days": r["age"], "origin": r["origin"] or "anterior"}
+            for r in sorted(closed, key=lambda r: r["sold"])[-80:]
+        ],
         "potential": total["potential"] if total["known"] else None,
         "known": total["known"],
         "stale": total["stale"],

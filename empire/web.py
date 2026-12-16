@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
+from . import panel, statement
 from .adapters import Telegram
 from .alerts import Favorite
 from .calibration import ModelChange
@@ -153,6 +154,8 @@ def create_app():
                 or request.url.path
                 in {
                     "/api/movements",
+                    "/api/statement",
+                    "/api/inbox",
                     "/api/outcomes",
                     "/api/inventory/meta",
                     "/api/models/evaluate",
@@ -218,19 +221,74 @@ def create_app():
         size: Size = 24,
         mode: Literal["all", "in_range", "opportunity"] = "all",
         order: Literal[
-            "new", "score", "risk", "confidence", "liquidity", "margin"
+            "new",
+            "score",
+            "risk",
+            "confidence",
+            "liquidity",
+            "margin",
+            "sales",
+            "cost",
+            "days",
+            "probability",
+            "daily",
+            "drop",
+            "roi",
         ] = "score",
         alert_page: Page = 1,
         catalog_page: Page = 1,
         stock_page: Page = 1,
         watch: Annotated[str, Query(max_length=20)] = "",
+        filters: Annotated[str, Query(max_length=3000)] = "{}",
     ):
+        try:
+            criteria = panel.Filters.model_validate_json(filters)
+        except ValueError:
+            return problem(422)
         return {
             **monitor.store.dashboard(
-                page, size, mode, order, alert_page, catalog_page, stock_page, watch
+                page,
+                size,
+                mode,
+                order,
+                alert_page,
+                catalog_page,
+                stock_page,
+                watch,
+                criteria,
             ),
             "health": monitor.status(),
         }
+
+    @app.post("/api/statement")
+    def ledger(query: statement.Report):
+        with store.connection() as db:
+            return statement.report(db, query)
+
+    @app.post("/api/inbox")
+    def inbox(query: panel.Inbox):
+        with store.connection() as db:
+            return panel.inbox(db, query, store.settings(db).critical_score)
+
+    @app.put("/api/read")
+    def mark(cmd: panel.Receipt):
+        try:
+            with store.connection() as db:
+                panel.mark_read(db, cmd)
+        except Conflict:
+            return problem(409)
+        monitor.revision += 1
+        return {"ok": True}
+
+    @app.put("/api/stock-stage")
+    def stage(cmd: panel.Step):
+        try:
+            with store.connection() as db:
+                panel.change(db, cmd)
+        except Conflict:
+            return problem(409)
+        monitor.revision += 1
+        return {"ok": True}
 
     @app.put("/api/favorites")
     async def favorite(command: Favorite):

@@ -26,6 +26,7 @@ from . import (
     learning,
     models,
     pagination,
+    panel,
 )
 from .domain import Listing, Settings, State
 from .survival import estimate
@@ -137,6 +138,7 @@ class Store:
             models.get_active_model(db)
             commercial.migrate(db)
             notices.migrate(db)
+            panel.migrate(db)
 
     @contextmanager
     def connection(self):
@@ -192,6 +194,14 @@ class Store:
             result = finance.apply(db, operation)
             if db.total_changes == 0:  # Retry already acknowledged by the journal.
                 return result
+            stage = {
+                "buy": "en inventario",
+                "repair": "en reparación",
+                "return": "devuelto",
+                "sell": "vendido",
+            }.get(operation.action.kind)
+            if stage:
+                panel.record_step(db, operation.action.item, stage, result["revision"])
             if operation.action.kind == "buy":
                 db.execute(
                     """UPDATE outbox SET status='cancelled' WHERE status IN ('suspended','pending') AND event IN
@@ -248,6 +258,22 @@ class Store:
                         )
                     }
                     portfolios[origin]["units"] = len(plan["picks"])
+                    portfolios[origin]["composition"] = [
+                        {
+                            k: p[k]
+                            for k in (
+                                "id",
+                                "title",
+                                "cost",
+                                "category",
+                                "expected",
+                                "days",
+                                "risk_amount",
+                            )
+                        }
+                        for p in plan["picks"]
+                    ]
+                    portfolios[origin]["recovery_curve"] = plan["recovery_curve"]
                 results.append({"cash": cash, "portfolios": portfolios})
         return results
 
@@ -591,6 +617,7 @@ class Store:
         catalog_page=1,
         stock_page=1,
         watch=None,
+        filters=None,
     ):
         with self.connection() as db:
             db.execute("BEGIN")
@@ -615,42 +642,25 @@ class Store:
                 }
                 for k, s in jobs.items()
             ]
+            filters = filters or panel.Filters()
+            now, saved = panel.prepare(db, items, values, filters, order)
             rows = []
             for key, item in items.items():
                 value = values[key]
-                if watch in jobs and not discovery.matches(jobs[watch], item):
+                if not filters.ids and (
+                    (watch in jobs and not discovery.matches(jobs[watch], item))
+                    or not value["matches"]
+                    or (mode != "all" and not value[mode])
+                ):
                     continue
-                if not value["matches"] or (mode != "all" and not value[mode]):
-                    continue
-                rows.append(
-                    {
-                        "item": item.model_dump(
-                            mode="json", exclude={"sales", "seller_ref"}
-                        ),
-                        "value": value,
-                    }
-                )
-
-            def ranking(row):
-                value = row["value"]
-                rank = {
-                    "new": datetime.fromisoformat(row["item"]["created"]).timestamp(),
-                    "score": value["score"],
-                    "margin": value["margin"],
-                    "liquidity": value["components"]["turnover"],
-                    "risk": -len(value["risk"]),
-                    "confidence": value["confidence"] != "baja",
-                }[order]
-                return (
-                    value["opportunity"] if order != "new" else True,
-                    rank is not None,
-                    rank,
-                    value["score"],
-                    datetime.fromisoformat(row["item"]["created"]).timestamp(),
-                )
-
-            rows.sort(key=ranking, reverse=True)
+                if filters.includes(item, value, now, saved):
+                    rows.append({"item": item, "value": value})
+            rows.sort(key=lambda r: panel.rank(r, order), reverse=True)
             selected = rows[(page - 1) * size : page * size]
+            for r in selected:
+                r["item"] = r["item"].model_dump(
+                    mode="json", exclude={"sales", "seller_ref", "shared_ref"}
+                )
             intelligence_report = demand.analyze(
                 db,
                 items,
@@ -740,6 +750,8 @@ class Store:
                 for r in db.execute("""SELECT f.item,json_extract(l.body,'$.title') title,json_extract(l.body,'$.state') state,
               json_extract(l.body,'$.price') price FROM favorites f JOIN listings l ON l.id=f.item ORDER BY f.added DESC""")
             ]
+            panel.add_steps(db, stock, items)
+            panel.favorites_detail(db, favorites, items, values)
             service = dict(db.execute("SELECT * FROM service").fetchone())
             service["attempts_hour"] = db.execute(
                 "SELECT count(*) FROM transport_calls WHERE stamp>?",
@@ -764,6 +776,7 @@ class Store:
                 c["cooling"] = c["next_try"] > time.time()
 
             return {
+                "summary": panel.overview(db, items, values, stock, now),
                 "performance": performance,
                 "models": calibration.report(db),
                 "analytics": intelligence_report,

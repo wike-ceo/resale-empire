@@ -85,6 +85,7 @@ def listing(row, sandbox):
         seller_ref=hashlib.sha256(username.encode()).hexdigest()
         if isinstance(username, str) and username
         else None,
+        location=(row.get("itemLocation") or {}).get("city") or None,
         external_id=("sandbox_" if sandbox else "ebay_") + key,
         origin="sandbox" if sandbox else "observado",
         platform="ebay",

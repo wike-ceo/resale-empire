@@ -20,6 +20,8 @@ class Monitor:
         notifier: Notifier | None = None,
         intelligence=None,
     ):
+        self.started = time.monotonic()
+        self.next_scan = None
         self.intelligence = intelligence
         self.store = store
         self.source = source
@@ -37,6 +39,8 @@ class Monitor:
 
     def status(self):
         return {
+            "uptime": round(time.monotonic() - self.started),
+            "next_scan": self.next_scan if self.task and not self.task.done() else None,
             "ai_available": bool(self.intelligence and self.intelligence.provider),
             "ebay_mode": ("sandbox" if self.source.browse.sandbox else "production")
             if isinstance(self.source, Fleet) and self.source.browse
@@ -227,6 +231,7 @@ class Monitor:
 
     async def _run(self):
         while True:
+            self.next_scan = None
             self.wake.clear()
             await self.scan()
             try:
@@ -240,4 +245,5 @@ class Monitor:
                 self._fail("configuración")
                 delay = 60
             with contextlib.suppress(TimeoutError):
+                self.next_scan = time.time() + delay
                 await asyncio.wait_for(self.wake.wait(), delay)

@@ -104,3 +104,7 @@ Revisión de tres referencias, dos resguardos y la integración interrumpida. El
 ## Cierre de fase 5 en work
 
 Base consolidada ebd8bf4ea018f58a8c415fb011027ab3e1442e53. Se añadió alert_schema v1, generación transaccional, recuperación de reservas, Telegram opcional, avisos comerciales y de inventario, controles de silencio y presupuesto, credencial de lectura, favoritos y salud. Informe y comandos en PHASE_5_REPORT.md. Pasaron 161 pruebas en 16,574 s, tres migraciones, Chromium, Docker tras reinicio con monitor activo, estáticos y dependencias. Se repitió íntegramente Docker tras un fallo intermedio al editar el script durante su lectura. Prueba local acelerada de 1440 ciclos, con un único aviso. Sin operaciones comerciales reales ni transporte real. Validación externa pendiente. Detenerse aquí antes de fase 6.
+
+## Fase 6 autorizada · primer punto de recuperación
+
+Nueva directiva expresa para completar el panel en work desde f42860e. Auditoría independiente aún pendiente. Implementada extensión panel_schema v1 para estados y lecturas locales, informes del diario y criterios de exploración antes de paginar. Medición base en Chromium mediante tests/ui_lab.py, 1000 anuncios sintéticos y tres cargas. Medianas de 165,50 ms hasta completar el campo de acceso, 575,16 ms hasta panel y 217,36 ms al ordenar. Heap retenido 2537520 B y recursos 74958 B. Pendientes la interfaz, validación integral, expediente visual y documentación. No iniciar fase 7.
