@@ -149,5 +149,45 @@ class SessionTest {
         assertEquals(1L,admin.current.board.obj("capital").integer("revision"))
         assertEquals(20000L,admin.current.board.obj("capital").integer("available"))
         assertTrue(admin.api(id).post("movements/check",adjustment.body).flag("committed"))
+        commercialRoundTrip(admin,id)
+    }
+
+    /** Runs only inside the disposable FastAPI lab, after its seed adjustment. */
+    private suspend fun commercialRoundTrip(admin:Repository,id:String) {
+        val api=admin.api(id)
+        val offer=api.catalog(Search()).rows("rows").first()
+        val key=offer.obj("item").getString("external_id")
+        api.exchange("favorites","PUT",json("item" to key,"enabled" to true))
+        val stars=api.catalog(Search(fields=mapOf("favorite" to "true")))
+        assertTrue(stars.rows("rows").any{it.obj("item").str("external_id")==key})
+        assertTrue(JSONArray(api.exchange("history/$key")).length()>0)
+        JSONArray(api.exchange("sales/$key")).objects()
+        val event=api.post("inbox",json()).rows("items").first().integer("id")
+        api.exchange("read","PUT",json("event" to event,"read" to true))
+        assertEquals(1L,api.post("inbox",json()).rows("items").first().integer("seen"))
+        val before=admin.current.board
+        val cfg=before.obj("settings").copyJson().put("minimum",1000)
+        api.exchange("settings","PUT",cfg,mapOf("expected" to before.str("settings_digest")))
+        val plans=JSONArray(api.exchange("capital","POST",json("amount" to 20000))).objects()
+        assertTrue(plans.any{it.num("cash")==20000L})
+        suspend fun record(kind:String,amount:Long) {
+            val cap=admin.current.board.obj("capital")
+            val a=json("kind" to kind,"item" to key,"amount" to amount)
+            if(kind=="buy")a.put("prediction",offer.obj("value").num("prediction"))
+            val p=preview(cap,a)
+            admin.submit(id,p.body)
+            admin.refresh(id)
+            assertEquals(p.after,admin.current.board.obj("capital").integer("available"))
+            assertNull(admin.current.pending)
+        }
+        record("buy",5000)
+        val stock=admin.current.board.rows("inventory").first()
+        api.exchange("stock-stage","PUT",json("item" to key,"stage" to "publicado",
+            "previous" to stock.integer("step_id"),"revision" to admin.current.board.obj("capital").integer("revision")))
+        record("expense",100)
+        record("sell",6500)
+        record("return",6500)
+        assertEquals(14900L,admin.current.board.obj("capital").integer("available"))
+        assertEquals(5L,api.post("statement",json()).integer("count"))
     }
 }
