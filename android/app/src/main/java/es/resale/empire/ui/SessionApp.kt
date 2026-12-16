@@ -152,6 +152,7 @@ typealias Authenticate=(() -> Unit)->Unit
         }
     }
     Button(vm::reconnect,wide,enabled=!ui.busy && ui.link!=Link.CONNECTING){Text("Actualizar ahora")}
+    DeviceAlerts(vm,ui,data)
     Toggle("Ocultar datos privados",ui.hidden,!ui.busy,vm::setPrivacy)
     Text("Bloqueo al salir",fontWeight=FontWeight.Bold)
     Text("Usa biometría o el bloqueo seguro del dispositivo.",color=colors.onSurfaceVariant)

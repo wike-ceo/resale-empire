@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import android.content.Intent
+import es.resale.empire.alerts.alertRoute
 
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -39,12 +40,17 @@ class MainActivity:ComponentActivity(){
         super.onCreate(savedInstanceState)
         policy.apply()
         enableEdgeToEdge()
-        // The launcher never accepts a URL, token or financial command from an intent.
+        // Only a reference to a locally retained event can affect navigation.
+        if(savedInstanceState==null)model.openAlert(intent.alertRoute())
         setContent {
             SessionApp(model,gate::authenticate,policy=policy,openDemo={
                 startActivity(Intent(this,DemoActivity::class.java))
             })
         }
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        model.openAlert(intent.alertRoute())
     }
     override fun onResume(){
         super.onResume()

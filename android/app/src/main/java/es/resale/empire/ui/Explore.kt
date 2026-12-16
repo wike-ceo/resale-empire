@@ -32,6 +32,7 @@ internal class Explorer {
     val openUnits = mutableStateMapOf<String, Boolean>()
     val stockQuery = mutableStateOf("")
     val stockMode = mutableStateOf("Todas")
+    val inboxKind = mutableStateOf("")
     val inboxQuery = mutableStateOf("")
     val unreadOnly = mutableStateOf(false)
     var search by mutableStateOf(Search())

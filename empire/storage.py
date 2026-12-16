@@ -629,6 +629,9 @@ class Store:
         with self.connection() as db:
             db.execute("BEGIN")
             page = notices.history(db, after=after, size=size, before=before)
+            threshold = self.settings(db).critical_score
+            for event in page["items"]:
+                event["critical"] = event["priority"] >= threshold
             page["high_water"] = db.execute(
                 "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='notice'),0)"
             ).fetchone()[0]

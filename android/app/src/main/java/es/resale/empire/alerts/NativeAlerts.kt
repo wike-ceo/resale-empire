@@ -1,0 +1,228 @@
+package es.resale.empire.alerts
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.datastore.preferences.core.*
+import es.resale.empire.*
+import es.resale.empire.data.*
+import es.resale.empire.domain.*
+import java.time.LocalTime
+import kotlinx.coroutines.flow.first
+
+object AlertPrefs {
+    val enabled = booleanPreferencesKey("nativeAlerts")
+    val muted = stringSetPreferencesKey("mutedKinds")
+    val platform = stringPreferencesKey("mobilePlatform")
+    val highConfidence = booleanPreferencesKey("mobileConfidence")
+    val avoidRisk = booleanPreferencesKey("mobileRisk")
+    val categories = stringPreferencesKey("mobileCategories")
+    val kinds =
+        linkedMapOf(
+            "opportunity" to "Oportunidades",
+            "price" to "Precios",
+            "favorite" to "Favoritos",
+            "market" to "Mercados",
+            "aging" to "Inmovilización",
+            "depreciation" to "Depreciación",
+            "system" to "Incidencias",
+        )
+}
+
+internal fun accepts(p: Preferences, event: Obj): Boolean {
+    if (p[AlertPrefs.enabled] != true || event.num("seen") == 1L) return false
+    val kind = event.str("kind", "")
+    if (kind in p[AlertPrefs.muted].orEmpty()) return false
+    if (kind !in setOf("opportunity", "price", "favorite")) return true
+    val b = event.obj("body")
+    val platform = p[AlertPrefs.platform].orEmpty()
+    val categories =
+        p[AlertPrefs.categories]
+            .orEmpty()
+            .lowercase()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+    if (platform.isNotBlank() && platform != b.str("platform")) return false
+    if (categories.isNotEmpty() && b.str("category", "").lowercase() !in categories) return false
+    if (p[AlertPrefs.highConfidence] == true && b.str("confidence") != "alta") return false
+    return p[AlertPrefs.avoidRisk] != true || b.optJSONArray("risk")?.length() == 0
+}
+
+internal fun channel(event: Obj, quiet: Boolean): String =
+    when {
+        quiet -> "quiet"
+        event.str("kind") == "system" -> "system"
+        event.str("kind") in setOf("aging", "depreciation") -> "inventory"
+        event.obj("body").tags("risk").isNotEmpty() -> "risk"
+        event.flag("critical") -> "priority"
+        event.str("kind") in setOf("price", "favorite") -> "following"
+        else -> "deals"
+    }
+
+internal fun summaryText(event: Obj, privateMode: Boolean): Pair<String, String> {
+    if (privateMode)
+        return "RESALE EMPIRE" to "Nuevo aviso privado. Abre la aplicación para consultarlo."
+    val body = event.obj("body")
+    val title =
+        listOf(event.str("label", "Aviso"), body.str("product", ""))
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    val text =
+        buildList {
+                if (!body.isNull("platform")) add(body.str("platform"))
+                if (body.num("price") != null) add("Precio " + euro(body.num("price")))
+                if (body.num("margin") != null) add("Beneficio est. " + euro(body.num("margin")))
+                if (body.opt("roi") is Number) add("Rentabilidad est. " + pct(body.opt("roi")))
+                if (!body.isNull("reason")) add(body.str("reason"))
+            }
+            .joinToString(" · ")
+    return title.take(140) to text.take(500)
+}
+
+fun Session.alertScope() =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(id.toByteArray())
+        .take(16)
+        .joinToString("") { "%02x".format(it) }
+
+data class AlertRoute(val scope: String, val event: Long)
+
+fun Intent.alertRoute(): AlertRoute? {
+    val fields = action?.split('.') ?: return null
+    if (fields.size != 3 || fields[0] != "resale" || !fields[1].matches(Regex("[a-f0-9]{32}")))
+        return null
+    return fields[2].toLongOrNull()?.takeIf { it >= -1 }?.let { AlertRoute(fields[1], it) }
+}
+
+class NativeAlerts(private val context: Context) {
+    private val manager
+        get() = context.getSystemService(NotificationManager::class.java)
+
+    fun allowed() =
+        (Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED) && manager.areNotificationsEnabled()
+
+    fun channels() {
+        val names =
+            mapOf(
+                "deals" to "Oportunidades y mercados",
+                "priority" to "Alta prioridad",
+                "following" to "Precios y favoritos",
+                "inventory" to "Inventario",
+                "risk" to "Riesgos",
+                "system" to "Conexión y monitor",
+                "quiet" to "Horario de silencio",
+                "test" to "Prueba local",
+            )
+        manager.createNotificationChannels(
+            names.map { (id, name) ->
+                NotificationChannel(
+                        id,
+                        name,
+                        when (id) {
+                            "priority" -> NotificationManager.IMPORTANCE_HIGH
+                            "quiet" -> NotificationManager.IMPORTANCE_LOW
+                            else -> NotificationManager.IMPORTANCE_DEFAULT
+                        },
+                    )
+                    .apply {
+                        lockscreenVisibility = Notification.VISIBILITY_SECRET
+                        if (id == "quiet") {
+                            setSound(null, null)
+                            enableVibration(false)
+                        }
+                    }
+            }
+        )
+    }
+
+    fun clear() {
+        manager.cancelAll()
+    }
+
+    fun cancel(session: Session, id: Long) {
+        manager.cancel(session.alertScope() + ":" + id, 1)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun post(
+        session: Session,
+        id: Long,
+        channel: String,
+        text: Pair<String, String>,
+        quiet: Boolean = false,
+    ): Boolean {
+        if (
+            !allowed() ||
+                manager.getNotificationChannel(channel)?.importance ==
+                    NotificationManager.IMPORTANCE_NONE
+        )
+            return false
+        val scope = session.alertScope()
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .setAction("resale.$scope.$id")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap =
+            PendingIntent.getActivity(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val n =
+            NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.alert)
+                .setContentTitle(text.first)
+                .setContentText(text.second)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text.second))
+                .setContentIntent(tap)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setLocalOnly(true)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(quiet)
+                .setTimeoutAfter(24 * 60 * 60 * 1000L)
+                .build()
+        return try {
+            manager.notify("$scope:$id", 1, n)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun test(session: Session): Boolean {
+        channels()
+        return post(
+            session,
+            0,
+            "test",
+            "Prueba local · RESALE EMPIRE" to
+                "Aviso de prueba. No corresponde a una oportunidad real.",
+        )
+    }
+
+    suspend fun deliver(session: Session, events: List<Obj>) {
+        val prefs = context.preferences.data.first()
+        if (!allowed() || prefs[AlertPrefs.enabled] != true) return
+        channels()
+        val quiet =
+            silent(LocalTime.now().hour, prefs[Options.quiet] ?: 0, prefs[Options.wake] ?: 0)
+        val hidden =
+            prefs[Options.hide] != false ||
+                prefs[Options.privacy] != false ||
+                (prefs[Options.lock] ?: -1) >= 0
+        events
+            .filter { accepts(prefs, it) }
+            .forEach {
+                post(session, it.integer("id"), channel(it, quiet), summaryText(it, hidden), quiet)
+            }
+    }
+}

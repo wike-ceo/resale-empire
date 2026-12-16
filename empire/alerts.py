@@ -135,6 +135,7 @@ def rank(item, v, now, favorite):
 def describe(item, v, now, reason, prior=None):
     return {
         "product": item.title,
+        "category": item.category,
         "platform": item.platform,
         "origin": item.origin,
         "photo": item.image_url,
@@ -343,7 +344,7 @@ def stock(db, cfg, remote, now, values=None):
 
 def history(db, *, after=0, before=None, size=30):
     """Ascending consumption cursor or descending history. IDs never reused."""
-    sql = """SELECT n.*,q.status,q.attempts,q.accepted,q.receipt,q.due FROM notice n LEFT JOIN outbox q ON q.event=n.id """
+    sql = """SELECT n.*,q.status,q.attempts,q.accepted,q.receipt,q.due,r.id IS NOT NULL AS seen FROM notice n LEFT JOIN outbox q ON q.event=n.id LEFT JOIN read_notices r ON r.id=n.id """
     if before is None:
         rows = db.execute(
             sql + "WHERE n.id>? ORDER BY n.id LIMIT ?", (after, size + 1)

@@ -36,6 +36,8 @@ class SessionViewModel(
         preferences.edit { it[Options.theme]=value }
         mutable.update { it.copy(theme=value) }
     }
+    val alertRoute=MutableStateFlow<es.resale.empire.alerts.AlertRoute?>(null)
+    fun openAlert(route:es.resale.empire.alerts.AlertRoute?){alertRoute.value=route}
     val snapshot=repo.state
     private var foreground=false
     private var leftAt:Long?=null
@@ -251,11 +253,13 @@ class SessionViewModel(
     }
     fun setPrivacy(hidden:Boolean)=perform {
         preferences.edit { it[Options.privacy]=hidden }
+        if(hidden)repo.onClear()
         mutable.update { it.copy(hidden=hidden) }
     }
     fun setLock(minutes:Int)=perform {
         require(minutes in setOf(-1,0,1,5))
         preferences.edit { it[Options.lock]=minutes }
+        if(minutes>=0)repo.onClear()
         mutable.update { it.copy(lockMinutes=minutes) }
     }
 }

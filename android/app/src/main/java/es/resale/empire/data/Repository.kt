@@ -20,6 +20,8 @@ private fun identity(page:Obj,limited:Boolean):String {
 }
 
 class Repository(private val disk:Store, private val gateway:(Session)->Gateway=::Remote) {
+    internal var onEvents:suspend (Session,List<Obj>)->Unit={_,_->}
+    internal var onClear:()->Unit={}
     private val mutex=Mutex()
     private val mutable=MutableStateFlow(Snapshot())
     val state=mutable.asStateFlow()
@@ -44,15 +46,17 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
     suspend fun logout()=mutex.withLock {
         check(current.pending==null)
         disk.clear()
+        onClear()
         mutable.value=Snapshot()
     }
     // Explicit recovery only, after a warning about reconciling the journal.
-    suspend fun eraseAfterReview()=mutex.withLock { disk.clear();mutable.value=Snapshot() }
+    suspend fun eraseAfterReview()=mutex.withLock { disk.clear();onClear();mutable.value=Snapshot() }
 
     suspend fun expire(id:String)=mutex.withLock {
         val s=current.session?.takeIf { it.id==id }?:return@withLock
         val book=s.book.orEmpty()
         disk.write("session",json("address" to s.address,"book" to book,"feed" to s.feedOnly,"expired" to true))
+        onClear()
         mutable.value=Snapshot(expired=Recovery(s.address,s.feedOnly,book),pending=current.pending)
         disk.write("snapshot",null)
         disk.write("feed",null)
@@ -124,6 +128,7 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
                     page.integer("high_water")<page.integer("cursor")))throw Failure(412)
             if(rows.isNotEmpty()){
                 rows.forEach(deliver)
+                onEvents(session,rows)
                 saveFeed(mergeAlerts(rows,current.notices),rows.last().integer("id"))
             }
             if(!page.flag("more"))return@withLock false
