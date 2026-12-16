@@ -11,18 +11,27 @@ from fastapi import FastAPI, Query, Request
 from fastapi import Path as Param
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import AwareDatetime, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
 from .adapters import Telegram
+from .calibration import ModelChange
 from .commercial import Decision
-from .domain import Settings
+from .domain import Model, Settings
 from .finance import Conflict, Movement
 from .intelligence import Intelligence, OpenAI
-from .learning import ModelChange
+from .inventory import InventoryMetaInput
+from .learning import DecisionInput, OutcomeInput, Scope
 from .monitor import Monitor
 from .simulation import Replay, Scenario, compare
+from .simulator import (
+    SimEvent,
+    SimulationConfig,
+    compare_strategies,
+    simulate_chronological,
+)
 from .sources import configured, database_path
 from .storage import Store
 
@@ -36,6 +45,7 @@ PUBLIC = {
     "/tracking.js",
     "/analytics.js",
     "/commercial.js",
+    "/performance.js",
     "/style.css",
     "/health",
 }
@@ -133,6 +143,9 @@ def create_app():
                 or request.url.path
                 in {
                     "/api/movements",
+                    "/api/outcomes",
+                    "/api/inventory/meta",
+                    "/api/models/evaluate",
                     "/api/decisions",
                     "/api/models",
                     "/api/simulate",
@@ -176,6 +189,10 @@ def create_app():
     def tracking_script():
         return FileResponse(STATIC / "tracking.js", media_type="text/javascript")
 
+    @app.get("/performance.js")
+    def performance_script():
+        return FileResponse(STATIC / "performance.js", media_type="text/javascript")
+
     @app.get("/style.css")
     def style():
         return FileResponse(STATIC / "style.css")
@@ -216,10 +233,12 @@ def create_app():
         return account
 
     @app.post("/api/decisions")
-    async def decision(cmd: Decision):
+    async def decision(cmd: Decision | DecisionInput):
         try:
+            if isinstance(cmd, DecisionInput):
+                return await asyncio.to_thread(store.record_decision, cmd)
             await asyncio.to_thread(store.decide, cmd)
-        except Conflict:
+        except ValueError:
             return problem(409)
         monitor.revision += 1
         monitor.wake.set()
@@ -234,10 +253,6 @@ def create_app():
         monitor.revision += 1
         monitor.wake.set()
         return result
-
-    @app.post("/api/simulate")
-    def simulate(data: Replay):
-        return compare(data)
 
     scenario_lock = asyncio.Lock()
 
@@ -302,5 +317,94 @@ def create_app():
             media_type="text/event-stream",
             headers={"X-Accel-Buffering": "no"},
         )
+
+    class SimulateRequest(Model):
+        events: list[SimEvent] = Field(min_length=1, max_length=500)
+        config: SimulationConfig = SimulationConfig()
+        as_of: AwareDatetime | None = None
+        compare: bool = Field(default=False, strict=True)
+
+    class ModelEvalRequest(Model):
+        data_scope: Scope = "personal"
+        shadow: bool = Field(default=True, strict=True)
+        auto_promote: bool = Field(default=False, strict=True)
+
+    @app.get("/api/performance")
+    def performance(data_scope: Scope = "personal"):
+        return monitor.store.performance(data_scope=data_scope)
+
+    @app.get("/api/inventory/analysis")
+    def inventory_analysis():
+        return monitor.store.inventory_analysis()
+
+    @app.post("/api/inventory/meta")
+    async def inventory_meta(meta: InventoryMetaInput):
+        try:
+            result = await asyncio.to_thread(monitor.store.upsert_inventory_meta, meta)
+        except ValueError:
+            return problem(409)
+        monitor.revision += 1
+        return result
+
+    @app.post("/api/outcomes")
+    async def create_outcome(data: OutcomeInput):
+        try:
+            return await asyncio.to_thread(monitor.store.record_outcome, data)
+        except ValueError:
+            return problem(409)
+
+    @app.get("/api/models")
+    def list_models(data_scope: Scope = "personal"):
+        return monitor.store.models_overview(data_scope=data_scope)
+
+    @app.post("/api/models/evaluate")
+    async def evaluate_model(req: ModelEvalRequest):
+        return await asyncio.to_thread(
+            monitor.store.evaluate_model,
+            data_scope=req.data_scope,
+            shadow=req.shadow,
+            auto_promote=req.auto_promote,
+        )
+
+    @app.post("/api/models/rollback")
+    async def rollback_model(
+        version: Annotated[str, Query(min_length=1, max_length=60)],
+    ):
+        try:
+            return await asyncio.to_thread(monitor.store.rollback_model, version)
+        except ValueError:
+            return problem(404)
+
+    @app.post("/api/models/activate")
+    async def activate_model(
+        version: Annotated[str, Query(min_length=1, max_length=60)],
+    ):
+        try:
+            return await asyncio.to_thread(monitor.store.activate_model, version)
+        except ValueError:
+            return problem(404)
+
+    @app.get("/api/capital/scenarios")
+    async def capital_scenarios():
+        if scenario_lock.locked():
+            return problem(429)
+        async with scenario_lock:
+            return await asyncio.to_thread(store.capital_scenarios)
+
+    @app.post("/api/simulate")
+    def simulate(req: SimulateRequest | Replay):
+        if isinstance(req, Replay):
+            return compare(req)
+        if len({e.event_id for e in req.events}) != len(req.events):
+            return problem(422)
+        if req.compare:
+            return compare_strategies(
+                req.events,
+                virtual_capital=req.config.virtual_capital,
+                reserve=req.config.reserve,
+                config=req.config,
+                as_of=req.as_of,
+            )
+        return simulate_chronological(req.events, req.config, as_of=req.as_of)
 
     return app

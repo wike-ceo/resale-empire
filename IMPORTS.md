@@ -66,3 +66,13 @@ python -m empire.backtest --db data/market.sqlite3 --origin observado \
 ```
 
 Ajusta el corte y la fecha final a la cobertura real. Si solo conoces el momento de importación usa esa fecha como `known_at`. No retrodates la disponibilidad para simular cobertura histórica. El contrato de ejemplo se construye en `tests/test_prediction.py`, en la prueba de importación y reversión. Para una simulación independiente usa [la guía predictiva](PREDICTION.md).
+
+## Reproducción y laboratorio de fase 4
+
+El formulario de simulación y `python -m empire.simulation archivo.json` aceptan Replay. Ejemplo estrictamente sintético con una posición abierta y sin venta imputada.
+
+```json
+{"capital":50000,"reserve":10000,"origin":"sintético","trace":"demo","commission_bps":500,"events":[{"known_at":"2025-01-01T10:00:00Z","kind":"offer","item":"a","amount":8000,"target":13000,"category":"libros"},{"known_at":"2025-01-02T10:00:00Z","kind":"fill","item":"a","amount":7500,"fees":100}]}
+```
+
+La API privada /api/simulate acepta además SimEvent con config, compare y as_of. Los campos de ejecución son hipótesis. Usar fechas con zona y tiempos de conocimiento crecientes. La API admite 64 KiB y la CLI hasta 4 MB. POST /api/decisions admite DecisionInput de learning para declaraciones. POST /api/outcomes exige una compra declarada. Asignar identificadores distintos por operación y ámbito. Las consultas /api/performance y /api/models aceptan data_scope. Los datos se declaran bajo responsabilidad del operador y no alteran caja. El panel registra por separado una decisión vinculada a un número de predicción comercial y solo /api/movements aplica un movimiento.

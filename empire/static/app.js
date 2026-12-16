@@ -152,6 +152,8 @@ async function refresh() {
   ]));
   el("cards").replaceChildren(...rows.map(({item,value}) => {
     const card=renderListing(item,value,historyFor);
+    const why=value.explanation;
+    if(why) card.append(node("small",why.priority_reason),node("small","Revisar · "+why.invalidation_factors.join(" · ")));
     const open=expanded.get(item.external_id);
     if (open) for (const section of card.querySelectorAll("details")) section.open=open.has(section.className);
     return card;

@@ -37,7 +37,7 @@ function decisionControls(line,a) {
 function stockDetails(line,u) {
   line.append(node("small",duration(u.age)+" en inventario · Adquisición "+money(u.acquisition)+" · "+(u.strategy||"Sin estrategia")));
   if(!u.sold) {
-    line.append(node("small","Objetivo "+money(u.target)+" · Equilibrio "+money(u.break_even)+" · Potencial "+money(u.potential)),
+    line.append(node("small","Riesgo por antigüedad y depreciación "+u.depreciation_risk+" · Valor declarado "+money(u.declared)),node("small","Objetivo "+money(u.target)+" · Equilibrio "+money(u.break_even)+" · Potencial "+money(u.potential)),
       node("small","Referencia inferior "+money(u.reference)+" · Diferencia con objetivo "+(u.depreciation==null?"sin datos":u.depreciation+" %")),
       node("strong",u.note+(u.suggestion?" · "+money(u.suggestion):"")),
       action("Reparación",()=>movement("repair",u.item)),
@@ -58,7 +58,7 @@ function stockDetails(line,u) {
   for(const e of u.events) details.append(node("small",date(e.stamp)+" · "+kinds[e.kind]+" · "+(e.note||money(e.amount))));
   line.append(details);
 }
-function renderCommercial({performance:p,models:m}) {
+function renderCommercial({performance:p,models:m,analytics}) {
   const box=el("results"), models=el("models");
   const rate=value=>value==null?"Sin datos":value+" %";
   box.replaceChildren(node("p","Libro completo · Realizado "+money(p.profit)+" · ROI "+rate(p.roi)+" · Venta media "+duration(p.days)),
@@ -68,6 +68,7 @@ function renderCommercial({performance:p,models:m}) {
   else box.append(node("p","Sin capital inmovilizado"));
   box.append(node("h3","Rendimiento por origen y segmento"));
   for(const g of p.groups) box.append(node("p",[g.origin,g.dimension,g.key,g.closed+" ventas",money(g.profit),"ROI "+rate(g.roi),duration(g.days)].join(" · ")));
+  window.EmpirePerformance.renderPerformance(box,analytics);
   box.append(node("h3","Aprendizaje personal"),
     node("p",p.personal+" cierres vinculados · Error absoluto medio en beneficio "+money(p.mae)),
     node("small","Sesgo de selección posible. Solo se conocen resultados de compras cerradas. "+

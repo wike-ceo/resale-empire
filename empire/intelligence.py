@@ -159,10 +159,13 @@ class Intelligence:
         self.store = store
         self.provider = provider
 
-    def reserve(self, item, cfg):
+    def reserve(self, item, cfg, live=False):
         digest = fingerprint(item, cfg.ai_photos)
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
+            # A previous call may have been in flight when consent or limits changed.
+            if live and self.store.settings(db) != cfg:
+                return None
             if db.execute(
                 "UPDATE ai_cache SET hits=hits+1 WHERE digest=? AND provider=?",
                 (digest, self.provider.name),
@@ -202,7 +205,7 @@ class Intelligence:
                     (digest, self.provider.name, json.dumps(fields)),
                 )
 
-    async def enrich(self, items, cfg):
+    async def enrich(self, items, cfg, *, live=False):
         if not self.provider or cfg.ai == "rules" or not cfg.ai_budget:
             return
         count = 0
@@ -224,7 +227,7 @@ class Intelligence:
                 )
             ):
                 continue
-            ticket = await asyncio.to_thread(self.reserve, item, cfg)
+            ticket = await asyncio.to_thread(self.reserve, item, cfg, live)
             if not ticket:
                 continue
             text = item.title + "\n" + item.description

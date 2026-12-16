@@ -4,7 +4,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 
 from security import clean_text
 
@@ -34,17 +34,24 @@ class Reconcile(Model):
 
 
 class Trade(Model):
-    kind: Literal["expense", "sell", "repair", "maintenance", "return"]
-    item: Key
-    amount: Money = Field(gt=0)
-
-
-class Purchase(Model):
-    kind: Literal["buy"]
+    kind: Literal["buy", "expense", "repair", "maintenance", "return", "sell"]
     item: Key
     amount: Money = Field(gt=0)
     strategy: Literal["rápida", "equilibrada", "margen"] = "rápida"
     prediction: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)] | None = None
+
+    @model_validator(mode="after")
+    def fields_for_purchase(self):
+        if self.kind != "buy" and (
+            self.prediction is not None or self.strategy != "rápida"
+        ):
+            raise ValueError("Solo se vinculan compras")
+        return self
+
+
+# Backwards compatible typed constructor for integrations that previously used Purchase.
+class Purchase(Trade):
+    kind: Literal["buy"] = "buy"
 
 
 class Incident(Model):
@@ -58,7 +65,7 @@ class Movement(Model):
     request_id: Key
     revision: Annotated[int, Field(strict=True, ge=0)]
     action: Annotated[
-        Adjustment | Reconcile | Trade | Purchase | Incident,
+        Adjustment | Reconcile | Trade | Incident,
         Field(discriminator="kind"),
     ]
 
@@ -135,7 +142,7 @@ def apply(db: sqlite3.Connection, operation: Movement):
         elif action.kind == "return":
             if not stock or stock["proceeds"] != amount:
                 raise Conflict("Se requiere devolución íntegra de la venta vigente")
-            from .learning import invalidate
+            from .calibration import invalidate
 
             invalidate(db, item)
             cash -= amount

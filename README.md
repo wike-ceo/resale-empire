@@ -1,4 +1,6 @@
-# Resale Empire V1.0 · Fase 3 · Inteligencia predictiva y análisis de demanda
+# Resale Empire V1.0 · Fase 4 consolidada
+
+Abre **Rendimiento, inventario y aprendizaje** para ver cierres, predicciones, mercados y modelos. **Escenarios y simulación independiente** trabaja con saldo virtual. Consulta el [informe de integración](PHASE_4_INTEGRATION_REPORT.md), la [revisión interna](INTERNAL_AUDIT_PHASE_4.md) y el [expediente de auditoría pendiente](AUDIT_HANDOFF_PHASE_4.md). Antes de actualizar, haz una copia de la base con la versión que la creó.
 
 Monitor local de oportunidades de reventa. Carga siete anuncios **sintéticos**, calcula costes y márgenes en euros, guarda cada observación en SQLite y registra alertas. Por defecto, la demo funciona sin cuentas externas, GPU ni modelos de IA. Sin activar conectores, no hay consultas externas, envíos ni compras.
 

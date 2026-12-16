@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from pydantic import ValidationError
 
-from empire import discovery, learning, portfolio, simulation
+from empire import calibration, discovery, portfolio, simulation
 from empire.adapters import Fixtures
 from empire.domain import Evidence, Search, Settings
 from empire.intelligence import Intelligence, OpenAI
@@ -222,11 +222,11 @@ class AllocationTests(unittest.TestCase):
             "condition": "nuevo",
             "profit": 100000,
         }
-        model = learning.fit([case])
+        model = calibration.fit([case])
         self.assertEqual(len(model), 9)
-        self.assertGreater(learning.predict(model, case), 2000)
-        self.assertLess(learning.predict(model, case), 3000)
-        self.assertEqual(learning.predict({}, case), 2000)
+        self.assertGreater(calibration.predict(model, case), 2000)
+        self.assertLess(calibration.predict(model, case), 3000)
+        self.assertEqual(calibration.predict({}, case), 2000)
 
 
 class CommercialAPI(unittest.IsolatedAsyncioTestCase):

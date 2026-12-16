@@ -10,14 +10,19 @@ from pathlib import Path
 from security import notification_text
 
 from . import (
+    calibration,
+    capital,
     catalog,
     cohorts,
     commercial,
+    decisions,
     demand,
     discovery,
     finance,
     intelligence,
+    inventory,
     learning,
+    models,
     pagination,
 )
 from .domain import Listing, Settings, State
@@ -125,6 +130,9 @@ class Store:
                 1
             ]:
                 raise RuntimeError("Versión de análisis incompatible")
+            commercial.prepare_names(db)
+            learning.ensure_learning_schema(db)
+            models.get_active_model(db)
             commercial.migrate(db)
 
     @contextmanager
@@ -189,11 +197,11 @@ class Store:
                     "SELECT COUNT(*) FROM inventory JOIN purchases USING(item) WHERE sold IS NOT NULL AND prediction IS NOT NULL AND origin='observado'"
                 ).fetchone()[0]
                 if count >= 20 and count % 5 == 0:
-                    learning.propose(db)
+                    calibration.propose(db)
             db.execute("UPDATE outbox SET status='pending' WHERE status='suspended'")
             return result
 
-    def scenarios(self, amount):
+    def scenarios(self, amount, *, tiers=None):
         results = []
         with self.connection() as db:
             db.execute("PRAGMA query_only=ON")
@@ -201,7 +209,7 @@ class Store:
             cfg = self.settings(db)
             items = self.live_items(db)
             for cash in sorted(
-                {10000, 25000, 50000, 100000, 200000, 500000, 1000000, amount}
+                tiers or {*capital.STANDARD_SCENARIOS_CENTS, 1000000, amount}
             ):
                 values = catalog.analyze(db, items, cfg, cash=cash)
                 report = demand.analyze(
@@ -230,7 +238,7 @@ class Store:
 
     def change_model(self, cmd):
         with self.connection() as db:
-            return learning.change(db, cmd)
+            return calibration.change(db, cmd)
 
     @staticmethod
     def items(db):
@@ -361,7 +369,7 @@ class Store:
                         item.feed,
                     )
             samples = None
-            models = learning.pair(db)
+            models = calibration.pair(db)
             for key, item in received.items():
                 value = values[key]
                 prior = previous.get(key)
@@ -613,8 +621,43 @@ class Store:
                 account["available"],
                 {r["item"]["external_id"] for r in selected},
             )
+            markets = discovery.classify_markets(items, values, db)
+            observed = [m for m in markets if m["origin"] == "observado"]
+            intelligence_report["markets"] = markets[:20]
+            intelligence_report["allocation_preview"] = (
+                discovery.balance_exploration(
+                    observed, exploration_ratio=cfg.exploration / 100
+                )
+                if observed and cfg.exploration
+                else None
+            )
+            peers = {}
+            for k, v in values.items():
+                if v["opportunity"]:
+                    peers.setdefault(items[k].origin, []).append(
+                        {"id": k, "score": v["score"]}
+                    )
+            stock_by_origin = {}
+            for unit in calibration.linked(db):
+                if not unit["sold"] and unit["identity"]:
+                    stock_by_origin.setdefault(unit["origin"], []).append(
+                        {"category": unit["identity"][1], "total_cost": unit["cost"]}
+                    )
             for row in selected:
                 key = row["item"]["external_id"]
+                if row["value"]["opportunity"]:
+                    origin = items[key].origin
+                    row["value"]["explanation"] = decisions.explain_recommendation(
+                        {
+                            "id": key,
+                            "category": row["value"]["identity"][1],
+                            "origin": origin,
+                            "valuation": row["value"],
+                        },
+                        available_cash=account["available"],
+                        peer_offers=peers[origin],
+                        open_inventory=stock_by_origin.get(origin),
+                    )
                 item = items[key]
                 if row["value"]["price_status"] == "confirmado":
                     old = db.execute(
@@ -656,7 +699,7 @@ class Store:
             performance = commercial.performance(db, stock, values, cfg)
             return {
                 "performance": performance,
-                "models": learning.report(db),
+                "models": calibration.report(db),
                 "analytics": intelligence_report,
                 "coverage": pagination.summary(db),
                 "watches": watches,
@@ -726,3 +769,172 @@ class Store:
                     (identity, size, (page - 1) * size),
                 )
             ]
+
+    def record_decision(self, data: learning.DecisionInput) -> dict:
+        with self.connection() as db:
+            return learning.record_decision(db, data)
+
+    def record_outcome(self, data: learning.OutcomeInput) -> dict:
+        with self.connection() as db:
+            return learning.record_outcome(db, data)
+
+    def inventory_analysis(self) -> dict:
+        with self.connection() as db:
+            cfg = self.settings(db)
+            return inventory.analyze_inventory(db, cfg)
+
+    def upsert_inventory_meta(self, meta: inventory.InventoryMetaInput) -> dict:
+        with self.connection() as db:
+            return inventory.upsert_inventory_meta(db, meta)
+
+    def models_overview(self, data_scope: learning.Scope = "personal") -> dict:
+        with self.connection() as db:
+            return {
+                **models.list_models(db, data_scope),
+                "active": models.scoped_active(db, data_scope),
+                "diagnostics": models.detect_diagnostics(db, data_scope=data_scope),
+            }
+
+    def evaluate_model(
+        self,
+        *,
+        data_scope: learning.Scope = "personal",
+        shadow: bool = False,
+        auto_promote: bool = True,
+    ) -> dict:
+        with self.connection() as db:
+            return models.train_and_evaluate(
+                db, data_scope=data_scope, shadow=shadow, auto_promote=auto_promote
+            )
+
+    def rollback_model(self, version: str) -> dict:
+        with self.connection() as db:
+            return models.rollback_model(db, version)
+
+    def activate_model(self, version: str) -> dict:
+        with self.connection() as db:
+            return models.activate_experimental_model(db, version)
+
+    def performance(self, data_scope: learning.Scope = "personal") -> dict:
+        """Commercial performance dashboard metrics (strictly read-only)."""
+        with self.connection() as db:
+            db.execute("BEGIN")
+            personal = data_scope == "personal"
+            cfg = self.settings(db)
+            acct = finance.balance(db) if personal else None
+            inv = inventory.analyze_inventory(db, cfg) if personal else None
+            errs = learning.prediction_errors(db, data_scope=data_scope)
+            decs = learning.list_decisions(db, data_scope=data_scope, limit=50)
+            mod_info = models.list_models(db, data_scope)
+            diag = models.detect_diagnostics(db, data_scope=data_scope)
+
+            # Capital evolution from journal.
+            evolution = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT stamp, kind, available, initial, delta FROM journal ORDER BY seq DESC LIMIT 200"
+                )
+            ]
+
+            evolution.reverse()
+            if not personal:
+                evolution = []
+            # Category and platform profitability from closed personal outcomes.
+            by_cat: dict[str, dict] = {}
+            by_plat: dict[str, dict] = {}
+            days_list = []
+            for d in db.execute(
+                """SELECT d.category, d.platform, o.net_profit, o.actual_buy_price,
+                          o.actual_costs, o.actual_repairs, o.actual_days
+                   FROM decisions d
+                   JOIN outcomes o ON o.decision_id = d.decision_id
+                   WHERE d.data_scope = ? AND o.status = 'closed' AND o.net_profit IS NOT NULL""",
+                (data_scope,),
+            ).fetchall():
+                cost = (
+                    (d["actual_buy_price"] or 0)
+                    + (d["actual_costs"] or 0)
+                    + (d["actual_repairs"] or 0)
+                )
+                prof = d["net_profit"] or 0
+                if d["actual_days"] is not None:
+                    days_list.append(d["actual_days"])
+                for bucket, key in (
+                    (by_cat, d["category"] or "sin_categoria"),
+                    (by_plat, d["platform"] or "desconocida"),
+                ):
+                    entry = bucket.setdefault(
+                        key, {"trades": 0, "cost": 0, "profit": 0}
+                    )
+                    entry["trades"] += 1
+                    entry["cost"] += cost
+                    entry["profit"] += prof
+
+            for bucket in (by_cat, by_plat):
+                for entry in bucket.values():
+                    entry["roi"] = (
+                        round(entry["profit"] / entry["cost"], 4)
+                        if entry["cost"] > 0
+                        else 0.0
+                    )
+
+            basis = db.execute(
+                "SELECT sum(cost) FROM inventory WHERE sold IS NOT NULL"
+            ).fetchone()[0]
+            realized_roi = (
+                round(acct["profit"] / basis, 4) if basis and personal else None
+            )
+            avg_sale_days = (
+                round(sum(days_list) / len(days_list), 1) if days_list else None
+            )
+
+            emerging = []
+            if personal:
+                items = self.live_items(db)
+                values = catalog.analyze(db, items, cfg, cash=acct["available"])
+                emerging = [
+                    m
+                    for m in discovery.classify_markets(items, values, db)
+                    if m["origin"] == "observado"
+                ][:20]
+
+            return {
+                "data_scope": data_scope,
+                "ledger_model": calibration.report(db) if personal else None,
+                "source": "declaraciones importadas, separadas del libro",
+                "account": acct,
+                "realized_roi": realized_roi,
+                "avg_sale_days": avg_sale_days,
+                "capital_evolution": evolution,
+                "inventory_summary": inv["summary"] if personal else None,
+                "by_category": by_cat,
+                "by_platform": by_plat,
+                "prediction_errors": errs,
+                "models": {
+                    "active": models.scoped_active(db, data_scope),
+                    "versions_count": len(mod_info["versions"]),
+                    "diagnostics": diag,
+                },
+                "emerging_markets": emerging,
+                "recent_recommendations": decs[:20],
+            }
+
+    def capital_scenarios(self, capitals: tuple[int, ...] | None = None) -> dict:
+        """Read-only multi-capital scenario analysis without modifying real balance."""
+        tiers = capitals or capital.STANDARD_SCENARIOS_CENTS
+        with self.connection() as db:
+            acct = finance.balance(db)
+        results = self.scenarios(None, tiers=tiers)
+        return {
+            "real_balance_unchanged": True,
+            "current_available": acct["available"],
+            "current_initial": acct["initial"],
+            "scenarios": [
+                {
+                    "capital": r["cash"],
+                    "guaranteed_growth": False,
+                    "portfolios": r["portfolios"],
+                }
+                for r in results
+            ],
+        }

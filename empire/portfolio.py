@@ -41,6 +41,8 @@ def allocate(candidates, cash, cfg, *, exact=False, changes=None):
     """Bounded beam over 0/1 portfolios. All inputs are in cents."""
     if exact and len(candidates) > 15:
         raise ValueError("Máximo de 15 candidatos en enumeración exacta")
+    if len({c["id"] for c in candidates}) != len(candidates):
+        raise ValueError("Unidad duplicada en cartera")
     free = max(0, cash - cfg.reserve)
     caps = {
         normalize(k): rule.allocation
@@ -133,45 +135,70 @@ def allocate(candidates, cash, cfg, *, exact=False, changes=None):
             pairs[key] = association(changes, *key)
         return pairs[key]
 
-    for index, opt in enumerate(options):
+    def include(index, state):
+        opt = options[index]
         cat = opt["category"]
         product = opt["product"]
-        extra = []
-        for score, cost, exposure, chosen in states:
-            paid = exposure.get(cat, 0)
-            reserved = exposure.get(product, 0) + opt["cost"]
-            risk = exposure.get(None, 0) + opt["risk_amount"]
-            if (
-                cost + opt["cost"] > free
-                or paid + opt["cost"] > opt["category_room"]
-                or reserved > opt["product_room"]
-                or (cfg.risk_budget is not None and risk > cfg.risk_budget)
-            ):
-                continue
-            corr = 0
-            if changes and product in changes:
-                for other in exposure:
-                    if isinstance(other, tuple) and other in changes:
-                        pair = link(product, other)
-                        if pair:
-                            corr = max(corr, pair["r"])
-            utility = opt["utility"] * (0.90 if paid else 1) * (1 - 0.2 * corr)
-            extra.append(
-                (
-                    score + utility,
-                    cost + opt["cost"],
-                    exposure | {cat: paid + opt["cost"], product: reserved, None: risk},
-                    (*chosen, index),
+        score, cost, exposure, chosen = state
+        paid = exposure.get(cat, 0)
+        reserved = exposure.get(product, 0) + opt["cost"]
+        risk = exposure.get(None, 0) + opt["risk_amount"]
+        if (
+            cost + opt["cost"] > free
+            or paid + opt["cost"] > opt["category_room"]
+            or reserved > opt["product_room"]
+            or (cfg.risk_budget is not None and risk > cfg.risk_budget)
+        ):
+            return None
+        corr = 0
+        if changes and product in changes:
+            for other in exposure:
+                if isinstance(other, tuple) and other in changes:
+                    pair = link(product, other)
+                    if pair:
+                        corr = max(corr, pair["r"])
+        utility = opt["utility"] * (0.90 if paid else 1) * (1 - 0.2 * corr)
+
+        return (
+            score + utility,
+            cost + opt["cost"],
+            exposure | {cat: paid + opt["cost"], product: reserved, None: risk},
+            (*chosen, index),
+        )
+
+    def rank(state):
+        return state[0], -state[1]
+
+    best = states[0]
+    if exact:
+        # Neon's suffix bound remains admissible: all adjustments are discounts.
+        suffix = [0.0] * (len(options) + 1)
+        for i in reversed(range(len(options))):
+            suffix[i] = suffix[i + 1] + options[i]["utility"]
+
+        def search(index, state):
+            nonlocal best
+            if rank(state) > rank(best):
+                best = state
+            if index == len(options) or state[0] + suffix[index] + 1e-6 < best[0]:
+                return
+            added = include(index, state)
+            if added:
+                search(index + 1, added)
+            search(index + 1, state)
+
+        search(0, best)
+    else:
+        for index in range(len(options)):
+            states += [s for state in states if (s := include(index, state))]
+            if len(states) > 512:
+                approximate = True
+                states.sort(key=rank, reverse=True)
+                states = (
+                    states[:384]
+                    + sorted(states[384:], key=lambda x: (x[1], -x[0]))[:128]
                 )
-            )
-        states.extend(extra)
-        if not exact and len(states) > 512:
-            approximate = True
-            states.sort(key=lambda x: (-x[0], x[1]))
-            states = (
-                states[:384] + sorted(states[384:], key=lambda x: (x[1], -x[0]))[:128]
-            )
-    best = max(states, key=lambda x: (x[0], -x[1]))
+        best = max(states, key=rank)
     basket = [options[i] for i in best[3]]
     single = max(options, key=lambda x: x["utility"], default=None)
     recovery_curve = {}

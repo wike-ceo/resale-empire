@@ -1,4 +1,4 @@
-"""Immutable decisions, link to actual cash movements and inventory policy."""
+"""Immutable reviews, link to actual cash movements and inventory policy."""
 
 import json
 from collections import Counter, defaultdict
@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import learning
+from . import calibration
 from .discovery import crosspost
 from .domain import Model
 from .finance import Conflict, Key, Note
@@ -28,9 +28,9 @@ CREATE TABLE predictions(seq INTEGER PRIMARY KEY REFERENCES opportunities(seq),i
  stamp TEXT NOT NULL,origin TEXT NOT NULL,category TEXT NOT NULL,body TEXT NOT NULL);
 CREATE INDEX prediction_link ON predictions(item,seq DESC);
 CREATE INDEX prediction_time ON predictions(stamp,origin,category);
-CREATE TABLE decisions(seq INTEGER PRIMARY KEY,request TEXT NOT NULL UNIQUE,prediction INTEGER NOT NULL REFERENCES predictions(seq),
+CREATE TABLE reviews(seq INTEGER PRIMARY KEY,request TEXT NOT NULL UNIQUE,prediction INTEGER NOT NULL REFERENCES predictions(seq),
  stamp TEXT NOT NULL,kind TEXT NOT NULL,reason TEXT NOT NULL);
-CREATE INDEX decision_link ON decisions(prediction,seq);
+CREATE INDEX decision_link ON reviews(prediction,seq);
 CREATE TABLE purchases(item TEXT PRIMARY KEY REFERENCES inventory(item),prediction INTEGER UNIQUE REFERENCES predictions(seq),
  origin TEXT NOT NULL,amount INTEGER NOT NULL,strategy TEXT NOT NULL,identity TEXT,platform TEXT,title TEXT,frame TEXT,fingerprint TEXT UNIQUE);
 CREATE TABLE marks(item TEXT REFERENCES inventory(item),day TEXT,estimate INTEGER NOT NULL,PRIMARY KEY(item,day));
@@ -40,11 +40,12 @@ CREATE INDEX journal_item ON journal(item,seq);
 IMMUTABLE = (
     "opportunities",
     "predictions",
-    "decisions",
+    "reviews",
     "purchases",
     "models",
     "model_changes",
     "journal",
+    "model_audit",
 )
 for table in IMMUTABLE:
     for verb in ("UPDATE", "DELETE"):
@@ -54,6 +55,22 @@ for table in IMMUTABLE:
 SCHEMA += "COMMIT;"
 
 
+def prepare_names(db):
+    """Astra v1 used decisions for the append-only review log. Neon used it for imports."""
+    columns = {r[1] for r in db.execute("PRAGMA table_info(decisions)")}
+    if "prediction" in columns and "request" in columns:
+        db.executescript("""
+        BEGIN IMMEDIATE;
+        ALTER TABLE decisions RENAME TO reviews;
+        DROP TRIGGER freeze_decisions_UPDATE;
+        DROP TRIGGER freeze_decisions_DELETE;
+        CREATE TRIGGER freeze_reviews_UPDATE BEFORE UPDATE ON reviews BEGIN SELECT RAISE(ABORT,'Registro inmutable'); END;
+        CREATE TRIGGER freeze_reviews_DELETE BEFORE DELETE ON reviews BEGIN SELECT RAISE(ABORT,'Registro inmutable'); END;
+        COMMIT;""")
+    elif columns and "decision_id" not in columns:
+        raise RuntimeError("Esquema de decisiones desconocido")
+
+
 def migrate(db):
     if not db.execute(
         "SELECT 1 FROM sqlite_master WHERE name='commercial_schema'"
@@ -61,10 +78,40 @@ def migrate(db):
         db.executescript(SCHEMA)
     elif [r[0] for r in db.execute("SELECT version FROM commercial_schema")] != [1]:
         raise RuntimeError("Esquema comercial incompatible")
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='integration_schema'"
+    ).fetchone():
+        # Both originals and the interrupted integration can already have a subset.
+        db.executescript("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE integration_schema(version INTEGER PRIMARY KEY CHECK(version=1));
+        INSERT INTO integration_schema VALUES (1);
+        CREATE TRIGGER IF NOT EXISTS freeze_model_audit_UPDATE BEFORE UPDATE ON model_audit BEGIN SELECT RAISE(ABORT,'Registro inmutable'); END;
+        CREATE TRIGGER IF NOT EXISTS freeze_model_audit_DELETE BEFORE DELETE ON model_audit BEGIN SELECT RAISE(ABORT,'Registro inmutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_import BEFORE UPDATE OF decision_id,item_id,data_scope,product,brand,variant,category,platform,condition,price_band,strategy,predicted_buy_price,predicted_costs,predicted_resale,predicted_days,predicted_prob_30,predicted_margin,predicted_score,model_version,evidence_json,created_at ON decisions BEGIN SELECT RAISE(ABORT,'Predicción inmutable'); END;
+        CREATE TRIGGER IF NOT EXISTS retain_import BEFORE DELETE ON decisions BEGIN SELECT RAISE(ABORT,'Predicción inmutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_model BEFORE UPDATE OF version,created_at,parent_version,params_json,metrics_json,explanation ON model_versions BEGIN SELECT RAISE(ABORT,'Modelo inmutable'); END;
+        CREATE TRIGGER retain_closed BEFORE UPDATE ON outcomes WHEN OLD.status!='open' BEGIN SELECT RAISE(ABORT,'Resultado cerrado'); END;
+        CREATE TRIGGER retain_outcome BEFORE DELETE ON outcomes BEGIN SELECT RAISE(ABORT,'Resultado cerrado'); END;
+        UPDATE model_versions SET status='archived' WHERE version!='v0-baseline' AND status='active';
+        UPDATE model_versions SET status='active' WHERE version='v0-baseline';
+        CREATE UNIQUE INDEX one_import_champion ON model_versions(status) WHERE status='active';
+        CREATE INDEX import_subject ON decisions(data_scope,item_id,action);
+        CREATE INDEX scope_outcomes ON outcomes(data_scope,status,closed_at);
+        CREATE INDEX open_stock ON inventory(sold,item);
+        COMMIT;""")
+    if [r[0] for r in db.execute("SELECT version FROM integration_schema")] != [1]:
+        raise RuntimeError("Versión de integración desconocida")
     triggers = {
         r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")
     }
-    if any(
+    if not {
+        "immutable_import",
+        "retain_import",
+        "immutable_model",
+        "retain_closed",
+        "retain_outcome",
+    } <= triggers or any(
         f"freeze_{table}_{verb}" not in triggers
         for table in IMMUTABLE
         for verb in ("UPDATE", "DELETE")
@@ -83,14 +130,14 @@ class Decision(Model):
 def decide(db, cmd):
     db.execute("BEGIN IMMEDIATE")
     old = db.execute(
-        "SELECT prediction,kind,reason FROM decisions WHERE request=?", (cmd.request,)
+        "SELECT prediction,kind,reason FROM reviews WHERE request=?", (cmd.request,)
     ).fetchone()
     if old:
         if tuple(old) != (cmd.prediction, cmd.kind, cmd.reason):
             raise Conflict("Referencia reutilizada")
         return
     row = db.execute(
-        """SELECT p.item,d.seq,d.kind FROM predictions p LEFT JOIN decisions d ON d.prediction=p.seq
+        """SELECT p.item,d.seq,d.kind FROM predictions p LEFT JOIN reviews d ON d.prediction=p.seq
         WHERE p.seq=? ORDER BY d.seq DESC LIMIT 1""",
         (cmd.prediction,),
     ).fetchone()
@@ -105,7 +152,7 @@ def decide(db, cmd):
     if db.execute("SELECT 1 FROM inventory WHERE item=?", (row["item"],)).fetchone():
         raise Conflict("Unidad ya comprada")
     db.execute(
-        "INSERT INTO decisions(request,prediction,stamp,kind,reason) VALUES(?,?,?,?,?)",
+        "INSERT INTO reviews(request,prediction,stamp,kind,reason) VALUES(?,?,?,?,?)",
         (
             cmd.request,
             cmd.prediction,
@@ -138,7 +185,7 @@ def frame(item, v, strategy="rápida"):
 def corrected(models, item, v):
     if item.origin != "observado" or v["margin"] is None:
         return v["margin"]
-    return learning.predict(models[0][1], frame(item, v))
+    return calibration.predict(models[0][1], frame(item, v))
 
 
 def freeze(db, seq, item, v, cfg, now, models, curve):
@@ -151,7 +198,7 @@ def freeze(db, seq, item, v, cfg, now, models, curve):
             base=target - deductions(target, cfg) - p["cost"],
         )
         p["parallel"] = (
-            {str(version): learning.predict(model, p) for version, model in models}
+            {str(version): calibration.predict(model, p) for version, model in models}
             if item.origin == "observado"
             else {"1": p["base"]}
         )
@@ -242,7 +289,7 @@ def buy(db, action):
             or current.platform != plan["platform"]
             or current.price != plan["price"]
             or db.execute(
-                "SELECT (SELECT kind FROM decisions WHERE prediction=? ORDER BY seq DESC LIMIT 1)",
+                "SELECT (SELECT kind FROM reviews WHERE prediction=? ORDER BY seq DESC LIMIT 1)",
                 (p[0],),
             ).fetchone()[0]
             == "discard"
@@ -291,12 +338,12 @@ def annotate(db, items, values, cfg, cash):
             "SELECT fingerprint FROM purchases WHERE fingerprint IS NOT NULL"
         )
     }
-    models = learning.pair(db)
+    models = calibration.pair(db)
     products, categories = exposure(db)
     latest = {
         r[0]: r[1:]
         for r in db.execute("""SELECT p.item,p.seq,d.kind,o.price FROM predictions p JOIN opportunities o USING(seq)
-        LEFT JOIN decisions d ON d.seq=(SELECT max(seq) FROM decisions WHERE prediction=p.seq)
+        LEFT JOIN reviews d ON d.seq=(SELECT max(seq) FROM reviews WHERE prediction=p.seq)
         WHERE p.seq IN (SELECT max(seq) FROM predictions GROUP BY item)""")
     }
     for k, v in values.items():
@@ -370,7 +417,7 @@ def attach(db, a):
     a["decisions"] = [
         dict(r)
         for r in db.execute(
-            "SELECT seq,kind,reason,stamp FROM decisions WHERE prediction=? ORDER BY seq DESC LIMIT 10",
+            "SELECT seq,kind,reason,stamp FROM reviews WHERE prediction=? ORDER BY seq DESC LIMIT 10",
             (a["seq"],),
         )
     ]
@@ -390,7 +437,7 @@ def stock_plan(r, v, cfg, now):
         / 86400,
     )
     p = r["frame"]
-    target = p["estimate"] if p else None
+    target = r.get("target_price") or (p["estimate"] if p else None)
     if v and r["identity"] != list(v["identity"]):
         v = None
     reference = (
@@ -409,19 +456,22 @@ def stock_plan(r, v, cfg, now):
         else None
     )
     potential = target - cost - deductions(target, cfg) if target else None
-    minimum = scope(cfg, r["identity"][1] if r["identity"] else "").min_profit
-    roi = scope(cfg, r["identity"][1] if r["identity"] else "").min_roi_bps
+    policy = scope(
+        cfg, r["identity"][1] if r["identity"] else r.get("declared_category") or ""
+    )
+    minimum = policy.min_profit
+    roi = policy.min_roi_bps
     suggestion = None
     if r["sold"]:
         note = "Venta registrada"
+    elif age >= max(60, 3 * (days or 20)):
+        note = "Evaluar liquidación con revisión de pérdidas y caja inmovilizada"
     elif not reference or not target or not break_even or v["risk"]:
         note = "Revisar descripción, estado y evidencia antes de fijar precio"
     elif potential is not None and (
         potential < minimum or potential * 10000 < roi * cost
     ):
         note = "Cambiar de estrategia. El objetivo incumple los mínimos actuales"
-    elif age >= max(90, 3 * (days or 30)):
-        note = "Evaluar liquidación con revisión de pérdidas y caja inmovilizada"
     elif age >= (days or 30) and reference < target:
         net = reference - cost - deductions(reference, cfg)
         if net >= minimum and net * 10000 >= roi * cost:
@@ -434,6 +484,12 @@ def stock_plan(r, v, cfg, now):
     else:
         note = "Mantener el objetivo mientras lo respalden las ventas"
     return {
+        "depreciation_risk": "alto"
+        if age >= 45 or (r.get("depreciation_bps_day") or 0) >= 30
+        else "medio"
+        if age >= 21
+        else "bajo",
+        "declared": r.get("estimated_market_value"),
         "age": round(age, 2),
         "break_even": break_even,
         "reference": reference,
@@ -444,7 +500,7 @@ def stock_plan(r, v, cfg, now):
         else None,
         "note": note,
         "suggestion": suggestion,
-        "strategy": r["strategy"],
+        "strategy": r.get("declared_strategy") or r["strategy"],
         "acquisition": r["amount"],
         "forecast": p,
         "errors": errors(r, age) if p else None,
@@ -472,7 +528,7 @@ def performance(db, stock, values, cfg):
     total = Counter()
     shadow = defaultdict(list)
     portfolio = Counter()
-    for r in learning.linked(db):
+    for r in calibration.linked(db):
         unit = r["item"]
         info = stock_plan(r, values.get(unit), cfg, now)
         if unit in visible:
@@ -549,7 +605,7 @@ def performance(db, stock, values, cfg):
         }
     counts = dict(
         db.execute("""SELECT CASE WHEN b.item IS NOT NULL THEN 'comprada'
-        ELSE coalesce((SELECT kind FROM decisions WHERE prediction=p.seq ORDER BY seq DESC LIMIT 1),'pendiente') END disposition,count(*)
+        ELSE coalesce((SELECT kind FROM reviews WHERE prediction=p.seq ORDER BY seq DESC LIMIT 1),'pendiente') END disposition,count(*)
         FROM predictions p LEFT JOIN purchases b ON b.prediction=p.seq WHERE p.origin='observado' GROUP BY disposition""")
     )
     return summary(closed) | {

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from math import ceil
 from statistics import median
 
+from .capital import concentration_hhi
 from .cohorts import age_days, cohorts
 from .domain import Evidence, State
 from .market import deductions
@@ -287,6 +288,12 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
     for origin, options in candidates.items():
         small = len(options) <= 15
         best = allocate(options, cash, cfg, exact=small, changes=returns)
+        best.update(
+            concentration_hhi=concentration_hhi(best["picks"]),
+            worst_single_loss=-max((p["cost"] for p in best["picks"]), default=0),
+            cash_alternative_profit=0,
+            guaranteed_growth=False,
+        )
         portfolios[origin] = best
         if benchmark and small:
             bounded = allocate(options, cash, cfg, changes=returns)

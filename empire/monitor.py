@@ -99,7 +99,7 @@ class Monitor:
                     snapshot = await self._fetch()
                 if self.intelligence and self.intelligence.provider:
                     await self.intelligence.enrich(
-                        snapshot, await asyncio.to_thread(self.store.current)
+                        snapshot, await asyncio.to_thread(self.store.current), live=True
                     )
                 self.store.queue_enabled = self.notifier is not None
                 # A cancelled thread can still commit. Keep the lock until SQLite finishes.

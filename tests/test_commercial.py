@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from empire import cohorts, commercial, learning
+from empire import calibration, cohorts, commercial
 from empire.adapters import Fixtures
 from empire.domain import Settings
 from empire.finance import Conflict, Movement
@@ -219,7 +219,7 @@ class Book(unittest.TestCase):
             store.movement(buy)
             store.movement(op(1, "sell", 20000, example.external_id))
             with store.connection() as db:
-                self.assertEqual(learning.training(db), [])
+                self.assertEqual(calibration.training(db), [])
             self.assertEqual(
                 store.dashboard()["performance"]["groups"][0]["origin"], origin
             )
@@ -353,7 +353,7 @@ class Book(unittest.TestCase):
 
     def change(self, kind, version, revision=1, experimental=False):
         return self.store.change_model(
-            learning.ModelChange(
+            calibration.ModelChange(
                 kind=kind,
                 version=version,
                 revision=revision,
@@ -398,15 +398,15 @@ class Book(unittest.TestCase):
     def test_training_ignores_outcomes_not_known_at_cutoff(self):
         self.populate()
         with self.store.connection() as db:
-            rows = learning.training(db)
+            rows = calibration.training(db)
         rows[0]["sold"] = rows[-1]["sold"]
-        model, stats = learning.compare(rows, {}, "")
+        model, stats = calibration.compare(rows, {}, "")
         self.assertEqual(stats["train"], 14)
         rows[0]["profit"] += 400000
-        self.assertEqual(learning.compare(rows, {}, "")[0], model)
+        self.assertEqual(calibration.compare(rows, {}, "")[0], model)
         rows[-1]["profit"] += 400000
-        self.assertEqual(learning.compare(rows, {}, "")[0], model)
-        self.assertFalse(learning.compare(rows, {}, rows[-1]["sold"]))
+        self.assertEqual(calibration.compare(rows, {}, "")[0], model)
+        self.assertFalse(calibration.compare(rows, {}, rows[-1]["sold"]))
         self.assertNotIn(rows[0]["item"], stats["train_ids"])
 
     def test_candidate_creation_failure_atomic(self):
@@ -415,7 +415,7 @@ class Book(unittest.TestCase):
         self.store.ingest([self.item.model_copy(update={"external_id": key})])
         self.store.movement(self.purchase(38, 20, key))
         with (
-            patch("empire.learning.propose", side_effect=RuntimeError),
+            patch("empire.calibration.propose", side_effect=RuntimeError),
             self.assertRaises(RuntimeError),
         ):
             self.store.movement(op(39, "sell", 20500, key))

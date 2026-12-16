@@ -47,3 +47,7 @@ Los resultados corresponden a esta implementación local. No se parcheó el repo
 - La retención de observaciones incluye el resumen de oferta diaria y el progreso de búsquedas inactivas. Los seguimientos para evaluación histórica tienen almacenamiento independiente y no caducan automáticamente. Define una política de custodia y eliminación compatible con la autorización de cada fuente.
 - El comando de evaluación abre la base en modo de solo lectura y no necesita claves externas. La simulación se crea solo en una ruta nueva o temporal. No mezcles datos de prueba con actividad comercial.
 - El panel presenta estimaciones sobre la muestra. Las recomendaciones no escriben en el libro contable. Las señales revisables no autorizan compras, pagos ni cambios de confianza. El operador conserva las decisiones comerciales. Documenta el origen de cada muestra y cualquier incidencia de cobertura.
+
+## Revisión interna de fase 4
+
+Ver INTERNAL_AUDIT_PHASE_4.md. Las copias contienen movimientos, motivos de decisiones y datos importados. Mantenerlas en almacenamiento privado, separadas por libro. Migrar sin procesos concurrentes. Los disparadores protegen frente a escrituras accidentales en la aplicación. Quien pueda cambiar el archivo SQLite puede alterar su contenido. Validar externamente la procedencia de ficheros y la custodia de copias.

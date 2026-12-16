@@ -1,273 +1,527 @@
-"""Small, auditable residual models. Only linked personal sales qualify."""
+"""Persistent commercial learning engine with immutable predictions and strict scope isolation."""
 
-import hashlib
+from __future__ import annotations
+
 import json
-from collections import defaultdict
+import sqlite3
 from datetime import UTC, datetime
-from statistics import mean
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from .domain import Model
-from .finance import Conflict, Note
+from .domain import Model, Money
 
-MIN_TRAIN = 12
-MIN_TEST = 5
-SHRINK = 12
-LIMIT = 0.50
+Scope = Literal["personal", "external", "simulation", "sandbox"]
+DecisionAction = Literal["detected", "discarded", "bought"]
+OutcomeStatus = Literal["open", "closed", "returned", "unsold", "discarded"]
+Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.:-]{1,100}$")]
 
-
-class ModelChange(Model):
-    kind: Literal["evaluate", "activate", "restore"]
-    revision: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
-    version: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
-    experimental: bool = Field(default=False, strict=True)
-    reason: Note
-
-
-def axes(p):
-    _, cat, brand, model, variant = p["identity"]
-    price = p["price"]
-    band = next(
-        (x for x in (2500, 5000, 10000, 25000, 50000, 100000) if price < x), "superior"
-    )
-    levels = [
-        ["global"],
-        ["category", cat],
-        ["platform", cat, p["platform"]],
-        ["band", cat, band],
-        ["strategy", cat, p["strategy"]],
-    ]
-    if brand:
-        levels.append(["brand", cat, brand])
-    if model:
-        levels.append(["product", cat, brand, model])
-    if variant:
-        levels.append(["variant", cat, brand, model, variant])
-    if p.get("condition"):
-        levels.append(["condition", cat, p["condition"]])
-    return [json.dumps(i) for i in levels]
-
-
-def fit(rows):
-    groups = defaultdict(lambda: [0, 0.0])
-    for r in rows:
-        residual = (r["profit"] - r["base"]) / r["cost"]
-        for level in axes(r):
-            groups[level][0] += 1
-            groups[level][1] += max(-LIMIT, min(LIMIT, residual))
-    return dict(groups)
-
-
-def predict(model, p):
-    """Shrink the category to the population, then pool local refinements."""
-    levels = axes(p)
-    adjustment = 0.0
-    local = []
-    for i, level in enumerate(levels):
-        n, residual = model.get(level, (0, 0.0))
-        if not n:
-            continue
-        value = (residual + SHRINK * adjustment) / (n + SHRINK)
-        if i < 2:
-            adjustment = value
-        else:
-            local.append(value)
-    return p["base"] + round(p["cost"] * (mean(local) if local else adjustment))
-
-
-def compare(rows, champion, active_since):
-    ordered = sorted(rows, key=lambda x: (x["detected"], x["item"]))
-    recent = [r for r in ordered if r["detected"] > active_since]
-    test = recent[-max(MIN_TEST, len(recent) // 4) :]
-    if len(test) < MIN_TEST:
-        return None
-    cutoff = test[0]["detected"]
-    train = [r for r in ordered if r["detected"] < cutoff and r["sold"] < cutoff]
-    if len(train) < MIN_TRAIN:
-        return None
-    candidate = fit(train)
-
-    def errors(model):
-        return [abs(predict(model, r) - r["profit"]) for r in test]
-
-    a, b = errors(champion), errors(candidate)
-    valid = mean(a) > 0 and mean(b) <= 0.95 * mean(a) and mean(b[-3:]) <= mean(a[-3:])
-    digest = hashlib.sha256(
-        json.dumps([train, test], sort_keys=True).encode()
-    ).hexdigest()
-    stats = {
-        "train": len(train),
-        "test": len(test),
-        "cutoff": cutoff,
-        "active_mae": round(mean(a), 2),
-        "candidate_mae": round(mean(b), 2),
-        "qualified": valid,
-        "digest": digest,
-        "train_ids": [r["item"] for r in train],
-        "test_ids": [r["item"] for r in test],
-        "recent_worse": sum(b[-3:]) > sum(a[-3:]),
-        "reason": "Mejora mínima del 5 % sin empeorar los tres casos más recientes"
-        if valid
-        else "Mejora insuficiente o error reciente superior",
-    }
-    return candidate, stats
+LEARNING_EXTENSION = """
+BEGIN IMMEDIATE;
+CREATE TABLE learning_schema(version INTEGER PRIMARY KEY CHECK(version=1));
+INSERT INTO learning_schema VALUES(1);
+CREATE TABLE decisions(
+    decision_id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('detected','discarded','bought')),
+    discard_reason TEXT,
+    data_scope TEXT NOT NULL CHECK(data_scope IN ('personal','external','simulation','sandbox')),
+    product TEXT NOT NULL DEFAULT '',
+    brand TEXT NOT NULL DEFAULT '',
+    variant TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    condition TEXT NOT NULL DEFAULT '',
+    price_band TEXT NOT NULL DEFAULT '',
+    strategy TEXT NOT NULL DEFAULT 'equilibrada',
+    predicted_buy_price INTEGER NOT NULL CHECK(predicted_buy_price>=0),
+    predicted_costs INTEGER NOT NULL DEFAULT 0 CHECK(predicted_costs>=0),
+    predicted_resale INTEGER NOT NULL CHECK(predicted_resale>=0),
+    predicted_days INTEGER CHECK(predicted_days IS NULL OR predicted_days>=0),
+    predicted_prob_30 REAL CHECK(predicted_prob_30 IS NULL OR (predicted_prob_30>=0.0 AND predicted_prob_30<=1.0)),
+    predicted_margin INTEGER NOT NULL DEFAULT 0,
+    predicted_score INTEGER NOT NULL DEFAULT 0,
+    model_version TEXT NOT NULL DEFAULT 'v0-baseline',
+    evidence_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX decisions_scope_time ON decisions(data_scope, created_at);
+CREATE INDEX decisions_item ON decisions(item_id);
+CREATE TABLE outcomes(
+    decision_id TEXT PRIMARY KEY REFERENCES decisions(decision_id),
+    item_id TEXT NOT NULL,
+    data_scope TEXT NOT NULL CHECK(data_scope IN ('personal','external','simulation','sandbox')),
+    actual_buy_price INTEGER CHECK(actual_buy_price IS NULL OR actual_buy_price>=0),
+    actual_costs INTEGER NOT NULL DEFAULT 0 CHECK(actual_costs>=0),
+    actual_repairs INTEGER NOT NULL DEFAULT 0 CHECK(actual_repairs>=0),
+    actual_resale_price INTEGER CHECK(actual_resale_price IS NULL OR actual_resale_price>=0),
+    actual_days INTEGER CHECK(actual_days IS NULL OR actual_days>=0),
+    net_profit INTEGER,
+    returned INTEGER NOT NULL DEFAULT 0 CHECK(returned IN (0,1)),
+    incident TEXT,
+    unsold INTEGER NOT NULL DEFAULT 0 CHECK(unsold IN (0,1)),
+    status TEXT NOT NULL CHECK(status IN ('open','closed','returned','unsold','discarded')),
+    closed_at TEXT,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX outcomes_scope_status ON outcomes(data_scope, status);
+CREATE TABLE model_versions(
+    version TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('active','candidate','shadow','archived','experimental')),
+    parent_version TEXT,
+    params_json TEXT NOT NULL,
+    metrics_json TEXT NOT NULL DEFAULT '{}',
+    explanation TEXT NOT NULL,
+    promoted_at TEXT,
+    manual_override INTEGER NOT NULL DEFAULT 0 CHECK(manual_override IN (0,1))
+);
+CREATE TABLE model_audit(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    stamp TEXT NOT NULL,
+    version TEXT NOT NULL,
+    event TEXT NOT NULL,
+    detail_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE inventory_meta(
+    item TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    condition TEXT NOT NULL DEFAULT '',
+    target_price INTEGER CHECK(target_price IS NULL OR target_price>=0),
+    estimated_market_value INTEGER CHECK(estimated_market_value IS NULL OR estimated_market_value>=0),
+    depreciation_bps_day INTEGER NOT NULL DEFAULT 15 CHECK(depreciation_bps_day>=0 AND depreciation_bps_day<=1000),
+    strategy TEXT NOT NULL DEFAULT 'equilibrada',
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE market_exploration(
+    category TEXT PRIMARY KEY,
+    explored_cycles INTEGER NOT NULL DEFAULT 0,
+    last_explored TEXT,
+    opportunities_found INTEGER NOT NULL DEFAULT 0,
+    personal_trades INTEGER NOT NULL DEFAULT 0,
+    personal_profit INTEGER NOT NULL DEFAULT 0
+);
+COMMIT;
+"""
 
 
-def linked(db, *, closed=False):
-    """Inventory costs are actual payments. Prediction fields are never recomputed."""
-    sql = """SELECT i.*,c.origin,c.strategy,c.amount,c.frame,c.prediction,c.title,c.identity,c.platform
-        FROM inventory i LEFT JOIN purchases c USING(item)"""
-    if closed:
-        sql += " WHERE i.sold IS NOT NULL AND c.origin='observado' AND c.prediction IS NOT NULL"
-    for row in db.execute(sql):
-        r = dict(row)
-        if r["identity"]:
-            r["identity"] = json.loads(r["identity"])
-        if r["frame"]:
-            r["frame"] = json.loads(r["frame"])
-        if r["sold"]:
-            r["profit"] = r["proceeds"] - r["cost"]
-        yield r
+def price_band(cents: int) -> str:
+    euros = cents / 100
+    if euros < 50:
+        return "<50"
+    if euros < 150:
+        return "50-150"
+    if euros < 400:
+        return "150-400"
+    if euros < 1000:
+        return "400-1000"
+    return "1000+"
 
 
-def training(db):
-    result = []
-    for r in linked(db, closed=True):
-        p = r["frame"]
-        result.append(p | {"profit": r["profit"], "item": r["item"], "sold": r["sold"]})
-    return result
+def utc_stamp(value):
+    if value is not None:
+        moment = datetime.fromisoformat(value)
+        if moment.tzinfo is None or moment > datetime.now(UTC):
+            raise ValueError("Fecha sin zona o futura")
+        return moment.astimezone(UTC).isoformat()
+    return None
 
 
-def current(db):
-    return db.execute(
-        "SELECT * FROM model_changes ORDER BY seq DESC LIMIT 1"
+class DecisionInput(Model):
+    _timestamp = field_validator("created_at")(utc_stamp)
+    decision_id: Key
+    item_id: Key
+    action: DecisionAction
+    discard_reason: Annotated[str, Field(max_length=200)] | None = None
+    data_scope: Scope = "personal"
+    product: Annotated[str, Field(max_length=120)] = ""
+    brand: Annotated[str, Field(max_length=80)] = ""
+    variant: Annotated[str, Field(max_length=80)] = ""
+    category: Annotated[str, Field(max_length=80)] = ""
+    platform: Annotated[str, Field(max_length=40)] = ""
+    condition: Annotated[str, Field(max_length=40)] = ""
+    strategy: Annotated[str, Field(max_length=40)] = "equilibrada"
+    predicted_buy_price: Money
+    predicted_costs: Money = 0
+    predicted_resale: Money
+    predicted_days: Annotated[int, Field(strict=True, ge=0, le=3650)] | None = None
+    predicted_prob_30: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
+    predicted_margin: Annotated[
+        int, Field(strict=True, ge=-1000000000, le=1000000000)
+    ] = 0
+    predicted_score: Annotated[int, Field(strict=True, ge=0, le=100)] = 0
+    model_version: Annotated[str, Field(max_length=60)] = "v0-baseline"
+    evidence: dict = Field(default_factory=dict)
+    created_at: str | None = None
+
+
+class OutcomeInput(Model):
+    _timestamp = field_validator("closed_at")(utc_stamp)
+    decision_id: Key
+    actual_buy_price: Money | None = None
+    actual_costs: Money = 0
+    actual_repairs: Money = 0
+    actual_resale_price: Money | None = None
+    actual_days: Annotated[int, Field(strict=True, ge=0, le=3650)] | None = None
+    returned: bool = Field(default=False, strict=True)
+    incident: Annotated[str, Field(max_length=200)] | None = None
+    unsold: bool = Field(default=False, strict=True)
+    status: OutcomeStatus = "closed"
+    closed_at: str | None = None
+
+
+def ensure_learning_schema(db: sqlite3.Connection) -> None:
+    exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_schema'"
     ).fetchone()
+    if not exists:
+        db.executescript(LEARNING_EXTENSION)
+    else:
+        versions = [r[0] for r in db.execute("SELECT version FROM learning_schema")]
+        if versions != [1]:
+            raise RuntimeError("Versión de aprendizaje incompatible")
 
 
-def invalidate(db, item):
-    """Conservative barrier: a refunded linked sale can affect any fitted model."""
-    if not db.execute(
-        "SELECT 1 FROM purchases WHERE item=? AND prediction IS NOT NULL AND origin='observado'",
-        (item,),
-    ).fetchone():
-        return
-    db.execute(
-        "INSERT INTO model_changes(stamp,version,kind,reason) VALUES(?,1,'refund','Venta vinculada devuelta. Reevaluación necesaria')",
-        (datetime.now(UTC).isoformat(),),
+def record_decision(db: sqlite3.Connection, data: DecisionInput) -> dict:
+    """Persist an opportunity decision with immutable original predictions."""
+    if (data.action == "discarded") != bool(data.discard_reason):
+        raise ValueError("Motivo de descarte incoherente")
+    evidence = json.dumps(
+        data.evidence, ensure_ascii=False, sort_keys=True, allow_nan=False
     )
-
-
-def barrier(db):
-    return db.execute(
-        "SELECT coalesce(max(stamp),'') FROM model_changes WHERE kind='refund'"
-    ).fetchone()[0]
-
-
-def pair(db):
-    active = current(db)["version"]
-    models = []
-    for row in db.execute(
-        "SELECT version,body FROM models WHERE version IN (?,(SELECT max(version) FROM models WHERE stamp>?)) ORDER BY version=? DESC",
-        (active, barrier(db), active),
+    if len(evidence) > 8000:
+        raise ValueError("Evidencia demasiado extensa")
+    db.execute("BEGIN IMMEDIATE")
+    if (
+        data.action == "bought"
+        and db.execute(
+            "SELECT 1 FROM decisions WHERE data_scope=? AND item_id=? AND action='bought' AND decision_id<>?",
+            (data.data_scope, data.item_id, data.decision_id),
+        ).fetchone()
     ):
-        models.append((row[0], json.loads(row[1])))
-    return models
-
-
-def propose(db):
-    state = current(db)
-    active = state["version"]
-    evaluated = compare(training(db), pair(db)[0][1], state["stamp"])
-    if evaluated is None:
-        return None
-    candidate, stats = evaluated
-    if barrier(db):
-        stats["digest"] = hashlib.sha256(
-            (stats["digest"] + barrier(db)).encode()
-        ).hexdigest()
+        raise ValueError("Compra declarada previamente")
+    now = data.created_at or datetime.now(UTC).isoformat()
+    band = price_band(data.predicted_buy_price)
     existing = db.execute(
-        "SELECT version FROM models WHERE digest=? AND parent=?",
-        (stats["digest"], active),
+        "SELECT * FROM decisions WHERE decision_id=?", (data.decision_id,)
     ).fetchone()
     if existing:
-        return existing[0]
-    return db.execute(
-        """INSERT INTO models(stamp,parent,body,report,digest)
-          VALUES(?,?,?,?,?)""",
-        (
-            datetime.now(UTC).isoformat(),
-            active,
-            json.dumps(candidate),
-            json.dumps(stats),
-            stats["digest"],
-        ),
-    ).lastrowid
-
-
-def change(db, cmd):
-    db.execute("BEGIN IMMEDIATE")
-    active = current(db)
-    if cmd.revision != active["seq"]:
-        raise Conflict("El modelo ha cambiado")
-    if cmd.kind == "evaluate":
-        if cmd.version != active["version"]:
-            raise Conflict("Modelo obsoleto")
-        return {"candidate": propose(db)}
-    obj = db.execute(
-        "SELECT parent,report,stamp FROM models WHERE version=?", (cmd.version,)
-    ).fetchone()
-    if (
-        not obj
-        or active["version"] == cmd.version
-        or (cmd.version != 1 and obj["stamp"] <= barrier(db))
-    ):
-        raise Conflict("Versión no disponible")
-    seen = db.execute(
-        "SELECT 1 FROM model_changes WHERE version=?", (cmd.version,)
-    ).fetchone()
-    if cmd.kind == "restore" and not seen:
-        raise Conflict("No existe activación anterior")
-    qualified = json.loads(obj["report"])["qualified"]
-    if cmd.kind == "activate" and obj["parent"] != active["version"]:
-        raise Conflict("Reevalúa contra la versión activa")
-    if not qualified and not cmd.experimental:
-        raise Conflict("Requiere activación experimental explícita")
-    db.execute(
-        "INSERT INTO model_changes(stamp,version,kind,reason) VALUES(?,?,?,?)",
-        (datetime.now(UTC).isoformat(), cmd.version, cmd.kind, cmd.reason),
-    )
-    return {"version": cmd.version}
-
-
-def report(db):
-    state = current(db)
-    since = barrier(db)
-    versions = [
-        dict(r)
-        | {
-            "report": json.loads(r["report"]),
-            "invalid": r["version"] != 1 and r["stamp"] <= since,
-        }
-        for r in db.execute(
-            """SELECT version,parent,stamp,report,EXISTS(SELECT 1 FROM model_changes c WHERE c.version=m.version) used
-        FROM models m WHERE version IN (SELECT version FROM models ORDER BY version DESC LIMIT 20)
-        OR version IN (?,1) ORDER BY version DESC""",
-            (state["version"],),
+        # Original predictions are strictly immutable.
+        immutable = data.model_dump(
+            exclude={"action", "discard_reason", "evidence", "created_at"}
         )
-    ]
-    for row in versions:
-        for field in ("train_ids", "test_ids"):
-            row["report"].pop(field, None)
-    return {
-        "active": state["version"],
-        "revision": state["seq"],
-        "versions": versions,
-        "changes": [
-            dict(r)
-            for r in db.execute(
-                "SELECT * FROM model_changes ORDER BY seq DESC LIMIT 30"
+        if (
+            any(existing[k] != v for k, v in immutable.items())
+            or existing["evidence_json"] != evidence
+            or data.created_at
+            and existing["created_at"] != data.created_at
+            or existing["action"] == data.action
+            and existing["discard_reason"] != data.discard_reason
+        ):
+            raise ValueError("Predicción original inmutable")
+        # Allow transitioning action from detected -> discarded or bought without mutating predictions.
+        if existing["action"] != data.action:
+            if existing["action"] != "detected":
+                raise ValueError("La decisión ya fue resuelta")
+            db.execute(
+                "UPDATE decisions SET action=?, discard_reason=? WHERE decision_id=?",
+                (data.action, data.discard_reason, data.decision_id),
             )
-        ],
+            if data.action == "discarded":
+                db.execute(
+                    """INSERT OR IGNORE INTO outcomes(
+                        decision_id, item_id, data_scope, status, updated_at
+                    ) VALUES(?,?,?,'discarded',?)""",
+                    (data.decision_id, data.item_id, data.data_scope, now),
+                )
+            elif data.action == "bought":
+                db.execute(
+                    """INSERT OR IGNORE INTO outcomes(
+                        decision_id, item_id, data_scope, actual_buy_price, status, updated_at
+                    ) VALUES(?,?,?,?,'open',?)""",
+                    (
+                        data.decision_id,
+                        data.item_id,
+                        data.data_scope,
+                        None,
+                        now,
+                    ),
+                )
+            db.commit()
+        return dict(
+            db.execute(
+                "SELECT * FROM decisions WHERE decision_id=?", (data.decision_id,)
+            ).fetchone()
+        )
+
+    db.execute(
+        """INSERT INTO decisions(
+            decision_id, item_id, action, discard_reason, data_scope,
+            product, brand, variant, category, platform, condition, price_band, strategy,
+            predicted_buy_price, predicted_costs, predicted_resale, predicted_days,
+            predicted_prob_30, predicted_margin, predicted_score, model_version,
+            evidence_json, created_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            data.decision_id,
+            data.item_id,
+            data.action,
+            data.discard_reason,
+            data.data_scope,
+            data.product,
+            data.brand,
+            data.variant,
+            data.category,
+            data.platform,
+            data.condition,
+            band,
+            data.strategy,
+            data.predicted_buy_price,
+            data.predicted_costs,
+            data.predicted_resale,
+            data.predicted_days,
+            data.predicted_prob_30,
+            data.predicted_margin,
+            data.predicted_score,
+            data.model_version,
+            evidence,
+            now,
+        ),
+    )
+    if data.action == "discarded":
+        db.execute(
+            """INSERT INTO outcomes(decision_id, item_id, data_scope, status, updated_at)
+               VALUES(?,?,?,'discarded',?)""",
+            (data.decision_id, data.item_id, data.data_scope, now),
+        )
+    elif data.action == "bought":
+        db.execute(
+            """INSERT INTO outcomes(
+                decision_id, item_id, data_scope, actual_buy_price, status, updated_at
+            ) VALUES(?,?,?,?,'open',?)""",
+            (
+                data.decision_id,
+                data.item_id,
+                data.data_scope,
+                None,
+                now,
+            ),
+        )
+    db.commit()
+    return dict(
+        db.execute(
+            "SELECT * FROM decisions WHERE decision_id=?", (data.decision_id,)
+        ).fetchone()
+    )
+
+
+def record_outcome(db: sqlite3.Connection, data: OutcomeInput) -> dict:
+    """Record actual commercial outcome without ever altering original predictions."""
+    db.execute("BEGIN IMMEDIATE")
+    decision = db.execute(
+        "SELECT * FROM decisions WHERE decision_id=?", (data.decision_id,)
+    ).fetchone()
+    if not decision:
+        raise ValueError("Decisión no encontrada")
+    if decision["action"] != "bought" or data.status == "discarded":
+        raise ValueError("Solo se admiten resultados de compras")
+    if (
+        (data.status == "closed") != (data.actual_resale_price is not None)
+        or data.returned != (data.status == "returned")
+        or data.unsold != (data.status == "unsold")
+    ):
+        raise ValueError("Resultado incompatible con el estado")
+    if data.status == "open" and data.closed_at:
+        raise ValueError("Operación abierta")
+    now = datetime.now(UTC).isoformat()
+    closed_at = data.closed_at or (None if data.status == "open" else now)
+    if closed_at and closed_at < decision["created_at"]:
+        raise ValueError("Resultado anterior a la decisión")
+    buy_price = data.actual_buy_price
+    net_profit = None
+    if data.status == "returned":
+        net_profit = -(data.actual_costs + data.actual_repairs)
+    elif buy_price is not None and data.status in ("closed", "unsold"):
+        # Unsold is a stress loss only, never a realized trade.
+        net_profit = (
+            (data.actual_resale_price or 0)
+            - buy_price
+            - data.actual_costs
+            - data.actual_repairs
+        )
+    old = db.execute(
+        "SELECT * FROM outcomes WHERE decision_id=?", (data.decision_id,)
+    ).fetchone()
+    if old and old["status"] != "open":
+        if any(
+            old[k] != v for k, v in data.model_dump(exclude_none=True).items()
+        ) or any(
+            old[k] != getattr(data, k)
+            for k in (
+                "actual_buy_price",
+                "incident",
+                "actual_days",
+                "actual_resale_price",
+            )
+        ):
+            raise ValueError("Resultado cerrado inmutable")
+        db.commit()
+        return dict(old)
+    db.execute(
+        """INSERT INTO outcomes(
+            decision_id, item_id, data_scope, actual_buy_price, actual_costs,
+            actual_repairs, actual_resale_price, actual_days, net_profit,
+            returned, incident, unsold, status, closed_at, updated_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(decision_id) DO UPDATE SET
+            actual_buy_price=excluded.actual_buy_price,
+            actual_costs=excluded.actual_costs,
+            actual_repairs=excluded.actual_repairs,
+            actual_resale_price=excluded.actual_resale_price,
+            actual_days=excluded.actual_days,
+            net_profit=excluded.net_profit,
+            returned=excluded.returned,
+            incident=excluded.incident,
+            unsold=excluded.unsold,
+            status=excluded.status,
+            closed_at=excluded.closed_at,
+            updated_at=excluded.updated_at""",
+        (
+            data.decision_id,
+            decision["item_id"],
+            decision["data_scope"],
+            buy_price,
+            data.actual_costs,
+            data.actual_repairs,
+            data.actual_resale_price,
+            data.actual_days,
+            net_profit,
+            1 if data.returned else 0,
+            data.incident,
+            1 if data.unsold else 0,
+            data.status,
+            closed_at,
+            now,
+        ),
+    )
+    if (
+        decision["category"]
+        and decision["data_scope"] == "personal"
+        and data.status == "closed"
+        and net_profit is not None
+    ):
+        db.execute(
+            """INSERT INTO market_exploration(category, personal_trades, personal_profit)
+               VALUES(?, 1, ?)
+               ON CONFLICT(category) DO UPDATE SET
+                 personal_trades=personal_trades+1,
+                 personal_profit=personal_profit+excluded.personal_profit""",
+            (decision["category"], net_profit),
+        )
+    db.commit()
+    return dict(
+        db.execute(
+            "SELECT * FROM outcomes WHERE decision_id=?", (data.decision_id,)
+        ).fetchone()
+    )
+
+
+def prediction_errors(
+    db: sqlite3.Connection, *, data_scope: Scope = "personal"
+) -> dict:
+    """Compare immutable original predictions against finalized outcomes in one scope."""
+    rows = db.execute(
+        """SELECT d.*, o.actual_buy_price, o.actual_costs, o.actual_repairs,
+                  o.actual_resale_price, o.actual_days, o.net_profit,
+                  o.returned, o.unsold, o.status AS outcome_status, o.closed_at
+           FROM decisions d
+           LEFT JOIN outcomes o ON o.decision_id = d.decision_id
+           WHERE d.data_scope = ?
+           ORDER BY d.created_at ASC""",
+        (data_scope,),
+    ).fetchall()
+
+    counts = {
+        "detected": 0,
+        "discarded": 0,
+        "bought_open": 0,
+        "closed_sales": 0,
+        "returned": 0,
+        "unsold": 0,
     }
+    resale_errors = []
+    cost_errors = []
+    days_errors = []
+    profit_errors = []
+    brier_terms = []
+
+    for r in rows:
+        action = r["action"]
+        status = r["outcome_status"]
+        if action == "discarded":
+            # Never interpret discarded as a failed operation.
+            counts["discarded"] += 1
+            continue
+        if action == "detected" and status is None:
+            counts["detected"] += 1
+            continue
+        if action == "bought" and (status is None or status == "open"):
+            # Never interpret accepted/bought as a successful sale.
+            counts["bought_open"] += 1
+            continue
+        if status == "returned":
+            counts["returned"] += 1
+        elif status == "unsold":
+            counts["unsold"] += 1
+        elif status == "closed":
+            counts["closed_sales"] += 1
+            if r["actual_resale_price"] is not None:
+                resale_errors.append(r["actual_resale_price"] - r["predicted_resale"])
+            actual_total_costs = (r["actual_costs"] or 0) + (r["actual_repairs"] or 0)
+            cost_errors.append(actual_total_costs - r["predicted_costs"])
+            if r["actual_days"] is not None and r["predicted_days"] is not None:
+                days_errors.append(r["actual_days"] - r["predicted_days"])
+            if r["net_profit"] is not None:
+                profit_errors.append(r["net_profit"] - r["predicted_margin"])
+            if r["predicted_prob_30"] is not None and r["actual_days"] is not None:
+                sold_30 = 1.0 if r["actual_days"] <= 30 else 0.0
+                brier_terms.append((r["predicted_prob_30"] - sold_30) ** 2)
+
+    def _stats(vals: list[int | float]) -> dict | None:
+        if not vals:
+            return None
+        n = len(vals)
+        mae = sum(abs(v) for v in vals) / n
+        bias = sum(vals) / n
+        return {"n": n, "mae": round(mae, 2), "bias": round(bias, 2)}
+
+    return {
+        "data_scope": data_scope,
+        "counts": counts,
+        "resale_error": _stats(resale_errors),
+        "cost_error": _stats(cost_errors),
+        "days_error": _stats(days_errors),
+        "profit_error": _stats(profit_errors),
+        "brier_30": round(sum(brier_terms) / len(brier_terms), 5)
+        if brier_terms
+        else None,
+    }
+
+
+def list_decisions(
+    db: sqlite3.Connection, *, data_scope: Scope = "personal", limit: int = 100
+) -> list[dict]:
+    rows = db.execute(
+        """SELECT d.*, o.status AS outcome_status, o.net_profit, o.actual_resale_price,
+                  o.actual_days, o.returned, o.unsold, o.incident, o.closed_at
+           FROM decisions d
+           LEFT JOIN outcomes o ON o.decision_id = d.decision_id
+           WHERE d.data_scope = ?
+           ORDER BY d.created_at DESC
+           LIMIT ?""",
+        (data_scope, max(1, min(limit, 500))),
+    ).fetchall()
+    return [dict(r) for r in rows]

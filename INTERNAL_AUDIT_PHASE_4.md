@@ -1,0 +1,21 @@
+# Revisión interna de fases 0 a 4
+
+La auditoría externa sigue pendiente. Revisión de código y pruebas defensivas locales con SQLite temporal, fuentes sintéticas y transportes simulados. Sin acceso a cuentas comerciales ni ensayos contra servicios reales.
+
+| Área | Fallo o riesgo | Resolución y comprobación |
+|---|---|---|
+| Persistencia | Las dos variantes usan decisions con claves y semánticas incompatibles | Detección por columnas, cambio de nombre a reviews y disparadores propios. check_migrations abre, restaura y reabre bases de ambos padres con datos. Un esquema extraño se rechaza. |
+| Libro | Repetir una venta, mezclar una declaración con caja o etiquetar como venta una aceptación alteraría profit | Un único finance.apply con revisión, identificador y bloqueo. test_capital, test_commercial y test_integration comprueban carreras, idempotencia, fallo tras escrituras, devoluciones, pérdida e independencia del laboratorio. |
+| Historial | El API de declaraciones permitía rectificar hechos cerrados y aceptar una segunda compra del mismo artículo | Transición desde detected, cierre terminal, validación de ámbito, fecha e identificador y protección SQL. Ocho solicitudes concurrentes dejan una compra declarada. Los conflictos históricos previos requieren conciliación humana. |
+| Inventario | El objetivo inferido multiplicando el equilibrio por 1,25 fabricaba beneficio en compras sin mercado | Referencia y potencial desconocidos en ausencia de datos. Una declaración de valor no cumple el requisito de ventas verificadas. La recomendación usa mínimos y comisiones actuales. |
+| Temporalidad | El escenario hipotético liberaba caja al detectar la oferta | Cola de cierres por fecha efectiva. No se liquida si falta el tiempo o importe. El caso de diez días conserva la posición al día uno. |
+| Modelos | Separar cierres por fecha permite entrenar con resultados posteriores a la detección evaluada | Ámbito de laboratorio explícito, diagnóstico prospectivo independiente. En el libro se exige cierre previo al corte. Las versiones de importación antiguas sin procedencia quedan fuera de activación. |
+| Demanda | Repetición de una misma muestra por anuncio y mezcla de sectores sintéticos y observados | Agrupación por origen y producto, margen desconocido explícito. test_integration usa dos ofertas con siete comparables y otra de sandbox. |
+| Carteras | El algoritmo aproximado pierde utilidad en una cartera con diversificación tardía | Selección exacta hasta 15, cotejo con combinaciones y exposición. Se mantiene la indicación de aproximación al podar. |
+| Configuración de IA | Durante una respuesta podía cambiar la autorización para la siguiente llamada | Comprobación de configuración en la misma transacción de reserva del monitor. Las llamadas ya autorizadas en vuelo pueden completarse. Tokens reportados, reservas y coste facturado son magnitudes distintas. |
+| Entrada y red | Cargas excesivas, entradas inválidas, URL no confiable, conexión incompleta, repetición de página | Ver test_api, test_security, test_fleet, test_pagination, test_tracking y tests.browser. Validación de tipos, tamaños, CSP, navegación segura y transporte simulado. Se conservan cuotas, retroceso y cobertura parcial. |
+| Operación | Cancelación durante escritura, reinicio y restauración pueden duplicar trabajo | Espera de la escritura de SQLite en curso, restauración detenida y cancelación de pendientes. Pruebas sobre copia temporal y contenedor aislado con segundo arranque. |
+
+## Límites residuales
+
+El análisis local no acredita seguridad absoluta. Un único proceso por base. No se garantiza entrega externa exactamente una vez. Revisar custodia de copias, acceso físico, conciliación de operaciones antiguas, retención de datos y tamaño del histórico antes de uso permanente. Los índices, consultas de revisión y registros inmutables incrementan la huella. Los paneles y la calibración recorren históricos en memoria. Una muestra parcial, duplicados difíciles, censura informativa, cambios de precio, dependencia entre vendedores y selección manual pueden sesgar la inferencia. Las posiciones con información incompleta no prueban una pérdida. La evaluación comercial independiente, las cuotas reales, facturas, OAuth y recepción en dispositivos siguen por validar. Ver resultados medidos en PHASE_4_INTEGRATION_REPORT.md.

@@ -65,81 +65,96 @@ class Replay(Model):
         return self
 
 
+class Wallet:
+    """One virtual ledger for both observed event replay and hypothetical fills."""
+
+    def __init__(self, capital):
+        self.cash = self.peak = capital
+        self.stock = {}
+        self.exposure = {}
+        self.realized = self.fees = self.repairs = self.losses = self.locked = 0
+        self.buys = self.sold = self.drawdown = self.deficit = 0
+
+    def buy(self, unit, category, amount, fees=0):
+        cost = amount + fees
+        if unit in self.stock or self.cash < cost:
+            raise ValueError("Compra virtual inválida")
+        self.stock[unit] = {"cost": cost, "category": category, "mark": None}
+        self.exposure[category] = self.exposure.get(category, 0) + cost
+        self.cash -= cost
+        self.locked += cost
+        self.fees += fees
+        self.buys += 1
+
+    def repair(self, unit, amount):
+        row = self.stock[unit]
+        row["cost"] += amount
+        self.exposure[row["category"]] += amount
+        self.cash -= amount
+        self.locked += amount
+        self.repairs += amount
+        self.deficit = max(self.deficit, -self.cash)
+
+    def sell(self, unit, amount, fees):
+        row = self.stock.pop(unit)
+        self.exposure[row["category"]] -= row["cost"]
+        self.cash += amount - fees
+        self.fees += fees
+        self.locked -= row["cost"]
+        profit = amount - fees - row["cost"]
+        self.realized += profit
+        self.losses += min(0, profit)
+        self.sold += 1
+        self.deficit = max(self.deficit, -self.cash)
+        self.peak = max(self.peak, self.cash + self.locked)
+        self.drawdown = max(self.drawdown, self.peak - self.cash - self.locked)
+        return profit
+
+
+def commission(amount, bps):
+    return (amount * bps + 9999) // 10000
+
+
 def replay(data, diversify, reinvest):
-    cash = data.capital
-    stock = {}
-    categories = set()
+    book = Wallet(data.capital)
     intents = {}
-    realized = fees = repairs = losses = buys = sold = 0
     curve = []
-    locked = 0
-
-    def commission(amount):
-        return (amount * data.commission_bps + 9999) // 10000
-
     for event in data.events:
         unit = event.item
         amount = event.amount
         if event.kind == "offer":
-            if event.target - commission(event.target) > amount:
+            if event.target - commission(event.target, data.commission_bps) > amount:
                 intents[unit] = (amount, event.category.casefold())
         elif event.kind == "fill" and unit in intents:
             limit, category = intents.pop(unit)
-            cost = amount + event.fees
-            if (
-                cost <= limit
-                and cost <= cash - data.reserve - (0 if reinvest else max(0, realized))
-                and not (diversify and category in categories)
+            room = book.cash - data.reserve - (0 if reinvest else max(0, book.realized))
+            if amount + event.fees <= min(room, limit) and not (
+                diversify and book.exposure.get(category)
             ):
-                stock[unit] = {"cost": cost, "category": category, "mark": None}
-                categories.add(category)
-                cash -= cost
-                buys += 1
-                locked += cost
-                fees += event.fees
-        elif unit in stock:
+                book.buy(unit, category, amount, event.fees)
+        elif unit in book.stock:
             if event.kind == "repair":
-                cash -= amount
-                stock[unit]["cost"] += amount
-                locked += amount
-                repairs += amount
+                book.repair(unit, amount)
             elif event.kind == "mark":
-                stock[unit]["mark"] = amount
+                book.stock[unit]["mark"] = amount
             elif event.kind == "sell":
-                row = stock.pop(unit)
-                categories.discard(row["category"])
-                charge = event.fees + commission(amount)
-                fees += charge
-                net = amount - charge
-                cash += net
-                locked -= row["cost"]
-                realized += net - row["cost"]
-                losses += min(0, net - row["cost"])
-                sold += 1
+                book.sell(
+                    unit, amount, event.fees + commission(amount, data.commission_bps)
+                )
         curve.append(
             {
                 "known_at": event.known_at.isoformat(),
                 "event": event.kind,
                 "item": unit,
-                "cash": cash,
-                "locked": locked,
-                "realized": realized,
+                "cash": book.cash,
+                "locked": book.locked,
+                "realized": book.realized,
             }
         )
-    return {
+    return vars(book) | {
         "diversify": diversify,
         "reinvest": reinvest,
-        "cash": cash,
-        "locked": locked,
-        "realized": realized,
-        "losses": losses,
-        "fees": fees,
-        "repairs": repairs,
-        "buys": buys,
-        "sold": sold,
         "unfilled": len(intents),
-        "deficit": max(0, -min(c["cash"] for c in curve)),
-        "stock": stock,
         "curve": curve,
     }
 

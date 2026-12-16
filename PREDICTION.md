@@ -108,3 +108,7 @@ La tasa simple obtiene menor error a 3, 7 y 14 días. El modelo obtiene menor er
 | Saldos, límites y ausencia de escrituras contables | portfolio.py | PortfolioTests, test_followup_import_and_rollback |
 | Paginación y fallos sin ventas ficticias | ebay.py, pagination.py, fleet.py | tests/test_pagination.py, tests/test_fleet.py |
 | DOM, controles y anchos de pantalla | static/analytics.js, static/tracking.js | python -m tests.browser |
+
+## Evaluación posterior
+
+Consultar AUDIT_HANDOFF_PHASE_4.md para las fórmulas de ajuste residual y utilidad. El modelo comercial se ajusta con detecciones y cierres personales vinculados. Las declaraciones de terceros se limitan al laboratorio. Comprobar el campo prospective antes de interpretar una comparación por cierres. Un tamaño insuficiente devuelve métricas nulas.

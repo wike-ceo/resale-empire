@@ -403,3 +403,147 @@ def historical(db, occupied):
             "margin": None,
             "risk": None,
         }
+
+
+def classify_markets(
+    items: dict,
+    values: dict,
+    db=None,
+) -> list[dict]:
+    """Classify all observed categories (open-ended, never a closed list) by commercial evidence."""
+    by_cat: dict[tuple, list[tuple]] = defaultdict(list)
+    for k, item in items.items():
+        if (
+            item.state == State.AVAILABLE
+            and k in values
+            and not values[k].get("duplicate")
+        ):
+            cat = normalize(item.category) or "sin_categoria"
+            by_cat[item.origin, cat].append((item, values[k]))
+
+    personal_stats = defaultdict(lambda: {"trades": 0, "profit": 0})
+    if db is not None:
+        from .calibration import linked
+
+        for row in linked(db, closed=True):
+            stats = personal_stats[normalize(row["identity"][1])]
+            stats["trades"] += 1
+            stats["profit"] += row["profit"]
+    ranked = []
+    for (origin, cat), entries in by_cat.items():
+        by_product = {}
+        for i, v in entries:
+            product_key = tuple(v.get("identity") or (i.external_id,))
+            by_product[product_key] = max(
+                by_product.get(product_key, 0), v.get("comparable_count", 0)
+            )
+        demand = sum(by_product.values())
+        opps = sum(1 for _, v in entries if v.get("opportunity"))
+        margins = [v["margin"] for _, v in entries if v.get("margin") is not None]
+        avg_margin = round(sum(margins) / len(margins)) if margins else None
+        avg_cost = round(sum(v.get("cost", 0) for _, v in entries) / len(entries))
+        turnovers = [
+            v["components"]["turnover"] for _, v in entries if "components" in v
+        ]
+        avg_turnover = round(sum(turnovers) / len(turnovers), 1) if turnovers else 0.0
+        stabs = [v["stability"] for _, v in entries if v.get("stability") is not None]
+        avg_stab = round(sum(stabs) / len(stabs), 1) if stabs else None
+        risk_count = sum(1 for _, v in entries if v.get("risk"))
+        risk_ratio = round(risk_count / len(entries), 3)
+        verified_ratio = round(
+            sum(1 for it, _ in entries if it.origin == "observado") / len(entries), 3
+        )
+        p_stat = personal_stats[cat] if origin == "observado" else None
+
+        score = round(
+            min(1.0, demand / 10) * 20
+            + min(1.0, opps / max(1, len(entries))) * 20
+            + min(1.0, max(0, avg_margin or 0) / 10_000) * 20
+            + min(1.0, avg_turnover / 100) * 15
+            + (1.0 - risk_ratio) * 15
+            + verified_ratio * 10,
+            2,
+        )
+        ranked.append(
+            {
+                "category": cat,
+                "origin": origin,
+                "observed_demand": demand if origin == "observado" else None,
+                "comparables": demand,
+                "active_competition": len(entries),
+                "opportunity_frequency": round(opps / len(entries), 3),
+                "opportunities": opps,
+                "avg_net_margin": avg_margin,
+                "avg_capital_required": avg_cost,
+                "turnover": avg_turnover,
+                "stability": avg_stab,
+                "risk_ratio": risk_ratio,
+                "data_quality_coverage": verified_ratio,
+                "personal_performance": p_stat,
+                "market_score": score,
+                "status": "explotacion" if demand >= 3 and opps >= 1 else "exploracion",
+            }
+        )
+    ranked.sort(key=lambda m: (-m["market_score"], m["category"]))
+    return ranked
+
+
+def balance_exploration(
+    markets: list[dict],
+    total_slots: int = 10,
+    *,
+    exploration_ratio: float = 0.25,
+    max_category_share: float = 0.50,
+    extra_categories: list[str] | None = None,
+) -> dict:
+    """Allocate monitoring capacity between known markets and new exploration without single-category lock-in."""
+    total_slots = max(2, total_slots)
+    exploration_ratio = max(0.0, min(0.8, exploration_ratio))
+    max_per_cat = max(1, int(total_slots * max(0.1, min(0.8, max_category_share))))
+    if total_slots >= 2 and max_per_cat >= total_slots:
+        max_per_cat = total_slots - 1
+
+    explore_slots = max(1, round(total_slots * exploration_ratio))
+    exploit_slots = total_slots - explore_slots
+
+    known = [m for m in markets if m.get("status") == "explotacion"]
+    emerging = [m for m in markets if m.get("status") != "explotacion"]
+
+    alloc: dict[str, int] = defaultdict(int)
+    # Allocate exploitation slots respecting max_per_cat.
+    remaining = exploit_slots
+    idx = 0
+    while remaining > 0 and known:
+        cat = known[idx % len(known)]["category"]
+        if alloc[cat] < max_per_cat:
+            alloc[cat] += 1
+            remaining -= 1
+        idx += 1
+        if idx > total_slots * 4:
+            break
+
+    # Allocate exploration slots across emerging + open-ended extra categories (never inventing sales).
+    explore_pool = [m["category"] for m in emerging]
+    for cat in extra_categories or []:
+        norm = normalize(cat)
+        if norm and norm not in explore_pool and norm not in alloc:
+            explore_pool.append(norm)
+
+    remaining += explore_slots
+    idx = 0
+    while remaining > 0 and explore_pool:
+        cat = explore_pool[idx % len(explore_pool)]
+        if alloc[cat] < max_per_cat:
+            alloc[cat] += 1
+            remaining -= 1
+        idx += 1
+        if idx > total_slots * 4:
+            break
+
+    return {
+        "total_slots": total_slots,
+        "exploration_ratio": exploration_ratio,
+        "max_category_share": max_category_share,
+        "allocation": dict(alloc),
+        "single_category_dominated": any(v >= total_slots for v in alloc.values()),
+    }
