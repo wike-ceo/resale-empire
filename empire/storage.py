@@ -140,6 +140,20 @@ class Store:
             commercial.migrate(db)
             notices.migrate(db)
             panel.migrate(db)
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS mobile_schema(
+                   version INTEGER PRIMARY KEY CHECK(version=1),
+                   book TEXT NOT NULL CHECK(length(book)=32))"""
+            )
+            identities = db.execute("SELECT version,book FROM mobile_schema").fetchall()
+            if not identities:
+                db.execute(
+                    "INSERT INTO mobile_schema VALUES(1,lower(hex(randomblob(16))))"
+                )
+            elif len(identities) != 1 or identities[0]["version"] != 1:
+                raise RuntimeError("Versión móvil incompatible")
+            self.book = db.execute("SELECT book FROM mobile_schema").fetchone()[0]
 
     @contextmanager
     def connection(self):
@@ -196,6 +210,21 @@ class Store:
             if running is not None:
                 db.execute("UPDATE account SET running=?", (running,))
             return bool(db.execute("SELECT running FROM account").fetchone()[0])
+
+    def movement_status(self, operation: finance.Movement):
+        """Read only. Absence at this instant is not proof of failure."""
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT payload FROM journal WHERE request_id=?",
+                (operation.request_id,),
+            ).fetchone()
+            if row and finance.Movement.model_validate_json(row[0]) != operation:
+                raise finance.Conflict("Referencia reutilizada")
+            return {
+                "request_id": operation.request_id,
+                "committed": bool(row),
+                "book": self.book,
+            }
 
     def movement(self, operation: finance.Movement):
         with self.connection() as db:
@@ -598,7 +627,12 @@ class Store:
 
     def notices(self, after=0, size=30, before=None):
         with self.connection() as db:
-            return notices.history(db, after=after, size=size, before=before)
+            db.execute("BEGIN")
+            page = notices.history(db, after=after, size=size, before=before)
+            page["high_water"] = db.execute(
+                "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='notice'),0)"
+            ).fetchone()[0]
+            return page
 
     def heartbeat(self):
         with self.connection() as db:

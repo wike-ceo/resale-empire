@@ -17,6 +17,11 @@ fun json(vararg entries: Pair<String, Any?>): Obj = Obj().apply {
 fun Obj.str(name: String, missing: String = "Sin datos"): String =
     if (isNull(name)) missing else opt(name)?.toString().orEmpty().ifBlank { missing }
 fun Obj.num(name: String) = (opt(name) as? Number)?.toLong()
+fun Obj.integer(name:String):Long = when(val n=opt(name)){
+    is Int -> n.toLong()
+    is Long -> n
+    else -> throw ContractError()
+}
 fun Obj.obj(name: String) = optJSONObject(name) ?: Obj()
 fun Obj.flag(name: String) = optBoolean(name, false)
 fun Obj.rows(name: String) = optJSONArray(name)?.objects().orEmpty()
@@ -104,23 +109,24 @@ data class Hypothesis(val buy:Long,val shipping:Long,val repair:Long,val commiss
 
 class ContractError:Exception()
 fun dashboard(obj:Obj):Obj {
-    if(obj.optInt("mobile_version",1)!=1 || obj.optJSONObject("capital")?.num("revision")==null ||
-        obj.obj("capital").num("available")==null || obj.obj("health").num("revision")==null ||
+    if(obj.integer("mobile_version")!=1L || obj.obj("capital").integer("revision")<0 ||
+        obj.obj("capital").integer("available")<0 || obj.obj("health").integer("revision")<0 ||
         obj.optJSONArray("rows")==null || obj.optJSONObject("settings")==null ||
         obj.rows("rows").any{ !key(it.obj("item").str("external_id","")) || it.optJSONObject("value")==null })
         throw ContractError()
     return obj
 }
 fun events(page:Obj, after:Long):List<Obj> {
-    if(page.optInt("version")!=1 || page.optJSONArray("items")==null) throw ContractError()
+    if(page.integer("version")!=1L || page.optJSONArray("items")==null) throw ContractError()
     val result=page.rows("items")
+    if(result.size>100 || after<0)throw ContractError()
     var last=after
     result.forEach {
-        val id=it.num("id")?:throw ContractError()
+        val id=it.integer("id")
         if(id<=last || it.optJSONObject("body")==null || it.num("stamp")==null) throw ContractError()
         last=id
     }
-    if(page.num("cursor")!=last || (result.isEmpty() && page.flag("more"))) throw ContractError()
+    if(page.integer("cursor")!=last || (result.isEmpty() && page.flag("more"))) throw ContractError()
     return result
 }
 fun mergeAlerts(newest:List<Obj>, old:List<Obj>)=(newest+old).distinctBy{it.num("id")}

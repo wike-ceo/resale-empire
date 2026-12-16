@@ -23,6 +23,7 @@ fun failureReason(e:Throwable) = when(e){
     is Failure -> when(e.code){
         401 -> "Credencial no válida o revocada."
         403 -> "Acceso denegado."
+        412 -> "El libro del servidor ha cambiado. Revisa la sesión."
         409 -> "Los datos han cambiado. Actualiza antes de continuar."
         422,413,415 -> "El servidor rechazó los datos. Revisa los campos y sus límites."
         429 -> "Servicio ocupado. Vuelve a intentarlo en unos instantes."
@@ -43,10 +44,11 @@ fun origin(text:String, debug:Boolean=BuildConfig.DEBUG):HttpUrl {
     return url
 }
 
-class Session(val id:String,val address:String,val token:String,val feedOnly:Boolean){
-    fun encode()=json("id" to id,"address" to address,"token" to token,"feed" to feedOnly)
+class Session(val id:String,val address:String,val token:String,val feedOnly:Boolean,val book:String?=null){
+    fun encode()=json("id" to id,"address" to address,"token" to token,"feed" to feedOnly,"book" to book)
     init {
         require(key(id) && token.matches(Regex("[A-Za-z0-9_-]{32,128}")))
+        require(book==null || book.matches(Regex("[a-f0-9]{32}")))
         origin(address)
     }
 }
@@ -64,38 +66,28 @@ class Remote(private val session:Session):Gateway {
             .readTimeout(25,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).build()
         private val streaming=client.newBuilder().readTimeout(35,TimeUnit.SECONDS).build()
+        suspend fun probe(address:String) {
+            val url=origin(address).newBuilder().addPathSegment("health").build()
+            val response=client.newCall(Request.Builder().url(url).build()).read(4096)
+            if(Obj(response).opt("ok")!=true)throw ContractError()
+        }
     }
     private fun request(path:String,method:String,body:Obj?,query:Map<String,String>):Request{
         require(path.matches(Regex("[a-z-]+(/[a-zA-Z0-9_-]+)?")))
         if(session.feedOnly) require(method=="GET" && path in setOf("notifications","events"))
+        if(method!="GET")check(session.book!=null)
         val url=origin(session.address).newBuilder().addPathSegments("api/$path")
         query.forEach { (k,v)->url.addQueryParameter(k,v) }
         val payload=if(method=="GET") null else (body?.toString()?:"").toByteArray().also {
             require(it.size<=65536)
         }.toRequestBody("application/json".toMediaType())
         return Request.Builder().url(url.build()).header("Authorization","Bearer "+session.token)
+            .apply { session.book?.let { header("X-Resale-Book",it) } }
             .method(method,payload).build()
     }
 
     override suspend fun exchange(path:String, method:String, body:Obj?,query:Map<String,String>):String =
-        suspendCancellableCoroutine { continuation ->
-            val call=client.newCall(request(path,method,body,query))
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object:Callback{
-                override fun onFailure(call:Call,e:IOException){continuation.resumeWithException(e)}
-                override fun onResponse(call:Call,response:Response){
-                    val result=runCatching {
-                        response.use {
-                            if(!it.isSuccessful)throw Failure(it.code)
-                            val source=it.body?.source()?:throw ContractError()
-                            if(source.request(8388609))throw ContractError()
-                            source.readUtf8()
-                        }
-                    }
-                    continuation.resumeWith(result)
-                }
-            })
-        }
+        client.newCall(request(path,method,body,query)).read(8*1024*1024)
 
     override fun signals():Flow<Long> = callbackFlow {
         val call=streaming.newCall(request("events","GET",null,emptyMap()))
@@ -103,10 +95,15 @@ class Remote(private val session:Session):Gateway {
             try {
                 call.execute().use { r ->
                     if(!r.isSuccessful)throw Failure(r.code)
+                    if(r.body?.contentType()?.subtype!="event-stream" && session.book!=null)throw ContractError()
                     val stream=r.body?.source()?:throw ContractError()
                     while(isActive && !stream.exhausted()){
                         val line=stream.readUtf8LineStrict(1024)
-                        if(line.startsWith("data:"))line.substringAfter(':').trim().toLongOrNull()?.let { trySend(it) }
+                        if(line.startsWith("data:")){
+                            val revision=line.substringAfter(':').trim().toLongOrNull()?:throw ContractError()
+                            if(revision<0)throw ContractError()
+                            trySend(revision)
+                        }
                     }
                 }
                 close()
@@ -115,6 +112,27 @@ class Remote(private val session:Session):Gateway {
         awaitClose { call.cancel();reader.cancel() }
     }.conflate()
 }
+
+private suspend fun Call.read(limit:Long):String =
+        suspendCancellableCoroutine { continuation ->
+            val call=this
+            call.timeout().timeout(30,TimeUnit.SECONDS)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object:Callback{
+                override fun onFailure(call:Call,e:IOException){continuation.resumeWithException(e)}
+                override fun onResponse(call:Call,response:Response){
+                    val result=runCatching {
+                        response.use {
+                            if(!it.isSuccessful)throw Failure(it.code)
+                            val source=it.body?.source()?:throw ContractError()
+                            if(source.request(limit+1))throw ContractError()
+                            source.readUtf8()
+                        }
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
 
 suspend fun Gateway.catalog(q:Search):Obj {
     val result=get("dashboard",mapOf("filters" to q.filters().toString(),"order" to q.order,

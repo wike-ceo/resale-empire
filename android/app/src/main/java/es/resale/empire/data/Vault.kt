@@ -40,7 +40,7 @@ class Vault(context:Context):Store {
     }
     @Synchronized override fun write(slot:String,value:Obj?) {
         val file=AtomicFile(File(dir,slot))
-        if(value==null)return file.delete()
+        if(value==null){ file.delete(); check(read(slot)==null); return }
         val cipher=cipher()
         cipher.init(Cipher.ENCRYPT_MODE,secret())
         cipher.updateAAD(slot.toByteArray())
@@ -51,6 +51,7 @@ class Vault(context:Context):Store {
             out.write(cipher.iv)
             out.write(bytes)
             file.finishWrite(out)
+            check(file.readFully().contentEquals(cipher.iv+bytes))
         }catch(e:Exception){ file.failWrite(out);throw e }
     }
     @Synchronized override fun clear(){

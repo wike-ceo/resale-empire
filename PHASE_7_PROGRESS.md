@@ -1,3 +1,10 @@
+# Android nativo · reanudación exclusiva de 7A
+
+**Control 1 sobre fd5e5de**. El propietario autorizó terminar únicamente 7A. No iniciar 7B, 7C ni fase 8. Se comprobó el manifiesto del corte original y las referencias. No existían MainActivity ni ViewModel. El cliente admitía una versión ausente y una respuesta de saldo sin vincular al movimiento. Se añade mobile_schema v1 con identificador de libro, control X-Resale-Book, alcance de credencial, validación de contrato y consulta idempotente de acuse sin escritura. El repositorio comprueba el identificador de la petición, protege pendientes al caducar la credencial y conserva resumen local acotado. Cambios en empire/{web,storage}.py, Android data y domain, configuración Gradle y pruebas.
+
+Comprobadas 44 pruebas seleccionadas de Python y 17 JVM (11 heredadas y 6 nuevas), incluidas llamadas desde Kotlin a FastAPI local con credenciales efímeras y libro temporal mediante `python -m tests.android_lab gradle`. Próximo paso exacto: conectar MainActivity y ViewModel, bloqueo, estado sin conexión y reconexión SSE, probar Android y cerrar la documentación. La auditoría externa sigue pendiente.
+
+## Archivo de la transferencia original (estado anterior, sustituido por los controles superiores)
 # Android nativo · punto de transferencia 7A
 
 **Estado real** · 7A parcial. Se pausa por petición del propietario para transferir el proyecto. 7B y 7C no están completadas. No se ha generado ni validado un APK. [Mandato original](PHASE_7_MASTER_PROMPT.md) y [recuperación](RECOVERY.md). Auditoría externa pendiente.

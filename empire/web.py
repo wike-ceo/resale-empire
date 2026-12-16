@@ -141,6 +141,9 @@ def create_app():
             )
         ):
             return problem(401)
+        books = headers.getlist("x-resale-book")
+        if private and books and books != [store.book]:
+            return problem(412)
         if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
             size = headers.get("content-length", "")
             if (
@@ -156,6 +159,7 @@ def create_app():
                 or request.url.path
                 in {
                     "/api/movements",
+                    "/api/movements/check",
                     "/api/statement",
                     "/api/inbox",
                     "/api/outcomes",
@@ -306,16 +310,30 @@ def create_app():
 
     @app.get("/api/notifications")
     def notifications(
+        request: Request,
         after: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
         before: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
         size: Size = 30,
     ):
         if before is not None and after:
             return problem(422)
-        return store.notices(after, size, before)
+        return {
+            **store.notices(after, size, before),
+            "book": store.book,
+            "scope": "owner"
+            if authorized(request.headers.get("authorization"), token)
+            else "feed",
+        }
+
+    @app.post("/api/movements/check")
+    def check_movement(operation: Movement):
+        try:
+            return store.movement_status(operation)
+        except Conflict:
+            return problem(409)
 
     @app.post("/api/movements")
-    async def movement(operation: Movement):
+    async def movement(operation: Movement, request: Request):
         try:
             account = await asyncio.to_thread(monitor.store.movement, operation)
         except Conflict:
@@ -323,6 +341,8 @@ def create_app():
         monitor.revision += 1
         monitor.wake.set()
         monitor.delivery_wake.set()
+        if "x-resale-book" in request.headers:
+            return {**account, "request_id": operation.request_id, "book": store.book}
         return account
 
     @app.post("/api/decisions")
