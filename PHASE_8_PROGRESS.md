@@ -3,3 +3,7 @@
 ## 8.1 · Instalar el servidor privado con supervisión y libro independiente
 
 En Linux se instalaron dependencias por hash en un entorno nuevo, se comprobó salud en loopback, rechazo de segunda instancia y parada. Windows, arranque de SO y red privada pendientes de prueba física. Siguiente 8.2, verificar fuentes.
+
+## 8.2 · Validar exportaciones, separar sandbox y reforzar la renovación de eBay
+
+22 pruebas locales de fuentes, mercado y separación correctas. Sin acceso real. La consulta pública de condiciones devolvió HTTP 403. Siguiente 8.3, conectar proveedores solo por consentimiento.

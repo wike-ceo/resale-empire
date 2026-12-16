@@ -174,7 +174,16 @@ class Browse:
                 )
             )
             token = result["access_token"]
-            if not isinstance(token, str) or not token or not token.isascii():
+            if (
+                not isinstance(token, str)
+                or not token
+                or len(token) > 8192
+                or not token.isascii()
+                or not token.isprintable()
+                or " " in token
+                or type(result.get("expires_in")) is not int
+                or result["expires_in"] <= 0
+            ):
                 raise Unavailable("autorización")
             self.expiry = time.monotonic() + max(0, int(result["expires_in"]) - 60)
             self.token = token

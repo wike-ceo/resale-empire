@@ -120,6 +120,10 @@ def configured(env, demo, store):
 
     mode = env.get("RESALE_EBAY_MODE", "off")
     browse = None
+    if mode == "sandbox" and (
+        env.get("RESALE_WALLAPOP_JSON") or env.get("RESALE_EBAY_CSV")
+    ):
+        raise ValueError("El entorno de pruebas requiere fuentes separadas")
     if mode != "off":
         prefix = "RESALE_EBAY_" + mode.upper()
         browse = Browse(mode, env.get(prefix + "_ID"), env.get(prefix + "_SECRET"))
@@ -135,3 +139,41 @@ def configured(env, demo, store):
     if not sources and not browse and env.get("RESALE_OBSERVE") != "1":
         sources["demo"] = Fixtures(Path(env.get("RESALE_FIXTURES", demo)))
     return Fleet(store, sources, browse)
+
+
+def preflight(env, store):
+    """Validate a complete personal import before enabling the monitor. Never call eBay."""
+    results = {}
+    seen = set()
+    for name, key, adapter in (
+        ("wallapop", "RESALE_WALLAPOP_JSON", WallapopExport),
+        ("ebay", "RESALE_EBAY_CSV", EbayExport),
+    ):
+        if not env.get(key):
+            continue
+        path = Path(env[key])
+        if not path.is_absolute():
+            raise ValueError("Usa rutas absolutas")
+        rows = adapter(path).read()
+        for row in rows:
+            if row.external_id in seen:
+                raise ValueError("Identificador duplicado")
+            seen.add(row.external_id)
+        store.validate_export(rows)
+        results[name] = {
+            "filas": len(rows),
+            "categorías": len({i.category for i in rows}),
+            "activas": sum(i.state == "disponible" for i in rows),
+            "ventas con precio": sum(
+                i.state == "vendido confirmado" and i.sale_price is not None
+                for i in rows
+            ),
+        }
+    mode = env.get("RESALE_EBAY_MODE", "off")
+    if mode != "off":
+        if mode not in ("sandbox", "production") or not all(
+            env.get(f"RESALE_EBAY_{mode.upper()}_{k}") for k in ("ID", "SECRET")
+        ):
+            raise ValueError("Credenciales incompletas")
+        results["browse"] = mode + " · solo configuración, sin conexión"
+    return results

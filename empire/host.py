@@ -198,6 +198,15 @@ def main():
             print("Configuración privada", CONFIG)
             return
         cfg = load()
+        if cmd == "sources":
+            from .sources import preflight
+
+            check(cfg)
+            print(
+                preflight(os.environ, Store(DB))
+                or "Sin fuentes autorizadas configuradas"
+            )
+            return
         if cmd == "run":
             return run(cfg)
         raise SystemExit("Usa init, run, stop, status u offline")
