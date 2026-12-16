@@ -122,3 +122,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#006954}
 #replayFile{max-width:100%;min-width:0}
 #simulator label,#simulator form{min-width:0;max-width:100%}
 #reasonDialog input:not([type=checkbox]){width:100%}
+#alertPolicy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:12px;margin:12px 0}
+#noticeCenter{overflow-wrap:anywhere;min-width:0}
+#notices small{display:block;margin:6px 0}
+#favorites button,#notices a{margin:4px}
+#notices section{min-width:0}

@@ -1,4 +1,6 @@
-# Resale Empire V1.0 · Fase 4 consolidada
+# Resale Empire V1.0 · Fase 5
+
+Pulsa **Iniciar monitor** para activar la consulta periódica y **Seguir anuncio** en una ficha para guardar un favorito. **Notificaciones y favoritos** muestra la última señal del servicio, el historial y los estados de entrega. En configuración puedes fijar silencios UTC y umbrales. El envío del inventario personal requiere autorización adicional en el panel. Ver [informe de fase 5](PHASE_5_REPORT.md) y [operación continua](MONITORING.md).
 
 Abre **Rendimiento, inventario y aprendizaje** para ver cierres, predicciones, mercados y modelos. **Escenarios y simulación independiente** trabaja con saldo virtual. Consulta el [informe de integración](PHASE_4_INTEGRATION_REPORT.md), la [revisión interna](INTERNAL_AUDIT_PHASE_4.md) y el [expediente de auditoría pendiente](AUDIT_HANDOFF_PHASE_4.md). Antes de actualizar, haz una copia de la base con la versión que la creó.
 
@@ -48,6 +50,7 @@ Cada petición de movimiento lleva una referencia y la revisión del saldo. Los 
 | `RESALE_WALLAPOP_JSON`, `RESALE_EBAY_CSV` | Exportaciones normalizadas y autorizadas. Activar cualquiera sustituye la demo. |
 | `RESALE_EBAY_MODE` | `off` por defecto. Los valores `sandbox` y `production` requieren las claves correspondientes de la [guía](MONITORING.md). |
 | `RESALE_OPENAI_KEY` | Opcional. Requiere selección del proveedor y presupuesto en el panel para llamar al servicio. |
+| `RESALE_FEED_TOKEN` | Credencial opcional distinta de la principal para leer eventos e historial de avisos. Da acceso a información sensible. |
 | `RESALE_TELEGRAM_ENABLED` | Solo el valor `1` activa el transporte externo. |
 | `RESALE_BOT_TOKEN`, `RESALE_CHAT_ID` | Secretos del proceso para Telegram. Se necesitan solo al activar el transporte. |
 
@@ -74,7 +77,7 @@ La valoración comercial utiliza el cuartil inferior de ventas y el promedio de 
 
 Las alertas nuevas incorporan prioridad, evaluación, motivos y enlaces disponibles. Se repiten solo ante un mínimo inferior para la misma unidad. Para Telegram configura las tres variables privadas en un gestor de secretos y activa la opción del panel. Si configuras el bot en una demo, podrá enviar anuncios sintéticos. Sin credenciales, deja el transporte desconectado. No se encolan retroactivamente alertas anteriores a su activación.
 
-La cola persistente revalida cada oportunidad antes de enviar. Una falta de fondos suspende la entrega hasta que cambien los saldos o la configuración. Las entregas fallidas tienen hasta cinco intentos con esperas de 10, 20, 40 y 80 segundos. El trabajador consulta la cola cada cinco segundos y puede continuar entregas pendientes con el monitor parado. Para pausar los envíos desmarca Telegram en Ajustes. Un corte entre aceptación por el proveedor y confirmación local puede repetir un mensaje.
+La cola persistente revalida cada oportunidad antes de enviar. Una falta de fondos suspende la entrega hasta que cambien los saldos o la configuración. Las entregas fallidas tienen hasta cinco intentos con esperas de 10, 20, 40 y 80 segundos. El trabajador se despierta al confirmar una consulta, vuelve a comprobar la cola cada cinco segundos en reposo y puede continuar entregas pendientes con el monitor parado. Telegram puede imponer una espera mayor. Los errores permanentes pueden cerrar el aviso antes de cinco intentos. Para pausar los envíos desmarca Telegram en Ajustes. Un corte entre aceptación por el proveedor y confirmación local puede repetir un mensaje.
 
 El monitor arranca en pausa en una base nueva y recuerda si estaba activo al cerrar el proceso. **Detener monitor** conserva la pausa. El host debe arrancar el servicio tras reiniciar la máquina.
 
@@ -100,9 +103,8 @@ python -m pip install --require-hashes -r dev.txt
 python -m compileall -q empire tests security.py
 ruff check .
 ruff format --check .
-node --check empire/static/app.js
-node --check empire/static/tracking.js
-node --check empire/static/analytics.js
+for file in empire/static/*.js; do node --check "$file"; done
+python -m tests.benchmark_notifications
 python -m tests.prediction_demo
 python -m tests.browser
 pip-audit --disable-pip --require-hashes -r requirements.txt

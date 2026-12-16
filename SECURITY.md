@@ -51,3 +51,7 @@ Los resultados corresponden a esta implementación local. No se parcheó el repo
 ## Revisión interna de fase 4
 
 Ver INTERNAL_AUDIT_PHASE_4.md. Las copias contienen movimientos, motivos de decisiones y datos importados. Mantenerlas en almacenamiento privado, separadas por libro. Migrar sin procesos concurrentes. Los disparadores protegen frente a escrituras accidentales en la aplicación. Quien pueda cambiar el archivo SQLite puede alterar su contenido. Validar externamente la procedencia de ficheros y la custodia de copias.
+
+## Fase 5 · Lectura de avisos
+
+El token opcional RESALE_FEED_TOKEN debe ser distinto del principal. Da acceso al historial íntegro de notificaciones, incluidos costes de inventario. Asignarlo solo a un consumidor de confianza. No usarlo en URLs, registros o almacenamiento web. Para revocarlo, retirarlo del entorno y reiniciar. La opción de enviar inventario por Telegram viene desactivada y es independiente del acceso local al historial. Un bot habilitado puede recibir ejemplos sintéticos. Usar una base y un destino separados para validación. Evitar el reenvío de mensajes. Las copias restauradas conservan favoritos, configuraciones y avisos anteriores.

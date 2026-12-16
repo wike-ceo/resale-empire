@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 from pathlib import Path
 from typing import Annotated, Protocol
@@ -33,7 +34,14 @@ class Fixtures:
 
 
 class Notifier(Protocol):
-    async def send(self, title: str, message: str) -> None: ...
+    async def send(self, title: str, message: str) -> int | None: ...
+
+
+class DeliveryError(RuntimeError):
+    def __init__(self, *, permanent=False, retry_after=0):
+        self.permanent = permanent
+        self.retry_after = retry_after
+        super().__init__("Entrega no confirmada")
 
 
 class Telegram:
@@ -63,11 +71,57 @@ class Telegram:
             async with asyncio.timeout(5):
                 response = await self._transport.handle_async_request(request)
                 try:
-                    await response.aread()
-                    if response.is_success and response.json().get("ok") is True:
-                        return
+                    content = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        if len(content) + len(chunk) > 65536:
+                            raise DeliveryError()
+                        content.extend(chunk)
+                    try:
+                        data = json.loads(content)
+                    except (ValueError, RecursionError):
+                        data = {}
+                    if not isinstance(data, dict):
+                        data = {}
+                    code = (
+                        data.get("error_code")
+                        if response.is_success
+                        else response.status_code
+                    )
+                    if code == 429:
+                        params = data.get("parameters")
+                        wait = (
+                            params.get("retry_after")
+                            if isinstance(params, dict)
+                            else None
+                        )
+                        if type(wait) is not int or wait <= 0:
+                            header = response.headers.get("Retry-After", "")
+                            wait = (
+                                int(header)
+                                if header.isdecimal() and len(header) <= 10
+                                else 60
+                            )
+                        raise DeliveryError(retry_after=max(1, min(253402300799, wait)))
+                    if response.is_success and data.get("ok") is True:
+                        result = data.get("result")
+                        receipt = (
+                            result.get("message_id")
+                            if isinstance(result, dict)
+                            else None
+                        )
+                        return (
+                            receipt
+                            if type(receipt) is int and 0 < receipt < 2**63
+                            else None
+                        )
+                    if (
+                        type(code) is int
+                        and 400 <= code < 500
+                        and code not in (408, 409, 425)
+                    ):
+                        raise DeliveryError(permanent=True)
                 finally:
                     await response.aclose()
         except (httpx.HTTPError, ValueError, TimeoutError, AttributeError):
             pass
-        raise RuntimeError("No se pudo enviar la alerta")
+        raise DeliveryError()

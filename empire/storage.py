@@ -9,6 +9,7 @@ from pathlib import Path
 
 from security import notification_text
 
+from . import alerts as notices
 from . import (
     calibration,
     capital,
@@ -18,6 +19,7 @@ from . import (
     decisions,
     demand,
     discovery,
+    dispatch,
     finance,
     intelligence,
     inventory,
@@ -134,6 +136,7 @@ class Store:
             learning.ensure_learning_schema(db)
             models.get_active_model(db)
             commercial.migrate(db)
+            notices.migrate(db)
 
     @contextmanager
     def connection(self):
@@ -189,6 +192,22 @@ class Store:
             result = finance.apply(db, operation)
             if db.total_changes == 0:  # Retry already acknowledged by the journal.
                 return result
+            if operation.action.kind == "buy":
+                db.execute(
+                    """UPDATE outbox SET status='cancelled' WHERE status IN ('suspended','pending') AND event IN
+                    (SELECT id FROM notice WHERE item=? AND opportunity IS NOT NULL)""",
+                    (operation.action.item,),
+                )
+            if operation.action.kind == "sell":
+                db.execute(
+                    "DELETE FROM signal_state WHERE kind IN ('aging','depreciation') AND subject=?",
+                    (operation.action.item,),
+                )
+                db.execute(
+                    """UPDATE outbox SET status='cancelled' WHERE status='pending' AND event IN
+                    (SELECT id FROM notice WHERE item=? AND kind IN ('aging','depreciation'))""",
+                    (operation.action.item,),
+                )
             if (
                 operation.action.kind == "sell"
                 and result["revision"] == operation.revision + 1
@@ -263,6 +282,16 @@ class Store:
     def prune(db, cfg):
         cutoff = (datetime.now(UTC) - timedelta(days=cfg.retention)).isoformat()
         db.execute("DELETE FROM observations WHERE observed<?", (cutoff,))
+        ts = datetime.fromisoformat(cutoff).timestamp()
+        db.execute(
+            "DELETE FROM outbox WHERE status NOT IN ('pending','suspended') AND event IN (SELECT id FROM notice WHERE stamp<? AND opportunity IS NULL)",
+            (ts,),
+        )
+        db.execute(
+            "DELETE FROM notice WHERE stamp<? AND opportunity IS NULL AND NOT EXISTS(SELECT 1 FROM outbox WHERE event=notice.id)",
+            (ts,),
+        )
+
         db.execute("DELETE FROM watch_state WHERE stamp<?", (cutoff,))
         db.execute("DELETE FROM daily_supply WHERE day<?", (cutoff[:10],))
         db.execute(
@@ -304,7 +333,7 @@ class Store:
         if len(received) != len(snapshot):
             raise ValueError("Identificador duplicado en origen")
         notifications = []
-        new_alerts = set()
+        new_alerts = {}
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             cfg = self.settings(db)
@@ -444,12 +473,20 @@ class Store:
                             models,
                             estimate(samples[value["identity"]]),
                         )
-                        new_alerts.add(key)
+                        new_alerts[key] = cursor.lastrowid
                         notifications.append(self.message(item, value))
-                        if self.queue_enabled and cfg.notifications:
-                            db.execute(
-                                "INSERT INTO outbox(seq) VALUES(?)", (cursor.lastrowid,)
-                            )
+            notices.capture(
+                db,
+                cfg,
+                self.queue_enabled,
+                observed,
+                received,
+                previous,
+                values,
+                new_alerts,
+                samples,
+            )
+            notices.stock(db, cfg, self.queue_enabled, time.time(), values)
             for unit, identity in db.execute(
                 "SELECT item,identity FROM inventory JOIN purchases USING(item) WHERE sold IS NULL"
             ):
@@ -475,7 +512,7 @@ class Store:
                 ],
             )
             if query and getattr(snapshot, "page", None):
-                pagination.record(db, query, snapshot.page, values, new_alerts)
+                pagination.record(db, query, snapshot.page, values, set(new_alerts))
             discovery.track(
                 db, cfg, previous | received, values, finance.balance(db)["available"]
             )
@@ -498,49 +535,50 @@ class Store:
         text = "\n".join(x for x in lines if x)
         return notification_text(item.title, text)
 
-    def pending(self):
-        with self.connection() as db:
-            db.execute("BEGIN")
-            candidates = db.execute(
-                """SELECT o.seq,o.id,o.price,q.attempts FROM opportunities o JOIN outbox q USING(seq)
-                WHERE q.status='pending' AND q.due<=? ORDER BY q.due, CASE json_extract(o.detail,'$.priority') WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END,o.seq LIMIT 1""",
-                (time.time(),),
-            ).fetchall()
-            if not candidates:
-                return []
-            items = self.live_items(db)
-            cfg = self.settings(db)
-            if not cfg.notifications:
-                return []
-            values = catalog.analyze(db, items, cfg)
-            seq, key, price, attempts = candidates[0]
-            if key not in items:
-                return [(seq, attempts, None, "cancelled")]
-            value = values[key]
-            if (
-                items[key].price != price
-                or value["owned"]
-                or items[key].state != State.AVAILABLE
-            ):
-                return [(seq, attempts, None, "cancelled")]
-            if not value["affordable"]:
-                return [(seq, attempts, None, "suspended")]
-            if not value["opportunity"]:
-                return [(seq, attempts, None, "cancelled")]
-            return [(seq, attempts, self.message(items[key], value), "pending")]
+    def pending(self, claim=False):
+        return dispatch.pending(self, claim)
 
-    def delivered(self, seq, attempts, status):
+    def delivered(self, seq, attempts, status, lease=None, **info):
+        dispatch.finish(self, seq, attempts, status, lease, **info)
+
+    def favorite(self, cmd):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if cmd.enabled:
+                if not db.execute(
+                    "SELECT 1 FROM listings WHERE id=?", (cmd.item,)
+                ).fetchone():
+                    raise ValueError("Anuncio desconocido")
+                db.execute(
+                    "INSERT OR IGNORE INTO favorites VALUES(?,?)",
+                    (cmd.item, time.time()),
+                )
+            else:
+                db.execute("DELETE FROM favorites WHERE item=?", (cmd.item,))
+                db.execute(
+                    """UPDATE outbox SET status='cancelled' WHERE status='pending' AND event IN
+                 (SELECT id FROM notice WHERE item=? AND kind IN ('favorite','price') AND opportunity IS NULL)""",
+                    (cmd.item,),
+                )
+        return cmd
+
+    def notices(self, after=0, size=30, before=None):
+        with self.connection() as db:
+            return notices.history(db, after=after, size=size, before=before)
+
+    def heartbeat(self):
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            db.execute("UPDATE service SET heartbeat=?", (now,))
+            db.execute("DELETE FROM transport_calls WHERE stamp<=?", (now - 3600,))
+            return notices.stock(db, self.settings(db), self.queue_enabled, now)
+
+    def cycle(self, stamp, elapsed, failed):
         with self.connection() as db:
             db.execute(
-                "UPDATE outbox SET status=?, attempts=?,due=? WHERE seq=? AND status='pending'",
-                (
-                    status,
-                    attempts,
-                    time.time() + min(3600, 5 * 2**attempts)
-                    if status == "pending"
-                    else 0,
-                    seq,
-                ),
+                "UPDATE service SET last_success=COALESCE(?,last_success),cycle_ms=?,failures=failures+?",
+                (stamp, elapsed, int(failed)),
             )
 
     def dashboard(
@@ -697,6 +735,34 @@ class Store:
                     alert["detail"] = json.loads(alert["detail"])
             stock = list(finance.inventory(db, stock_page, size))
             performance = commercial.performance(db, stock, values, cfg)
+            favorites = [
+                dict(r)
+                for r in db.execute("""SELECT f.item,json_extract(l.body,'$.title') title,json_extract(l.body,'$.state') state,
+              json_extract(l.body,'$.price') price FROM favorites f JOIN listings l ON l.id=f.item ORDER BY f.added DESC""")
+            ]
+            service = dict(db.execute("SELECT * FROM service").fetchone())
+            service["attempts_hour"] = db.execute(
+                "SELECT count(*) FROM transport_calls WHERE stamp>?",
+                (time.time() - 3600,),
+            ).fetchone()[0]
+            service["quiet"] = dispatch.quiet(cfg, time.time())
+            service["worker_stale"] = (
+                not service["heartbeat"] or time.time() - service["heartbeat"] > 90
+            )
+            service["oldest_pending"] = db.execute(
+                "SELECT min(stamp) FROM notice JOIN outbox ON event=id WHERE status='pending'"
+            ).fetchone()[0]
+            connectors = [dict(r) for r in db.execute("SELECT * FROM connectors")]
+            for c in connectors:
+                gap = (
+                    datetime.now(UTC) - datetime.fromisoformat(c["stamp"])
+                ).total_seconds()
+                interval = (
+                    cfg.browse_interval if c["name"] == "browse" else cfg.interval
+                )
+                c["inactive"] = gap > max(90, 3 * interval)
+                c["cooling"] = c["next_try"] > time.time()
+
             return {
                 "performance": performance,
                 "models": calibration.report(db),
@@ -704,7 +770,10 @@ class Store:
                 "coverage": pagination.summary(db),
                 "watches": watches,
                 "discovery": generated,
-                "connectors": [dict(r) for r in db.execute("SELECT * FROM connectors")],
+                "connectors": connectors,
+                "service": service,
+                "favorites": favorites,
+                "notifications": notices.history(db, before=2**63 - 1, size=12),
                 "browse_usage": db.execute(
                     "SELECT count(*) FROM browse_calls WHERE stamp>?",
                     (time.time() - 86400,),

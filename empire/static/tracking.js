@@ -1,5 +1,16 @@
 // Configuration is serialized explicitly. No secrets enter these controls.
+const noticeFields={
+  alert_new:"Nuevas oportunidades",alert_price:"Cambios de precio",alert_favorite:"Disponibilidad de favoritos",
+  telegram_inventory:"Enviar a Telegram datos de inventario y costes personales",
+  alert_market:"Movimientos del mercado",alert_inventory:"Inventario y depreciación",
+  price_change_pct:"Variación de favorito (%)",market_change_pct:"Cambio de mercado (%)",
+  depreciation_pct:"Caída del inventario (%)",locked_days:"Inmovilización (días)",
+  quiet_from:"Inicio del silencio (UTC)",quiet_until:"Fin del silencio (UTC)",
+  critical_score:"Prioridad crítica desde",bypass_critical:"Permitir críticos durante el silencio",
+  hourly_limit:"Intentos de Telegram por hora",cooldown_minutes:"Pausa por señal repetida (min)"
+};
 const trackingLabels = {
+  ...noticeFields,
   product_limit:"Exposición por producto (€)", category_limit:"Exposición por categoría (€)",
   risk_budget:"Tope de riesgo ponderado (€)", holding_daily:"Mantenimiento diario por unidad (€)", stress_percent:"Caída simulada de la salida neta (%)",
   commission_bps:"Comisión de venta (%)",depreciation_bps:"Depreciación prevista (%)",
@@ -17,7 +28,8 @@ const trackingLabels = {
 };
 const policyKeys=["category_limit","product_limit","risk_budget","holding_daily","stress_percent","commission_bps","depreciation_bps","hurdle_bps","browse_pages","discovery","exploration","candidates","browse_interval","browse_daily","ai","ai_daily","ai_budget","ai_reserve","ai_photos"];
 const moneyFields=["category_limit","product_limit","risk_budget","holding_daily","commission_bps","depreciation_bps","hurdle_bps","allocation","ai_budget","ai_reserve","minimum","maximum","budget","min_profit","min_roi_bps"];
-const bounds={stress_percent:[0,100],commission_bps:[0,100],depreciation_bps:[0,100],hurdle_bps:[0,100],browse_pages:[1,200],exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
+const bounds={quiet_from:[0,23],quiet_until:[0,23],critical_score:[0,100],hourly_limit:[1,300],cooldown_minutes:[1,1440],
+  locked_days:[1,3650],price_change_pct:[1,100],depreciation_pct:[1,100],market_change_pct:[1,100],stress_percent:[0,100],commission_bps:[0,100],depreciation_bps:[0,100],hurdle_bps:[0,100],browse_pages:[1,200],exploration:[0,100],candidates:[1,20],browse_interval:[20,86400],browse_daily:[1,5000],ai_daily:[0,1000],interval:[5,86400]};
 function policyInput(key,value,required=true) {
   const box=node("label",trackingLabels[key]);
   const options=key==="platform"?{all:"Todas",wallapop:"Wallapop",ebay:"eBay",demo:"Demo"}:
@@ -67,6 +79,7 @@ function addRow(search,data={}) {
 }
 
 function editPolicy(cfg) {
+  el("alertPolicy").replaceChildren(...Object.keys(noticeFields).map(k=>policyInput(k,cfg[k])));
   el("policy").replaceChildren(...policyKeys.map(k=>policyInput(k,cfg[k],!["category_limit","product_limit","risk_budget"].includes(k))));
   el("searchRows").replaceChildren();
   el("limitRows").replaceChildren();
@@ -81,7 +94,7 @@ function collectPolicy() {
     if (!category || category in limits) throw new Error("Categoría vacía o duplicada");
     limits[category]=rule;
   }
-  return {...readPolicy(el("policy")),searches:Array.from(el("searchRows").children,readPolicy),category_limits:limits};
+  return {...readPolicy(el("alertPolicy")),...readPolicy(el("policy")),searches:Array.from(el("searchRows").children,readPolicy),category_limits:limits};
 }
 
 function renderTracking(data) {
@@ -91,7 +104,7 @@ function renderTracking(data) {
     " · Mes: "+ai.calls+" llamadas · "+ai.tokens+" tokens comunicados · "+data.ai_unreported+" llamadas sin consumo informado · "+money(ai.reserved)+" de "+money(settings.ai_budget)+
     " reservados · "+ai.failures+" errores · "+ai.hits+" aciertos de caché acumulados";
   el("sources").replaceChildren(...data.connectors.map(c=>node("p",
-    [c.name,date(c.stamp),c.calls+" ciclos",c.items+" resultados",c.ms+" ms",c.failures+" fallos",c.partial?"ventana parcial":"",c.error].filter(Boolean).join(" · "))));
+    [c.name,date(c.stamp),c.calls+" ciclos",c.items+" resultados",c.ms+" ms",c.failures+" fallos",c.partial?"ventana parcial":"",c.cooling?"espera del proveedor":c.inactive&&health.running?"sin actividad reciente":"",c.error].filter(Boolean).join(" · "))));
   const watch=el("watch"),last=watch.value;
   watch.replaceChildren(new Option("Todas las búsquedas",""));
   for (const w of data.watches) {
@@ -151,4 +164,79 @@ function insight(card,item,v) {
   if (v.previous_state) card.append(node("strong",v.previous_state+" → "+item.state));
   if (v.favorites_daily!=null) card.append(node("small",v.favorites_daily+" favoritos/día"));
   card.append(node("small","Publicado "+date(item.created)));
+}
+
+function favoriteButton(item, saved) {
+  const button=action(saved?"Quitar favorito":"Seguir anuncio",async()=>{
+    button.disabled=true;
+    try {
+      await api("favorites","PUT",{item,enabled:!saved});
+      await refresh();
+    } catch (error) {report(error);}
+    finally {button.disabled=false;}
+  });
+  button.setAttribute("aria-pressed",String(saved));
+  return button;
+}
+
+let browsingNotices=false;
+function resetNotices() {
+  browsingNotices=false;
+  for (const id of ["serviceStatus","deliveryStatus","notices","favorites","older","alertPolicy"]) el(id).replaceChildren();
+}
+
+function noticePage(page) {
+  const statuses={pending:"En cola",sent:"Aceptada por Telegram",suspended:"Suspendida",cancelled:"Cancelada",failed:"Fallida"};
+  el("notices").replaceChildren(...page.items.map(event=>{
+    const body=event.body;
+    const block=node("section","");
+    block.append(node("strong",event.label+" · "+body.product),
+      node("small",[date(event.stamp*1000),body.origin,body.platform,"Prioridad "+event.priority+"/100"].filter(Boolean).join(" · ")));
+    const parts=[];
+    for (const [k,label] of [["previous_price","Anterior"],["price","Compra"],["cost","Capital"],["estimate","Reventa estimada"],["margin","Beneficio estimado"]]) {
+      if(body[k]!=null) parts.push(label+" "+money(body[k]));
+    }
+    if(body.roi!=null) parts.push("ROI "+body.roi+" %");
+    if(body.demand!=null) parts.push(body.demand+" ventas comparables");
+    if(body.days!=null) parts.push("Plazo medio "+body.days+" días");
+    if(body.confidence) parts.push("Confianza "+body.confidence);
+    if(body.price_status) parts.push("Precio "+body.price_status);
+    block.append(node("p",parts.join(" · ")));
+    for(const n of ["7","30"]) {
+      const q=body["p"+n];
+      if(q) block.append(node("small","Venta a "+n+" días "+(body.age_days==null?"desde seguimiento":"condicional")+" · "+percent(q.probability)+" · IC 95 % "+percent(q.low)+" – "+percent(q.high)));
+    }
+    if(body.risk) block.append(node("small","Riesgos · "+(body.risk.join(", ")||"sin señales detectadas")));
+    block.append(node("p",body.reason),node("small",(statuses[event.status]||"Registro local")+(event.attempts?" · Intentos "+event.attempts:"")+(event.receipt?" · Mensaje "+event.receipt:"")));
+    if(body.url) block.append(link(body));
+    photo(block,body.photo);
+    return block;
+  }));
+  if(!page.items.length) el("notices").append(node("p","Sin avisos en esta página"));
+  const controls=el("older");
+  controls.replaceChildren();
+  if (browsingNotices) controls.append(action("Volver a recientes",()=>{browsingNotices=false;noticePage(dashboard.notifications);}));
+  if (page.more) controls.append(action("Anteriores",async()=>{
+    try {
+      const previous=await api("notifications?size=12&before="+page.cursor);
+      browsingNotices=true;
+      noticePage(previous);
+    } catch(error) {report(error);}
+  }));
+}
+
+function renderNotices({favorites,notifications,service:s,health:h,settings:cfg}) {
+  const stale=s.worker_stale;
+  el("serviceStatus").textContent=[h.worker&&!stale?"Servicio activo":"Verificar servicio","Última señal "+date(s.heartbeat*1000),
+    s.cycle_ms==null?"":"Último ciclo "+s.cycle_ms+" ms","Ciclos con error "+s.failures].filter(Boolean).join(" · ");
+  el("deliveryStatus").textContent=[h.notifications&&cfg.notifications?"Telegram activo":"Solo panel",
+    s.attempts_hour+"/"+cfg.hourly_limit+" intentos en la última hora",s.quiet?"Horario de silencio UTC":"",s.oldest_pending?"Pendiente desde "+date(s.oldest_pending*1000):"",
+    s.retry_after*1000>Date.now()?"Siguiente envío desde "+date(s.retry_after*1000):""].filter(Boolean).join(" · ");
+  el("favorites").replaceChildren(...favorites.map(f=>{
+    const line=node("p",f.title+" · "+money(f.price)+" · "+f.state+" ");
+    line.append(action("Ver historial",()=>historyFor(f.item)),favoriteButton(f.item,true));
+    return line;
+  }));
+  if(!favorites.length) el("favorites").append(node("p","Usa «Seguir anuncio» en una ficha para recibir sus cambios."));
+  if(!browsingNotices) noticePage(notifications);
 }

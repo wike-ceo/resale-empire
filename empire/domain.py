@@ -176,6 +176,22 @@ class CategoryLimit(Model):
 
 
 class Settings(Model):
+    alert_new: bool = Field(default=True, strict=True)
+    alert_price: bool = Field(default=True, strict=True)
+    alert_favorite: bool = Field(default=True, strict=True)
+    telegram_inventory: bool = Field(default=False, strict=True)
+    alert_inventory: bool = Field(default=True, strict=True)
+    alert_market: bool = Field(default=True, strict=True)
+    quiet_from: Annotated[int, Field(strict=True, ge=0, le=23)] = 0
+    quiet_until: Annotated[int, Field(strict=True, ge=0, le=23)] = 0
+    bypass_critical: bool = Field(default=False, strict=True)
+    critical_score: Weight = 90
+    hourly_limit: Annotated[int, Field(strict=True, ge=1, le=300)] = 20
+    cooldown_minutes: Annotated[int, Field(strict=True, ge=1, le=1440)] = 30
+    price_change_pct: Annotated[int, Field(strict=True, ge=1, le=100)] = 1
+    market_change_pct: Annotated[int, Field(strict=True, ge=1, le=100)] = 15
+    depreciation_pct: Annotated[int, Field(strict=True, ge=1, le=100)] = 15
+    locked_days: Annotated[int, Field(strict=True, ge=1, le=3650)] = 30
     product_limit: Money | None = None
     category_limit: Money | None = None
     holding_daily: Money = 0

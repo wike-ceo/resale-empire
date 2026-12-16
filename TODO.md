@@ -28,7 +28,11 @@
 - [x] Fase 4: Descubrimiento abierto de mercados con equilibrio exploración/explotación, motor de decisiones explicables, simulador cronológico aislado y API/panel de rendimiento.
 - [x] Fase 4 consolidada con 144 pruebas y dos migraciones desde las implementaciones originales.
 
+- [x] Fase 5 con favoritos, avisos de mercado, precios e inventario, cola recuperable, silencio y cupo horario, supervisión y contrato móvil de lectura. 161 pruebas en total. Ver PHASE_5_REPORT.md.
+
 ## Límites y siguientes comprobaciones
+
+- [ ] Detener el desarrollo antes de fase 6. Validar externamente el comportamiento continuado, recepción móvil, márgenes y fiabilidad de fuentes con autorizaciones específicas. Revisar la simulación de pérdida de acuse de entrega frente al servicio real y evaluar la política de retención del historial a largo plazo.
 
 - [ ] Auditoría independiente posterior de Gemini Carbon o Gemini Neon. Conservar ambas ramas y verificar hallazgos antes de ampliar el alcance.
 - [ ] Validar la independencia de la censura, el sesgo de captación, el desfase entre primera observación y publicación y la estabilidad temporal en varias cohortes reales. Medir calibración por producto, plataforma y categoría frente a las referencias simples.

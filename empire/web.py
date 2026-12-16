@@ -17,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from security import authorized
 
 from .adapters import Telegram
+from .alerts import Favorite
 from .calibration import ModelChange
 from .commercial import Decision
 from .domain import Model, Settings
@@ -69,6 +70,11 @@ def create_app():
         raise RuntimeError(
             "Configura RESALE_TOKEN (32-128 caracteres base64url sin relleno)"
         )
+    feed_token = os.environ.get("RESALE_FEED_TOKEN", "")
+    if feed_token and (
+        feed_token == token or not authorized("Bearer " + feed_token, feed_token)
+    ):
+        raise RuntimeError("Credencial de lectura inválida o reutilizada")
     database = database_path(os.environ)
     store = Store(database, initial_minimum=1000)
     source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
@@ -90,8 +96,7 @@ def create_app():
         try:
             if await asyncio.to_thread(monitor.store.desired):
                 await monitor.start()
-            if notifier:
-                worker = asyncio.create_task(monitor.delivery_worker())
+            monitor.worker = worker = asyncio.create_task(monitor.delivery_worker())
             yield
         finally:
             if worker:
@@ -125,7 +130,12 @@ def create_app():
         private = request.url.path not in PUBLIC or request.method != "GET"
         if private and (
             len(headers.getlist("authorization")) != 1
-            or not authorized(headers.get("authorization"), token)
+            or not (
+                authorized(headers.get("authorization"), token)
+                or request.method == "GET"
+                and request.url.path in ("/api/notifications", "/api/events")
+                and authorized(headers.get("authorization"), feed_token)
+            )
         ):
             return problem(401)
         if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
@@ -222,6 +232,25 @@ def create_app():
             "health": monitor.status(),
         }
 
+    @app.put("/api/favorites")
+    async def favorite(command: Favorite):
+        try:
+            result = await asyncio.to_thread(store.favorite, command)
+        except ValueError:
+            return problem(409)
+        monitor.revision += 1
+        return result
+
+    @app.get("/api/notifications")
+    def notifications(
+        after: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        before: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+        size: Size = 30,
+    ):
+        if before is not None and after:
+            return problem(422)
+        return store.notices(after, size, before)
+
     @app.post("/api/movements")
     async def movement(operation: Movement):
         try:
@@ -230,6 +259,7 @@ def create_app():
             return problem(409)
         monitor.revision += 1
         monitor.wake.set()
+        monitor.delivery_wake.set()
         return account
 
     @app.post("/api/decisions")

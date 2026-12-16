@@ -47,6 +47,8 @@ function renderListing(item, evaluation, showHistory) {
   const controls=node("div","");
   controls.className="controls";
   controls.append(button);
+  const saved=dashboard.favorites.some(f=>f.item===item.external_id);
+  controls.append(favoriteButton(item.external_id,saved));
   photo(controls,item.image_url);
   if (item.url) controls.append(link(item));
   if (!evaluation.owned && item.state==="disponible") controls.append(action("Registrar compra",()=>movement("buy",item.external_id,item.price,evaluation.decision==="discard"?null:evaluation.prediction)));
@@ -64,6 +66,7 @@ function logout() {
   session?.abort.abort();
   session = dashboard = null;
   resetCommercial();
+  resetNotices();
   refreshId++;
   el("settings").close();
   el("history").close();
@@ -126,13 +129,14 @@ async function refresh() {
   renderTracking(next);
   renderAnalytics(next);
   renderCommercial(next);
+  renderNotices(next);
   const {health, rows, alerts, settings} = next;
   el("desk").hidden = el("exit").hidden = false;
   el("login").hidden = true;
   el("notice").textContent = "";
   el("running").textContent = health.busy ? "Consultando…" : health.running ? "Activo" : "En pausa";
   el("toggle").textContent = health.running ? "Detener monitor" : "Iniciar monitor";
-  el("last").textContent = date(health.last_success);
+  el("last").textContent = date(health.last_success||next.service.last_success);
   el("count").textContent = health.count ?? "—";
   el("budget").textContent = money(settings.budget);
   el("health").textContent = (health.error ? "Último fallo de " + health.error + ". " : "") +

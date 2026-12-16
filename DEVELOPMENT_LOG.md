@@ -100,3 +100,7 @@ Las pruebas cubren la aplicación local. No se conectaron cuentas, fuentes reale
 ## Consolidación posterior autorizada en work
 
 Revisión de tres referencias, dos resguardos y la integración interrumpida. El usuario levantó la congelación para integrar y continuar tras validación interna. La auditoría de Claude quedó suspendida y la independiente sigue pendiente. Se conservaron los padres 846f846 y 5e53823. Resultados y matriz en PHASE_4_INTEGRATION_REPORT.md, hallazgos en INTERNAL_AUDIT_PHASE_4.md y recorrido en AUDIT_HANDOFF_PHASE_4.md. Pasaron 144 pruebas, migraciones de ambos padres, Chromium, estáticos, dependencias, predicción, rendimiento y Docker con reinicio. Próximo paso autorizado tras publicación de la consolidación en work, fase 5 de monitorización. No iniciar fase 6.
+
+## Cierre de fase 5 en work
+
+Base consolidada ebd8bf4ea018f58a8c415fb011027ab3e1442e53. Se añadió alert_schema v1, generación transaccional, recuperación de reservas, Telegram opcional, avisos comerciales y de inventario, controles de silencio y presupuesto, credencial de lectura, favoritos y salud. Informe y comandos en PHASE_5_REPORT.md. Pasaron 161 pruebas en 16,574 s, tres migraciones, Chromium, Docker tras reinicio con monitor activo, estáticos y dependencias. Se repitió íntegramente Docker tras un fallo intermedio al editar el script durante su lectura. Prueba local acelerada de 1440 ciclos, con un único aviso. Sin operaciones comerciales reales ni transporte real. Validación externa pendiente. Detenerse aquí antes de fase 6.

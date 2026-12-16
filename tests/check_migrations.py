@@ -18,10 +18,11 @@ from tests.test_engine import DEMO
 from tests.test_capital import op
 
 s=Store(Path(sys.argv[1]))
+s.queue_enabled=True
 s.ingest(Fixtures(DEMO)._read())
 s.movement(op(0,'buy',5000,'migrated'))
 s.desired(True)
-if sys.argv[2]=='astra':
+if sys.argv[2]!='neon':
     from empire.commercial import Decision
     s.decide(Decision(request='review',prediction=1,kind='accept',reason='prueba'))
 else:
@@ -50,7 +51,11 @@ def check(source, variant):
             dash = reopened.dashboard()
             assert dash["capital"]["invested"] == 5000
             assert dash["alert_count"] == 1
-            if variant == "astra":
+            event = reopened.notices()["items"][0]
+            assert event["opportunity"] == 1 and event["status"] == (
+                "pending" if version == db else "cancelled"
+            )
+            if variant != "neon":
                 assert dash["alerts"][0]["decisions"][0]["kind"] == "accept"
                 assert dash["alerts"][0]["original"]
             else:
@@ -71,3 +76,5 @@ def check(source, variant):
 if __name__ == "__main__":
     check(sys.argv[1], "astra")
     check(sys.argv[2], "neon")
+    if len(sys.argv) > 3:
+        check(sys.argv[3], "integrada")

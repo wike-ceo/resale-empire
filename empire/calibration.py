@@ -115,13 +115,15 @@ def compare(rows, champion, active_since):
     return candidate, stats
 
 
-def linked(db, *, closed=False):
+def linked(db, *, closed=False, opened=False):
     """Inventory costs are actual payments. Prediction fields are never recomputed."""
-    sql = """SELECT i.*,c.origin,c.strategy,c.amount,c.frame,c.prediction,COALESCE(NULLIF(m.title,''),c.title) AS title,c.identity,c.platform,
+    sql = """SELECT i.*,c.origin,c.strategy,c.amount,c.frame,c.prediction,o.estimate AS initial_reference,o.url AS original_url,COALESCE(NULLIF(m.title,''),c.title) AS title,c.identity,c.platform,
         m.category AS declared_category,m.platform AS declared_platform,m.condition,m.notes,
         m.target_price,m.estimated_market_value,m.depreciation_bps_day,m.strategy AS declared_strategy
-        FROM inventory i LEFT JOIN purchases c USING(item) LEFT JOIN inventory_meta m USING(item)"""
-    if closed:
+        FROM inventory i LEFT JOIN purchases c USING(item) LEFT JOIN inventory_meta m USING(item) LEFT JOIN opportunities o ON o.seq=c.prediction"""
+    if opened:
+        sql += " WHERE i.sold IS NULL"
+    elif closed:
         sql += " WHERE i.sold IS NOT NULL AND c.origin='observado' AND c.prediction IS NOT NULL"
     for row in db.execute(sql):
         r = dict(row)

@@ -26,3 +26,7 @@ Importes en céntimos enteros. Una operación se valida dentro de BEGIN IMMEDIAT
 ## Reproducción y superficies a revisar
 
 Seguir README y los comandos del informe de integración en entorno desechable y sin secretos. Comparar PRAGMA integrity_check y foreign_key_check antes y después. Probar restauración con monitor y entregas pendientes, doble gasto, reintento concurrente, pérdida con reparación, devolución después de cambio de modelo, falta de comparables, despaginación, límites y primer evento censurado. Inspeccionar rutas protegidas, origen y host, CSP, URLs externas, JSON, CSV, confianza en proveedor, archivos locales y copias, carga por histórico, cuotas y reintentos. El token da acceso a todo el libro local. Las restricciones SQL no protegen frente al propietario del archivo. Sin cifrado propio, multiusuario, garantía de disponibilidad continua o validación en producción. Ver SECURITY.md, IMPORTS.md y MONITORING.md.
+
+## Alcance posterior
+
+El corte de fase 4 corresponde a ebd8bf4ea018f58a8c415fb011027ab3e1442e53. Para auditar la fase 5 comparar work con ese commit. Inspeccionar alert_schema, las garantías de entrega, caducidad de reservas, credenciales de solo lectura, reanudación, gasto de IA, protección de inventario y los resultados de PHASE_5_REPORT.md. La revisión independiente sigue pendiente.

@@ -84,3 +84,7 @@ Implementada sobre la rama `work` (commit base `474fe85`). Se conserva el esquem
 | empire/web.py y empire/static/performance.js | API privada de rendimiento, inventario, modelos, escenarios y simulación; módulo de panel seguro |
 
 La consolidación añade commercial_schema e integration_schema v1. El diario de finance y las predicciones de commercial alimentan calibration. learning y models se limitan a declaraciones del laboratorio. El motor de portfolio comparte restricciones entre búsqueda exacta y aproximada. simulation mantiene la cartera virtual común. Ver PHASE_4_INTEGRATION_REPORT.md e INTERNAL_AUDIT_PHASE_4.md. Auditoría independiente pendiente.
+
+## Fase 5 · Operación continua
+
+El monitor conserva la programación de Fleet y la intención de arranque. alerts genera señales y mantiene alert_schema v1. dispatch limita, revalida y reserva trabajo en SQLite. El trabajador de Monitor gestiona la entrega y el control periódico de salud independientemente de los ciclos de búsqueda. Telegram es opcional. SSE y un cursor autenticado permiten preparar consumidores móviles de solo lectura. Ver MONITORING.md y PHASE_5_REPORT.md. El siguiente hito es la auditoría externa. Fase 6 sin iniciar.
