@@ -76,3 +76,5 @@ Límites funcionales. Los filtros de inventario y diario actúan por página. No
 ## Refinamiento 7B tras 873f610
 
 A · DemoActivity aislada y WindowPolicy centralizada. Nueva preferencia explícita en Privacidad para el administrador. Versión 1.0.1 (8). Primer control dirigido con 5 pruebas de render y acceso y 9 de ViewModel correcto. Tras ese control se reforzaron el retorno bloqueado y el almacenamiento de la huella del permiso. Revalidar en D. El teléfono del propietario contradijo la prueba simulada anterior. No declarar resuelto en HyperOS sin captura y vídeo físicos. Siguiente bloque B, presentación progresiva.
+
+B · Sobre c57fb16, Presentation.kt incorpora tipografía, opciones táctiles, métricas y análisis desplegable. Sencillo predeterminado, Avanzado, tema y densidad persistentes en DataStore. Controles de presentación en Configuración. Pasaron 10 pruebas de ViewModel y las de acceso y recorridos salvo el toque de detalle en móvil. Se acortó la tarjeta moviendo los indicadores secundarios al detalle y pasó la repetición dirigida de actions. Siguiente paso C, aplicar estos componentes al resto de vistas.

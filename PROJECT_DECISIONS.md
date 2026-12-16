@@ -17,3 +17,7 @@ Estas decisiones se conservan entre cuentas. Los cambios de alcance se registran
 - Android verdaderamente nativo con Kotlin y Compose, sin WebView sustitutiva. Servidor como autoridad comercial y estadística. Experiencia en español, euros y fechas de España, coherente con fase 6. Uso con una mano, accesibilidad, escalado de texto y adaptación a teléfonos y tablets. Referencia Xiaomi Redmi 15 5G, 8 GB físicos, HyperOS. Bajo consumo de batería, RAM y CPU. Mantener el panel web.
 - Preservar historial, trabajo local y pruebas. Publicar commits coherentes en `work` y mantener abierta la PR #1. Proteger `main`, `archive/phase-3`, `phase-4/astra`, `phase-4/neon` y el corte `backup/phase-7a-handoff`. Sin force push, fusión con main ni eliminación de ramas.
 - La auditoría independiente por Gemini Neon o Gemini Carbon sigue pendiente. La revisión interna no la sustituye. La transferencia se verificó y el propietario autorizó 7B tras 7A. Se mantienen los cinco destinos nativos y el libro del servidor. No iniciar 7C sin nueva orden. Fase 8 sin autorización ni pliego disponible.
+
+## Refinamiento de 7B
+
+El propietario probó la primera APK comercial y pidió corregir las capturas en HyperOS y reducir la densidad visual. Sencillo es la presentación inicial y Avanzado amplía la misma información de servidor. La densidad compacta y el tema son independientes del nivel de detalle. Se conserva el modelo de cinco destinos, las trece secciones y la separación de cuentas. La prueba física tiene prioridad sobre los flags observados en el laboratorio.

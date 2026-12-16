@@ -36,14 +36,17 @@ internal val day =
         secondaryContainer = Color(0xFFD8EEE9),
         onSecondaryContainer = Color(0xFF06382D),
         surfaceContainer = Color.White,
-        secondary = Color(0xFF415596),
-        background = Color(0xFFF1F6F5),
+        secondary = Color(0xFF226E67),
+        outline = Color(0xFF637876),
+        outlineVariant = Color(0xFFDCE6E4),
+        onSurfaceVariant = Color(0xFF48605E),
+        background = Color(0xFFF3F7F6),
         surface = Color.White,
         onSurface = Color(0xFF10232A),
     )
 internal val ink
     @Composable get() = MaterialTheme.colorScheme
-internal val gap = Arrangement.spacedBy(10.dp)
+internal val gap = Arrangement.spacedBy(12.dp)
 internal val full = Modifier.fillMaxWidth()
 private val tabs = listOf(HOME, OFFERS, HISTORY, DEMAND, MORE)
 private val icons =
@@ -72,6 +75,7 @@ internal class Desk(
     val go: (Page) -> Unit,
 ) {
     val demo = ui.screen == Screen.DEMO
+    val advanced get()=ui.advanced
     val sample = if (demo) vm.demoData else Obj()
     val board = if (demo) sample.obj("board") else data.board
 
@@ -93,7 +97,7 @@ internal fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.padding(18.dp), verticalArrangement = gap) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() },
             )
@@ -104,7 +108,7 @@ internal fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun PairLine(name: String, value: String) {
-    Row(full, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(full, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(name, Modifier.weight(1f), color = ink.onSurfaceVariant)
         Text(value, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
     }
@@ -125,7 +129,7 @@ internal fun Strip(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 internal fun Choices(labels: List<String>, selected: String, choose: (String) -> Unit) {
-    Strip { labels.forEach { FilterChip(it == selected, { choose(it) }, { Text(it) }) } }
+    Strip { labels.forEach { TabPill(it,it==selected){choose(it)} } }
 }
 
 @Composable
@@ -134,7 +138,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
     var path by rememberSaveable { mutableStateOf(listOf(HOME.name)) }
     val page = Page.valueOf(path.last())
     val tab = groups.entries.first { page in it.value }.key
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember(data.updated) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(15000)
@@ -156,9 +160,9 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
             }
         }
     fun select(t: Page) {
-        state.detail = null
-        state.compare = false
-        path = listOf(groups.getValue(t).first().name)
+        val first=groups.getValue(t).first()
+        if(t==tab && page==first){ state.detail=null;state.compare=false }
+        path=listOf(first.name)
     }
     fun back() {
         if (page in listOf(OFFERS, STARS) && (state.detail != null || state.compare)) {
@@ -256,7 +260,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                     TextButton({ vm.notice("") }) {
                         Text(ui.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
-                LazyColumn(
+                key(page) { LazyColumn(
                     Modifier.weight(1f).widthIn(max = 920.dp).fillMaxWidth(),
                     state = lists.getValue(page),
                     contentPadding = PaddingValues(16.dp),
@@ -265,18 +269,14 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                     item {
                         Text(
                             page.label,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics{heading()}.padding(bottom=6.dp),
                             fontWeight = FontWeight.Bold,
                         )
                         val pages = groups.getValue(tab)
                         if (pages.size > 1)
                             Strip {
                                 pages.forEach { p ->
-                                    FilterChip(
-                                        page == p,
-                                        { desk.go(p) },
-                                        { Text(if (p == DEMAND) "Cartera" else p.label) },
-                                    )
+                                    TabPill(if(p==DEMAND)"Cartera" else p.label,page==p){desk.go(p)}
                                 }
                             }
                         if (!demo && !online)
@@ -286,7 +286,11 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                                 }
                             )
                     }
-                    if(page==SETTINGS)item { Privacy(vm,ui,demo) }
+                    if(page==SETTINGS){
+                        item { Privacy(vm,ui,demo) }
+                        item { Presentation(desk) }
+                        if(!demo)item { Panel("Sesión y seguridad"){Connected(vm,ui,data,auth)} }
+                    }
                     if (!demo && data.board.length() == 0) {
                         item { Empty() }
                     } else if (!demo && ui.hidden) {
@@ -306,13 +310,7 @@ internal fun Commerce(vm: SessionViewModel, ui: SessionUi, data: Snapshot, auth:
                             else -> insights(desk, page)
                         }
                     }
-                    if (page == SETTINGS || page == HOME)
-                        item {
-                            Panel("Apariencia") {
-                                Choices(listOf("Sistema", "Claro", "Oscuro"), ui.theme, vm::theme)
-                                if (!demo && page == SETTINGS) Connected(vm, ui, data, auth)
-                            }
-                        }
+                }
                 }
                 if (!rail)
                     NavigationBar(windowInsets = WindowInsets(0)) {

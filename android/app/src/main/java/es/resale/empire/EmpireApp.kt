@@ -11,6 +11,9 @@ import okhttp3.OkHttpClient
 val Context.preferences by preferencesDataStore("interface")
 object Options {
     val theme=stringPreferencesKey("theme")
+    val advanced=booleanPreferencesKey("advanced")
+    val compact=booleanPreferencesKey("compact")
+    val guideDismissed=booleanPreferencesKey("guide_dismissed")
     val captureBook=stringPreferencesKey("capture_book")
     val privacy=booleanPreferencesKey("privacy")
     val lock=intPreferencesKey("lock")

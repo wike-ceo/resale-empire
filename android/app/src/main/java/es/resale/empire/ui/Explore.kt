@@ -517,15 +517,6 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
         )
         PairLine("Margen estimado", v.money("margin") + " · " + pct(v.opt("roi")))
         PairLine("Confianza", v.str("confidence") + " · " + v.str("score") + "/100")
-        if (!v.isNull("score"))
-            LinearProgressIndicator(
-                progress = { v.optInt("score").coerceIn(0, 100) / 100f },
-                modifier = full.semantics { contentDescription = "Puntuación comercial" },
-            )
-        PairLine("Ventas en 30 días", v.obj("demand").obj("sales").str("30"))
-        PairLine("Probabilidad a 30 días", v.obj("forecast").obj("horizons").obj("30").band())
-        PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
-        Text(dateLabel(i.str("created")) + " · " + i.str("origin"))
         if (v.str("price_status") != "confirmado")
             Text("Precio sin confirmar · " + v.str("price_status"), color = ink.error)
         if (!v.flag("in_range") || !v.flag("affordable"))
@@ -557,6 +548,17 @@ private fun Offer(d: Desk, r: Obj, detail: Boolean, star: Boolean) {
             }
         }
         if (detail) {
+            Expand(initially=d.advanced){
+        if (!v.isNull("score"))
+            LinearProgressIndicator(
+                progress = { v.optInt("score").coerceIn(0, 100) / 100f },
+                modifier = full.semantics { contentDescription = "Puntuación comercial" },
+            )
+        PairLine("Ventas en 30 días", v.obj("demand").obj("sales").str("30"))
+        PairLine("Probabilidad a 30 días", v.obj("forecast").obj("horizons").obj("30").band())
+        PairLine("Plazo medio (días)", v.str("days_mean").replace('.', ','))
+        Text(dateLabel(i.str("created")) + " · " + i.str("origin"))
+            }
             Text(i.str("description"))
             Text(
                 listOf("brand", "model", "variant", "condition", "location")

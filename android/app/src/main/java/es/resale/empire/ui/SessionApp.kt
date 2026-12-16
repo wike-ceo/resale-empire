@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 private val night=darkColorScheme(primaryContainer=Color(0xFF094E43),onPrimaryContainer=Color(0xFFDFFDF2),secondaryContainer=Color(0xFF173B3D),onSecondaryContainer=Color(0xFFDAFFF1),surfaceContainer=Color(0xFF131C27),
     primary=Color(0xFF51E2B2),onPrimary=Color(0xFF05231B),background=Color(0xFF0B1017),
     surface=Color(0xFF131C27),onSurface=Color(0xFFF0F5FC),onBackground=Color(0xFFF0F5FC),
-    onSurfaceVariant=Color(0xFFBDCADB),secondary=Color(0xFFA8B5FF),error=Color(0xFFFFAAA7))
+    onSurfaceVariant=Color(0xFFBDCADB),secondary=Color(0xFF8FD9CC),outlineVariant=Color(0xFF31444A),error=Color(0xFFFFAAA7))
 private val colors @Composable get()=MaterialTheme.colorScheme
 private val wide=Modifier.fillMaxWidth().heightIn(min=50.dp)
 typealias Authenticate=(() -> Unit)->Unit
@@ -37,7 +37,7 @@ typealias Authenticate=(() -> Unit)->Unit
     val ui by vm.ui.collectAsStateWithLifecycle()
     val data by vm.snapshot.collectAsStateWithLifecycle()
     val dark=ui.theme=="Oscuro" || (ui.theme=="Sistema" && isSystemInDarkTheme())
-    MaterialTheme(colorScheme=if(dark)night else day){
+    MaterialTheme(colorScheme=if(dark)night else day,typography=empireType){
         Surface(Modifier.fillMaxSize(),color=colors.background){
             Box(Modifier.safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter){
                 key(ui.screen,data.session?.id){

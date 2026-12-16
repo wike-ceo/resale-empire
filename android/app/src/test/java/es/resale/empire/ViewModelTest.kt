@@ -152,4 +152,16 @@ class ViewModelTest {
         assertFalse(policy.commercial(Screen.ACTIVE,true,true,false))
         assertFalse(policy.commercial(Screen.ACTIVE,true,false,true))
     }
+
+    @Test fun presentationPersistsWithoutChangingAccess()=runTest(dispatcher){
+        create();runCurrent()
+        assertFalse(model.ui.value.advanced)
+        model.advanced(true);runCurrent()
+        model.compact(true);runCurrent()
+        model.viewModelScope.cancel()
+        create();runCurrent()
+        assertTrue(model.ui.value.advanced && model.ui.value.compact)
+        assertFalse(model.ui.value.captures)
+        assertNull(repo.current.session)
+    }
 }

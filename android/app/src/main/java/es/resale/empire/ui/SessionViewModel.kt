@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.*
 enum class Screen { BOOT, LOCK, SETUP, ACTIVE, DEMO, RECOVERY }
 data class SessionUi(val screen:Screen=Screen.BOOT,val link:Link=Link.PAUSED,
     val busy:Boolean=false,val message:String="",val network:String="",
-    val hidden:Boolean=true,val lockMinutes:Int=-1,val captures:Boolean=false,val demoCount:Int=0,val theme:String="Sistema")
+    val hidden:Boolean=true,val lockMinutes:Int=-1,val advanced:Boolean=false,val compact:Boolean=false,val guideDismissed:Boolean=false,val captures:Boolean=false,val demoCount:Int=0,val theme:String="Sistema")
 
 class SessionViewModel(
     private val repo:Repository,
@@ -29,6 +29,9 @@ class SessionViewModel(
     val ui=mutable.asStateFlow()
     internal var explorer=Explorer(); private set
     var demoData=Obj(); private set
+    fun advanced(value:Boolean)=perform { preferences.edit { it[Options.advanced]=value } }
+    fun compact(value:Boolean)=perform { preferences.edit { it[Options.compact]=value } }
+    fun guideDismissed(value:Boolean)=perform { preferences.edit { it[Options.guideDismissed]=value } }
     fun theme(value:String)=perform {
         preferences.edit { it[Options.theme]=value }
         mutable.update { it.copy(theme=value) }
@@ -48,6 +51,13 @@ class SessionViewModel(
                 val prefs=preferences.data.first()
                 val lock=prefs[Options.lock]?:-1
                 mutable.value=SessionUi(theme=prefs[Options.theme]?:"Sistema",hidden=prefs[Options.privacy]?:true,lockMinutes=lock)
+                viewModelScope.launch {
+                    preferences.data.catch { notice("No se pudieron leer las preferencias.") }.collect { p->
+                        mutable.update { it.copy(advanced=p[Options.advanced]?:false,
+                            compact=p[Options.compact]?:false,guideDismissed=p[Options.guideDismissed]?:false,
+                            theme=p[Options.theme]?:"Sistema") }
+                    }
+                }
                 if(demoOnly)loadDemo() else if(lock>=0)lock() else restore()
             }catch(e:CancellationException){throw e}
             catch(_:Exception){ recovery() }
