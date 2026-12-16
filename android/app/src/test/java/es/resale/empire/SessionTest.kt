@@ -30,9 +30,11 @@ internal class LabGateway:Gateway {
     var page:Int=0
     var moves=0
     var pages=0
+    var revoked=false
     var failed=false
     override fun signals()=flowOf(0L)
     override suspend fun exchange(path:String,method:String,body:Obj?,query:Map<String,String>):String{
+        if(revoked)throw Failure(401)
         if(failed)throw IOException()
         return when(path){
             "dashboard" -> board

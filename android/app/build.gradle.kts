@@ -51,7 +51,6 @@ dependencies {
     androidTestImplementation(bom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.6.2")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 // A new ephemeral origin must not reuse a prior "up-to-date" test result.

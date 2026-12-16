@@ -55,3 +55,44 @@ class SetupDeviceTest {
         compose.onNodeWithText("Conecta tu servidor").assertExists()
     }
 }
+
+/** Invoked twice by tests.android_lab --device, across a process stop and a network cut. */
+class PrivateOriginTest {
+    @Test fun processBoundary() {
+        val stage=InstrumentationRegistry.getArguments().getString("labStage")
+        org.junit.Assume.assumeTrue(stage=="seed" || stage=="restore")
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val vault=Vault(context,"lab7a")
+        val repo=Repository(vault)
+        kotlinx.coroutines.runBlocking {
+            if(stage=="seed"){
+                val file=File(context.noBackupFilesDir,"ephemeral.lab")
+                val config=Obj(file.readText())
+                check(file.delete())
+                vault.clear()
+                val address="http://127.0.0.1:"+config.getInt("port")
+                Remote.probe(address)
+                repo.login(address,config.getString("owner"),false)
+                val id=repo.current.session!!.id
+                repo.api(id).exchange("scan","POST")
+                repo.sync(id)
+                repo.refresh(id)
+                check(repo.current.notices.isNotEmpty())
+                check(repo.current.cursor>0)
+                check(repo.current.board.rows("rows").isNotEmpty())
+            }else{
+                try {
+                    repo.restore()
+                    val s=requireNotNull(repo.current.session)
+                    val old=repo.current.cursor
+                    check(old>0 && repo.current.updated>0 && repo.current.notices.isNotEmpty())
+                    check(repo.current.board.rows("rows").isNotEmpty())
+                    check(runCatching { repo.sync(s.id) }.exceptionOrNull() is java.io.IOException)
+                    check(repo.current.cursor==old)
+                    repo.logout()
+                    check(vault.read("session")==null && vault.read("feed")==null)
+                }finally{vault.clear()}
+            }
+        }
+    }
+}

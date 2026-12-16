@@ -154,7 +154,9 @@ class SessionViewModel(
         stream?.cancelAndJoin()
         withContext(io){ if(erase)repo.eraseAfterReview() else repo.logout() }
         restored=true
+        mutable.update { it.copy(hidden=true) }
         route("Sesión local eliminada.")
+        preferences.edit { it[Options.privacy]=true }
     }
     fun clearCache()=perform {
         stream?.cancelAndJoin()

@@ -63,14 +63,20 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
         mutable.value=current.copy(board=Obj(),updated=0)
     }
     private fun saveFeed(items:List<Obj>,cursor:Long){
-        disk.write("feed",json("cursor" to cursor,"items" to JSONArray(items)))
-        mutable.value=current.copy(notices=items,cursor=cursor)
+        // Keep the most recent prefix within both limits, without advancing twice.
+        var budget=512*1024
+        val retained=items.take(100).takeWhile {
+            budget-=it.toString().toByteArray().size+1
+            budget>=0
+        }
+        disk.write("feed",json("cursor" to cursor,"items" to JSONArray(retained)))
+        mutable.value=current.copy(notices=retained,cursor=cursor)
     }
     private fun saveBoard(board:Obj){
         val time=System.currentTimeMillis()
         val content=json("board" to board,"time" to time)
         // Keep a useful summary when the full dashboard exceeds the local budget.
-        if(content.toString().length>1500000){
+        if(content.toString().toByteArray().size>1500000){
             content.put("board",json("capital" to board.obj("capital"),"health" to board.obj("health")))
         }
         disk.write("snapshot",content)

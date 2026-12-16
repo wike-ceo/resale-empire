@@ -94,7 +94,7 @@ class Remote(private val session:Session):Gateway {
         val reader=launch(Dispatchers.IO){
             try {
                 call.execute().use { r ->
-                    if(!r.isSuccessful)throw Failure(r.code)
+                    if(r.code!=200)throw Failure(r.code)
                     if(r.body?.contentType()?.subtype!="event-stream" && session.book!=null)throw ContractError()
                     val stream=r.body?.source()?:throw ContractError()
                     while(isActive && !stream.exhausted()){
@@ -123,7 +123,7 @@ private suspend fun Call.read(limit:Long):String =
                 override fun onResponse(call:Call,response:Response){
                     val result=runCatching {
                         response.use {
-                            if(!it.isSuccessful)throw Failure(it.code)
+                            if(it.code!=200)throw Failure(it.code)
                             val source=it.body?.source()?:throw ContractError()
                             if(source.request(limit+1))throw ContractError()
                             source.readUtf8()

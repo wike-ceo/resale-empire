@@ -90,6 +90,36 @@ class ViewModelTest {
         advanceTimeBy(20000)
         assertEquals(Link.PAUSED,model.ui.value.link)
     }
+    @Test fun revokedDuringForeground()=runTest(dispatcher){
+        create();runCurrent();model.start()
+        login();runCurrent()
+        fake.revoked=true
+        advanceTimeBy(1001)
+        assertEquals(Screen.SETUP,model.ui.value.screen)
+        assertNull(repo.current.session)
+        assertEquals(0,repo.current.notices.size)
+        assertNull(disk.read("snapshot"))
+        assertTrue(disk.read("session")!!.isNull("token"))
+        fake.revoked=false
+        login();runCurrent()
+        assertEquals(Link.CURRENT,model.ui.value.link)
+        model.stop();runCurrent()
+        assertEquals(Link.PAUSED,model.ui.value.link)
+    }
+    @Test fun clearCachePreservesConnectionAndPrivacyDefaults()=runTest(dispatcher){
+        create();runCurrent();model.start()
+        login();runCurrent()
+        model.setPrivacy(false);runCurrent()
+        model.clearCache();runCurrent()
+        assertEquals(Link.PAUSED,model.ui.value.link)
+        assertEquals(0L,repo.current.updated)
+        assertNull(disk.read("snapshot"))
+        model.reconnect();runCurrent()
+        assertEquals(Link.CURRENT,model.ui.value.link)
+        model.logout();runCurrent()
+        assertTrue(model.ui.value.hidden)
+        assertEquals(Screen.SETUP,model.ui.value.screen)
+    }
     @Test fun retryPolicy(){
         listOf(Failure(401),Failure(412),Failure(403),ContractError(),SSLException("tls"))
             .forEach { assertFalse(retryable(it)) }
