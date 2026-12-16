@@ -1,5 +1,6 @@
 package es.resale.empire
 
+import android.view.WindowManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import java.io.File
@@ -17,6 +18,13 @@ import org.robolectric.annotation.LooperMode
 class RenderTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    private fun assertScreenProtection(expected: Boolean) {
+        compose.runOnIdle {
+            val flags = compose.activity.window.attributes.flags
+            Assert.assertEquals(expected, flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        }
+    }
+
     @Test fun demo() = tour("movil")
 
     @Test @Config(qualifiers = "w1024dp-h768dp-night-mdpi") fun tablet() = tour("tablet")
@@ -25,6 +33,7 @@ class RenderTest {
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
         }
+        assertScreenProtection(true)
         compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
@@ -65,6 +74,7 @@ class RenderTest {
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
         }
+        assertScreenProtection(true)
         compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
@@ -84,6 +94,7 @@ class RenderTest {
         compose.onNodeWithText("Comprar").assertExists()
         compose.onNodeWithText("Volver a conexión").performClick()
         compose.onNodeWithText("Conecta tu servidor").assertExists()
+        assertScreenProtection(true)
     }
 
     @Test
@@ -92,6 +103,7 @@ class RenderTest {
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Comprobar demo aislada").fetchSemanticsNodes().isNotEmpty()
         }
+        assertScreenProtection(true)
         compose.onNodeWithText("Comprobar demo aislada").performScrollTo().performClick()
         compose.waitUntil(20000) {
             compose.onAllNodesWithText("Demostración local").fetchSemanticsNodes().isNotEmpty()
@@ -110,6 +122,7 @@ class RenderTest {
     }
 
     private fun capture(id: String) {
+        assertScreenProtection(false)
         compose.runOnIdle {
             val view = compose.activity.window.decorView
             val bmp =

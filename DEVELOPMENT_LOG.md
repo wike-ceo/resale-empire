@@ -146,3 +146,5 @@ El propietario autorizó exclusivamente terminar 7A a partir de fd5e5de. Se veri
 ## 7B · Interfaz comercial
 
 Autorización limitada a 7B. Se sincronizó por avance rápido desde la copia de main hasta 3d1797b. Los cambios de capturas de 7A permanecen intactos. Se implementaron cinco destinos en Compose para las trece secciones, reutilizando la cuenta, el repositorio y la muestra de 7A. Las vistas de catálogo emplean filas diferidas y las consultas de lectura admiten caché acotada. Los ensayos locales no escriben asientos. Consultar [hitos y límites](PHASE_7_PROGRESS.md) y [laboratorio](ANDROID_TESTING.md) antes de continuar. Sin autorización para 7C, fase 8 o auditoría externa.
+
+Estado tras 597afed. El APK de 06c5e98 y los 28 renders están preparados. Se verificaron los cambios posteriores de pruebas del contrato y de protección selectiva. La máquina sin KVM no sostuvo el servicio de Android durante dos arranques de AOSP 30. Los métodos instrumentados no llegaron a ejecutarse. Queda abierta la validación final de 7B, con procedimiento y límites en PHASE_7_PROGRESS.
