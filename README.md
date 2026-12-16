@@ -1,5 +1,7 @@
 # Resale Empire V1.0 · Fase 6
 
+**Continuidad del desarrollo** · Comienza por [START_HERE.md](START_HERE.md) en la rama work. [Recuperación independiente](RECOVERY.md) · [Android nativo 7A en pausa](PHASE_7_PROGRESS.md). Este README documenta la versión web entregada.
+
 [Informe y pruebas](PHASE_6_REPORT.md) · [Sistema de diseño](DESIGN_SYSTEM.md) · [Capturas sintéticas](docs/phase6/visual.zip) · [Contratos para Android](ANDROID_HANDOFF.md)
 
 El panel local tiene 13 secciones. **Inicio** reúne caja, inventario a coste, resultados, avisos y oportunidades. **Oportunidades** permite ver tarjetas, lista o tabla y seleccionar de dos a cuatro anuncios para comparar. **Capital** muestra los efectos de un ajuste antes de confirmarlo. **Operaciones** permite filtrar y exportar el diario a JSON. En móvil usa **Más** para acceder a las demás áreas. La auditoría externa sigue pendiente.

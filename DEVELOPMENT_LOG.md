@@ -1,5 +1,7 @@
 # Registro de desarrollo
 
+**Punto actual** · [Transferencia de 7A](PHASE_7_PROGRESS.md). Las entradas son cronológicas. Los límites de ejecución y próximos pasos de un hito pueden haber sido sustituidos por autorizaciones posteriores. Consultar [START_HERE.md](START_HERE.md) al cambiar de cuenta.
+
 ## V1.0 · Fase 0 · rama work sobre 76a20fa
 
 Se recuperó la sesión tras una desconexión del ejecutor. Se leyeron CODEX_MASTER_PROMPT.md, PHASE_0_SECURITY.md, el módulo de seguridad y sus pruebas. Se implementaron los bloques locales descritos en PROJECT_MASTER_PLAN.md.
@@ -114,3 +116,23 @@ Nueva directiva expresa para completar el panel en work desde f42860e. Auditorí
 Sobre f42860e se conservaron los resguardos y referencias previas. Puntos de recuperación 3d6c5f5 para lecturas y migración, 5f31b8a para navegación y 13 vistas, 9ecab2f para consulta parcial, pruebas y recuperación y 52efab2 para galerías, ajuste móvil y validación Docker ampliada. La prueba de equivalencia detectó que el listado parcial omitía los recuentos de competencia y popularidad. Se recuperó la anotación del catálogo antes del retorno parcial. Se corrigieron también la reconexión SSE con revisión repetida y la falta de foco del diario desplazable.
 
 Validación final con 176 pruebas superadas, 15 nuevas. Chromium 156, ocho anchos, 90 capturas sintéticas, 52 comprobaciones de sección con axe sin infracciones comunicadas tras la corrección. Copia y restauración probadas desde las implementaciones de fase 4, su consolidación y f42860e. Docker sin red, Compose, reinicio, monitor, favoritos, avisos y lectura verificados. Ruff, Node, pip check y las dos auditorías de dependencias correctas. Comparación secuencial repetida en un mismo entorno tras reanudar la sesión. Inicio hasta panel 550,79 a 571,00 ms, reordenación 223,77 a 183,30 ms. Se documenta el mayor peso y el coste de acceso. Evidencia en docs/phase6/validation.txt e informe PHASE_6_REPORT.md. No se usaron proveedores reales ni dinero real. Auditoría independiente y comprobación con dispositivos físicos pendientes. Detenerse antes de fase 7.
+
+## Transferencia entre cuentas · historia verificada en Git
+
+| Hito | Resultado y límites |
+|---|---|
+| 0 · `02088c6` | Base autenticada local, referencia WallaMonitor inspeccionada como texto, monitor y fixtures. 23 pruebas anteriores a fase 1. |
+| 1 · `415f1c4` | Inteligencia multicategoría, señuelos, caja, libro, retención y recuperación. 40 pruebas. |
+| 2 · `7fd77fb` | Múltiples fuentes, cuotas, descubrimiento y proveedores de IA. 65 pruebas. Validación simulada de servicios externos. |
+| 3 · `474fe85` | Demanda, censura, incertidumbre, paginación y carteras. 91 pruebas. Cobertura y validez comercial externa pendientes. |
+| 4 · `846f846` y `5e53823` | Durante el trabajo de Astra, Neon publicó su implementación paralela en work sin autorización del propietario. Se pausó la integración y se resguardaron las dos versiones, base, índice, cinco conflictos y cambios provisionales. Se preservaron archive/phase-3, phase-4/astra y phase-4/neon. El propietario autorizó posteriormente la consolidación. |
+| 4 consolidada · `ebd8bf4` | Ambos commits son padres del commit de consolidación. Predicciones y diario vinculados, laboratorio de modelos separado, evaluación cronológica, optimización, inventario, simulación y pruebas de migración. 144 pruebas. La auditoría de Claude Opus se suspendió por cuota. La revisión interna no sustituye la externa por Gemini Neon o Gemini Carbon. |
+| 5 · `f42860e` | Operación continua, supervisión, favoritos, entrega y canal de lectura. 161 pruebas. Sin pruebas de mensajería real. |
+| 6 · `2c85aaf` | Panel web de 13 secciones y contratos Android. 176 pruebas y evidencia visual web. Pendientes validaciones físicas y auditoría independiente. |
+| 7A · `8a63a72` | Desarrollo nativo autorizado sobre el cierre de fase 6. Gradle, Kotlin, contratos, OkHttp, Vault y Repository. Compatibilidad de configuración, etapas y filtros. 11 pruebas JVM y 25 pruebas específicas del backend. Falta el arranque de la interfaz, validación en dispositivo y suite integral. |
+
+### Corte backup/phase-7a-handoff
+
+El propietario pidió pausar el desarrollo para transferencia. En el momento de inspección GitHub y HEAD coincidían en `8a63a72` y PR #1 seguía abierta. El seguimiento local de origin/work estaba atrasado respecto al servidor. Se identificaron dos archivos sin añadir, `scripts/android_demo.py` y `android/app/src/main/assets/demo.json`. Se conservan sin regenerar. Son datos sintéticos y una receta, no un modo demo ya operativo. No se modificó la lógica de la aplicación para la entrega.
+
+Se añadió [START_HERE](START_HERE.md), [encargo original](PHASE_7_MASTER_PROMPT.md), [decisiones](PROJECT_DECISIONS.md), [procedimiento](RECOVERY.md), memoria y manifiesto de integridad. Se comprobaron los registros locales de pruebas anteriores y los hashes del archivo histórico de fase 4. El control de transferencia se basa en Git y una copia independiente, sin repetir auditorías ni suites. El corte fijo identifica el commit de recuperación. Al reanudar, comenzar por el arranque 7A según PHASE_7_PROGRESS. La fase 8 no está autorizada.

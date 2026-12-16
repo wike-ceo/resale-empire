@@ -1,5 +1,13 @@
 # Continuación de Resale Empire
 
+**Antes de modificar cualquier archivo, lee [START_HERE.md](START_HERE.md).** Consulta [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md), [PROJECT_DECISIONS.md](PROJECT_DECISIONS.md) y el estado real de work. Si solo ves main, recupera work siguiendo [RECOVERY.md](RECOVERY.md). No reinicies el proyecto, no repitas fases completadas ni auditorías redundantes, no elimines funciones ni debilites pruebas. Aprovecha el último punto válido y los cambios locales. Conserva la integración de Astra y Neon.
+
+El propietario autorizó la fase 7 después del cierre web y la pausó para transferencia. Durante el respaldo no programes. Cuando pida reanudar, sigue [PHASE_7_MASTER_PROMPT.md](PHASE_7_MASTER_PROMPT.md) desde lo pendiente. No empieces fase 8. Auditoría independiente pendiente. Las instrucciones de cierre de fases anteriores se refieren a sus respectivos momentos.
+
+Trabaja y publica solo en work mediante commits coherentes sin force push. Verifica el SHA remoto. Mantén abierta la PR #1. Protege también backup/phase-7a-handoff como corte fijo. Conserva memoria y evidencias en GitHub. Antes de interrumpir, anota cambios, pruebas realmente ejecutadas, bloqueos y próximo paso en PHASE_7_PROGRESS, DEVELOPMENT_LOG y TODO, y actualiza el plan cuando cambie el alcance. Para Android usa RECOVERY y pruebas focalizadas por bloque. Reserva las comprobaciones integrales para el cierre y cambios transversales.
+
+## Normas técnicas e hitos anteriores
+
 Lee CODEX_MASTER_PROMPT.md, PHASE_0_SECURITY.md, SECURITY.md, PROJECT_MASTER_PLAN.md, DEVELOPMENT_LOG.md y TODO.md antes de ampliar el alcance. Revisa el estado de Git y conserva los cambios del usuario. Trabaja sobre la rama de trabajo y evita modificar main directamente.
 
 Ejecuta desde la raíz con Python 3.12. Instala dev.txt con verificación de hashes en un entorno virtual. Usa `python -m unittest discover -v`, `ruff check .`, `ruff format --check .` y las comprobaciones del README. Si cambias la interfaz o autenticación, prueba también `python -m tests.browser`. Registra resultados y pendientes reales en los documentos de continuidad.
@@ -10,4 +18,4 @@ Trabaja en work y mantén la PR #1 abierta. Conserva main, archive/phase-3, phas
 
 Cierre de fase 5. Consulta PHASE_5_REPORT.md antes de continuar. alert_schema v1 migra las entregas previas. Preserva el historial, los consentimientos de IA y Telegram y la separación de credenciales de lectura. Prueba tests.benchmark_notifications, la migración de ebd8bf4 y ambos padres y el reinicio Docker. Conservar los límites de entrega y el carácter local del servicio.
 
-Cierre de fase 6. Consultar PHASE_6_REPORT.md, DESIGN_SYSTEM.md y ANDROID_HANDOFF.md. Conservar panel_schema v1, la separación de credenciales, la lectura independiente de Telegram y los controles de revisión e idempotencia. Probar la equivalencia de dashboard y rows_only. Para cambios de interfaz ejecutar tests.browser, tests.interactions y tests.visual, además de las pruebas de unidad. tests.accessibility acepta una copia local de axe-core según el informe. Reservar un libro temporal para cualquier prueba comercial. La auditoría independiente permanece pendiente. No iniciar fase 7 sin nueva autorización.
+Cierre de fase 6. Consultar PHASE_6_REPORT.md, DESIGN_SYSTEM.md y ANDROID_HANDOFF.md. Conservar panel_schema v1, la separación de credenciales, la lectura independiente de Telegram y los controles de revisión e idempotencia. Probar la equivalencia de dashboard y rows_only. Para cambios de interfaz ejecutar tests.browser, tests.interactions y tests.visual, además de las pruebas de unidad. tests.accessibility acepta una copia local de axe-core según el informe. Reservar un libro temporal para cualquier prueba comercial. La auditoría independiente permanece pendiente. La autorización de fase 7 llegó después de este hito.

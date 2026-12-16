@@ -1,5 +1,13 @@
 # Continuidad · Consolidación
 
+## Prioridad de transferencia y reanudación
+
+- [x] Conservar el commit 7A `8a63a72`, el generador y la instantánea sintética. Inventario, resultados y pasos en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md).
+- [ ] Al reanudar por indicación del propietario, verificar work contra el corte fijo siguiendo [RECOVERY.md](RECOVERY.md). Leer el [encargo](PHASE_7_MASTER_PROMPT.md). No reiniciar la fase.
+- [ ] 7A. Crear MainActivity y ViewModel de sesión sobre EmpireApp.repo. Probar restauración cifrada, permisos, conexión al backend temporal, demo aislada, bloqueo, conexión interrumpida y reconciliación de pendientes. Verificar arranque en Android.
+- [ ] 7B. Completar las 13 vistas nativas, calculadora, comparación, gestión e inteligencia, confirmaciones, accesibilidad y pruebas de interfaz.
+- [ ] 7C. Avisos Android, ahorro de recursos, FCM opcional, recuperación, prueba de carga, evidencias visuales, compilación debug, distribución de prueba y documentación final. Ejecutar validación integral al cerrar. Sin fase 8.
+
 ## Entregado
 
 - [x] Conservar y verificar el flujo de fase 0, autenticación, SSE y panel adaptable.
@@ -35,7 +43,7 @@
 
 ## Límites y siguientes comprobaciones
 
-- [ ] Mantener la fase 7 sin iniciar. Probar TalkBack, zoom, teléfonos físicos y otros navegadores cuando haya autorización. Medir el libro y la descarga de JSON con historiales extensos. Validar externamente el comportamiento continuado, recepción móvil, márgenes y fiabilidad de fuentes con autorizaciones específicas. Revisar la simulación de pérdida de acuse de entrega frente al servicio real y evaluar la política de retención del historial a largo plazo.
+- [ ] Probar TalkBack, zoom, teléfonos físicos y otros navegadores cuando haya autorización. Medir el libro y la descarga de JSON con historiales extensos. Validar externamente el comportamiento continuado, recepción móvil, márgenes y fiabilidad de fuentes con autorizaciones específicas. Revisar la simulación de pérdida de acuse de entrega frente al servicio real y evaluar la política de retención del historial a largo plazo.
 
 - [ ] Auditoría independiente posterior de Gemini Carbon o Gemini Neon. Conservar ambas ramas y verificar hallazgos antes de ampliar el alcance.
 - [ ] Validar la independencia de la censura, el sesgo de captación, el desfase entre primera observación y publicación y la estabilidad temporal en varias cohortes reales. Medir calibración por producto, plataforma y categoría frente a las referencias simples.

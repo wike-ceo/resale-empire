@@ -1,6 +1,8 @@
 # Contratos del panel para una futura aplicación Android
 
-Documento de referencia de fase 6. El cliente nativo y el acceso remoto siguen pendientes de autorización. El servidor actual funciona en bucle local con un único libro y operador. No habilitar el puerto en Internet ni reutilizar el token de administración como clave distribuida.
+**Actualización posterior** · Android nativo fue autorizado después de la fase 6 y está en pausa para transferencia. Estado y archivos en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). El dashboard completo ahora añade mobile_version y settings_digest. PUT /api/settings admite expected opcional con el digest anterior y responde 409 ante conflicto. El filtro unreviewed y las etapas adicionales figuran en empire/panel.py. El acceso remoto público sigue fuera del alcance.
+
+Documento de referencia de fase 6. Al cerrar esa fase el cliente nativo y el acceso remoto estaban pendientes de autorización. El servidor actual funciona en bucle local con un único libro y operador. No habilitar el puerto en Internet ni reutilizar el token de administración como clave distribuida.
 
 ## Transporte e identidad
 
