@@ -6,8 +6,9 @@
 - [x] Reanudación exclusiva de 7A desde el respaldo verificado. Infraestructura entregada, con procedimientos en [ANDROID_TESTING.md](ANDROID_TESTING.md).
 - [x] 7A. Entrada Compose, sesión, bloqueo opcional, cifrado, permisos, cursor y acuses. Comprobados servidor temporal y reinicio sin conexión en emulador.
 - [ ] Validaciones externas pendientes. Xiaomi Redmi 15 5G, sensor y credencial del dispositivo, TalkBack, red privada HTTPS con certificado confiable y restricciones de HyperOS.
-- [ ] 7B. Las 13 vistas están integradas. Probar captura y grabación en HyperOS según ANDROID_TESTING.md con la versión 1.0.1 (8). Retomar exclusivamente lo pendiente al final de PHASE_7_PROGRESS. Validar también en el teléfono del propietario antes de considerar cerrada la entrega.
-- [ ] 7C. Avisos Android, ahorro de recursos, FCM opcional, recuperación, prueba de carga, evidencias visuales, compilación debug, distribución de prueba y documentación final. Ejecutar validación integral al cerrar. Sin fase 8.
+- [x] 7B. Interfaz aceptada y grabación de la demo confirmada por el propietario.
+- [x] 7C. Implementación para uso personal. Recuperación del trabajo en [progreso](PHASE_7_PROGRESS.md).
+- [ ] Verificar en HyperOS la actualización, permisos por canal, capturas protegidas, apertura de avisos en frío y tras bloqueo, horario de silencio, suspensión, reinicio y recuperación con red intermitente. Medir autonomía y memoria. Validar FCM solo si se configura con autorización. No iniciar fase 8.
 
 ## Entregado
 

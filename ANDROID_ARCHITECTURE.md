@@ -1,4 +1,4 @@
-# Android nativo · arquitectura de 7A y 7B
+# Android nativo · arquitectura de 7A, 7B y 7C
 
 El módulo `android/:app` es un cliente de una sola cuenta. FastAPI y SQLite son la autoridad de los datos. El teléfono mantiene una copia acotada para consulta. El rol de lectura mantiene la pantalla de conexión y diagnóstico. El administrador entra en Commerce y la demo usa la misma presentación con una fuente local independiente. Para las vistas de negocio consultar [contratos](ANDROID_HANDOFF.md) y [encargo 7B](PHASE_7_MASTER_PROMPT.md).
 
@@ -35,7 +35,7 @@ El servidor emite una revisión al abrir SSE y después al cambiar. La revisión
 
 El histórico inicial se recibe en orden descendente. El consumo posterior exige identificadores crecientes, permite huecos por retención y exige que el cursor coincida con el último elemento. Hay hasta cuatro páginas por llamada con pausa de 250 ms entre bloques si queda trabajo. Los avisos y el cursor comparten archivo. Si falla el procesamiento, el lote se vuelve a leer. Los consumidores futuros deberán ser idempotentes por libro e ID. El límite es 100 avisos y 512 KiB de elementos. La instantánea de más de 1.500.000 bytes se reduce en disco a capital y salud. La lectura no incluye automáticamente cambios retroactivos de avisos antiguos.
 
-Al cerrar normalmente SSE se reabre tras un segundo. Ante E/S transitoria, HTTP 408, 429 o 5xx, el intervalo crece de 1 a 60 segundos. Una red recuperada permite reintentar antes. Certificado inválido, incompatibilidad, permisos o libro incorrecto no causan un bucle automático. El cliente no mantiene SSE en segundo plano. Los avisos del sistema y la entrega diferida se reservan para 7C.
+Al cerrar normalmente SSE se reabre tras un segundo. Ante E/S transitoria, HTTP 408, 429 o 5xx, el intervalo crece de 1 a 60 segundos. Una red recuperada permite reintentar antes. Certificado inválido, incompatibilidad, permisos o libro incorrecto no causan un bucle automático. El cliente no mantiene SSE en segundo plano. La entrega diferida se describe en el apartado de 7C.
 
 ## Operaciones y recuperación
 
@@ -55,3 +55,13 @@ Explore.kt combina la consulta paginada de catálogo con filtros sobre la copia 
 
 
 Presentation.kt unifica la jerarquía tipográfica y el análisis desplegable. La primera visita muestra el modo sencillo. DataStore conserva el nivel, la densidad de tarjetas, el tema y la omisión de la guía. Son preferencias de presentación compartidas en el dispositivo. El permiso de capturar tiene su propio ámbito y nunca se hereda de la demostración. Desde 880 dp Inicio combina balance y destacados en paralelo. Las tarjetas se adaptan al espacio y a la escala de texto. ProductArt.kt dibuja únicamente productos de ejemplo y respeta el consentimiento para fotos de origen autorizado en sesión privada.
+
+## 7C · Sincronización de avisos
+
+EmpireApp comparte un repositorio por proceso. WorkManager se inicializa bajo demanda con Configuration.Provider. Se programa trabajo periódico único con red disponible y espera exponencial. Si SSE está consumiendo el feed, la tarea evita una consulta paralela. En segundo plano solo se consulta el feed, hasta cuatro páginas por intento. Los fallos de red admiten hasta cuatro reintentos por ciclo. La sincronización diferida requiere activación, permiso y sesión. No abre SSE, no ejecuta predicciones ni reenvía movimientos.
+
+Repository serializa la validación del libro, rol y secuencia, entrega los avisos y guarda la página con el cursor en el almacén cifrado. El historial inicial no genera avisos. Un mismo evento conserva etiqueta de sistema por sesión e identificador, con setOnlyAlertOnce. Hasta cuatro avisos elegibles se muestran individualmente. En una recuperación mayor se agrupa la página y se abre el historial. No se agrupa por producto. Las actualizaciones del mismo artículo tienen identificadores distintos. Si se interrumpe el proceso entre la entrega y la escritura del cursor, Android puede sustituir el aviso activo. No hay transacción atómica entre Android y el disco. No se garantiza entrega exactamente una vez tras descartar un aviso y perder el punto de control.
+
+NativeAlerts usa canales del sistema, intents inmutables y referencias a eventos retenidos. Se valida la huella de la sesión antes de navegar. El producto se resuelve desde la copia autorizada o mediante lookup. Si falta se abre la sección. Nunca se aceptan operaciones o URLs de un intent. El rol de lectura dispone de historial local, sin marcar leído en el servidor. La prueba de demo abre exclusivamente DemoActivity.
+
+La variante normal usa src/plain. Solo una compilación con firebaseConfig incluye src/firebase y WakeService. Se omiten datos comerciales en el mensaje push. El cliente no escribe el token en WorkManager, DataStore ni archivos. Los detalles del SDK opcional y la caducidad de registros se describen en ANDROID_PERSONAL.md. La caché de fotos queda en memoria, máximo 16 MiB. Se conserva el límite de cien avisos y 512 KiB, y el resumen alternativo para paneles superiores a 1 500 000 bytes.

@@ -1,4 +1,4 @@
-# Contratos del panel para una futura aplicación Android
+# Contratos del panel y Android personal
 
 **Actualización posterior** · Infraestructura 7A cerrada. Ver [arquitectura](ANDROID_ARCHITECTURE.md), [estado y próxima tarea](PHASE_7_PROGRESS.md) y [seguridad](ANDROID_SECURITY.md). El dashboard completo añade mobile_version y settings_digest. PUT /api/settings admite expected opcional con el digest anterior y responde 409 ante conflicto. El filtro unreviewed y las etapas adicionales figuran en empire/panel.py. El acceso remoto público sigue fuera del alcance.
 
@@ -55,7 +55,7 @@ GET /api/notifications añade book, scope y high_water. El cliente asociado env�
 1. Abrir GET /api/events con Bearer. Cada trama SSE con `data` indica una revisión volátil. La conexión del servidor rota aproximadamente cada minuto. El número puede repetirse tras reiniciar.
 2. Al conectar, recibir una señal o reconectar, consultar GET /api/notifications?after=0&size=30 desde el cursor local. La respuesta v1 contiene `items`, `more` y `cursor`. Deduplicar por libro e id y persistir el cursor solo después de procesar el lote. Continuar mientras haya páginas. No mezclar `before` y `after`. Revisar páginas previas para cambios de entrega.
 3. Separar registro de aviso, aceptación por el transporte, recibo y lectura local. El token de lectura no autoriza marcar como leído. Los huecos por retención son posibles. Al sustituir o restaurar el libro, reiniciar el cursor.
-4. Respetar límites de segundo plano de Android, permiso de notificaciones, categorías y silencio. No hay FCM ni garantía de entrega inmediata. La estrategia de transporte y ahorro de batería requiere diseño y pruebas posteriores.
+4. En 7C, la tarea de WorkManager consume el mismo cursor. Una señal de FCM opcional pide recuperar el feed. No sustituye a la API autenticada ni garantiza inmediatez.
 
 La referencia de interacción comprende inicio, exploración, comparación de hasta cuatro anuncios, seguimiento, avisos, libro, inventario, modelos, simulación y diagnóstico. Reutilizar [la identidad visual](DESIGN_SYSTEM.md), confirmar el comportamiento con TalkBack y verificar la procedencia de cada dato. Revisar [operación continua](MONITORING.md), [importaciones](IMPORTS.md) y [pruebas de contrato](tests/test_panel.py) antes de diseñar el cliente.
 
@@ -68,3 +68,9 @@ Los nombres de las páginas se conservan en Page y su agrupación en Commerce.kt
 En la pantalla de acceso, Explorar demostración abre los 13 anuncios sintéticos sin servidor. La guía se puede omitir en Inicio y reabrir en Más → Configuración. El modo sencillo permite desplegar el análisis de cada ficha. El avanzado presenta la evidencia desde el principio. En ambos se puede comparar hasta cuatro anuncios o reducir la altura de las tarjetas. Los costes reales se registran desde Inventario antes de cerrar una venta. Las previsiones sin evidencia suficiente quedan sin datos.
 
 En una sesión comercial, el permiso de capturar se encuentra en Más → Configuración → Privacidad. Empieza desactivado. Al salir de Configuración se aplica sin reiniciar, siempre que los datos financieros estén visibles y no haya una operación protegida. Al cerrar sesión se revoca. Para probarlo en HyperOS seguir [la guía de pruebas](ANDROID_TESTING.md).
+
+## Extensiones de 7C
+
+- GET /api/notifications mantiene versión 1 y añade monitor_issue, seen y critical. Los nuevos eventos de producto incluyen category. Un elemento sin ese dato no satisface un filtro local de categoría. Las preferencias de notificación del teléfono no cambian la política de selección del servidor.
+- POST /api/stock-page admite term, mode (all, open, sold), page y size (1–100, 24 por defecto). Devuelve inventory y more aplicando filtros normalizados antes del límite. Dashboard añade inventory_more. POST /api/statement sigue usando term, kind, page, size y through. Ambos requieren administración. La copia sin conexión y los ejemplos solo filtran datos disponibles. Actualizar servidor y aplicación juntos.
+- PUT /api/device y su configuración se documentan en [la guía personal](ANDROID_PERSONAL.md). El servidor solo recibe el token para mensajes de datos si se configura la integración. No se crea una nueva credencial de acceso al libro.

@@ -146,7 +146,8 @@ typealias Authenticate=(() -> Unit)->Unit
                 if(data.board.obj("health").has("running"))
                     Text(if(data.board.obj("health").flag("running"))"Monitor iniciado" else "Monitor pausado")
             }
-            if(!ui.hidden)data.notices.take(3).forEach {
+            if(session.feedOnly && !ui.hidden) ReadOnlyAlerts(vm,data)
+            else if(!ui.hidden)data.notices.take(3).forEach {
                 Text(it.str("label")+" · "+it.obj("body").str("product","Sin producto"),maxLines=3)
             }
         }

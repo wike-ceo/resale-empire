@@ -363,7 +363,12 @@ internal fun Commerce(
                             item { Privacy(demo, ui.captures, ui.busy, vm::captures) }
                             item { Presentation(desk) }
                             if (demo)
-                                item { Panel("Aprender con ejemplos") { DemoGuide(desk, false) } }
+                                item {
+                                    Panel("Aprender con ejemplos") {
+                                        DemoGuide(desk, false)
+                                        DemoTest(vm)
+                                    }
+                                }
                             if (!demo)
                                 item {
                                     Panel("Sesión y seguridad") { Connected(vm, ui, data, auth) }

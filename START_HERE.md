@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado** · Fases 0–6 desarrolladas y 7A cerrada. Último código validado de infraestructura Android en `9aee167`. La interfaz comercial 7B refinada está integrada en work. Pendiente validar capturas y vídeo en HyperOS con 1.0.1 (8). Consultar el alcance comprobado y los pendientes en [progreso](PHASE_7_PROGRESS.md). No comenzar 7C. La auditoría independiente sigue pendiente.
+**Estado** · Uso exclusivamente personal, sin Google Play. Fases 0–6 y 7A entregadas. El propietario acepta 7B y confirma grabación de la demo. 7C implementada en work. Consultar [evidencias y pendientes](PHASE_7_PROGRESS.md) y la [guía personal](ANDROID_PERSONAL.md). Detenerse antes de la fase 8. Auditoría independiente pendiente.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
@@ -10,13 +10,13 @@ Repositorio privado [wike-ceo/resale-empire](https://github.com/wike-ceo/resale-
 
 | Referencia | Uso |
 |---|---|
-| `work` | Desarrollo. Ver [control 7A](PHASE_7_PROGRESS.md), código validado `9aee167` y cierre documental posterior |
+| `work` | Desarrollo. Consultar [el último control](PHASE_7_PROGRESS.md) y [el diario](DEVELOPMENT_LOG.md) |
 | `backup/phase-7a-handoff` | [Corte fijo de transferencia](https://github.com/wike-ceo/resale-empire/tree/backup/phase-7a-handoff). Su SHA identifica la entrega, aunque después avance work |
 | `main` → `76a20fa` | Protegida |
 | `archive/phase-3` → `474fe85` | Base histórica, conservar |
 | `phase-4/astra` → `846f846` y `phase-4/neon` → `5e53823` | Implementaciones originales, conservar ambas |
 
-Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, mensajes, movimientos reales, credenciales innecesarias o gastos. No iniciar fase 8. Ninguna declaración de auditoría externa superada. La autorización de 7B termina con la entrega de pruebas y no permite comenzar 7C.
+Sin force push, reescritura, despliegues ni operaciones reales. La autorización se limita a 7C y termina con su entrega. No iniciar la fase 8.
 
 ## Lectura en orden
 
@@ -35,6 +35,6 @@ Sin force push ni reescritura de historia. Sin despliegues, puertos públicos, m
 
 Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Consultar el último bloque y sus limitaciones en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
 
-### Texto que puede proporcionar el propietario
+### Recuperación
 
-> Continúa RESALE EMPIRE en work del repositorio privado wike-ceo/resale-empire. Autorizo exclusivamente 7B. Lee START_HERE.md, AGENTS.md, PHASE_7_PROGRESS.md y los puntos 9–19 de PHASE_7_MASTER_PROMPT.md. Reutiliza 7A y conserva sus pruebas, las ramas históricas y el respaldo. Publica en work sin force push. Mantén abierta la PR #1 y detente antes de 7C.
+Verifica el último commit de work y la PR #1. Lee el cierre de 7C. Quedan comprobaciones de dispositivo, red privada y Firebase opcional. Espera una autorización nueva para cualquier fase posterior.

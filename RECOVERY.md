@@ -126,3 +126,7 @@ Si GitHub no está disponible y se conserva el bundle privado de esta entrega, c
 ## Entorno del segundo traspaso · 7B
 
 En la máquina preparada existe `/workspace/scratch/resale-tools/activate`. Usar `source /workspace/scratch/resale-tools/activate` si está presente. En otra máquina seguir los apartados 2 y 3. No copiar los certificados del proxy ni el almacén de firma debug. Comprobar la rama remota work y [el control 7B](PHASE_7_PROGRESS.md) antes de editar. El APK se genera en android con `gradle :app:assembleDebug`. El nombre de distribución es ResaleEmpire-7B-refined-debug.apk. Una nueva firma puede obligar a desinstalar. Reconciliar antes cualquier movimiento pendiente y confirmar que se puede recuperar el acceso.
+
+## Recuperación de 7C
+
+Continuar desde work remoto. Comprobar el último bloque de PHASE_7_PROGRESS y el SHA de código en DEVELOPMENT_LOG. Conservar el certificado debug de la instalación personal fuera del repositorio. Generar el APK sin Firebase desde android con `gradle :app:assembleDebug` sin firebaseConfig, verificar mediante apksigner y comparar el certificado con la entrega anterior. El nombre de entrega es ResaleEmpire-7C-personal-debug.apk. La guía de activación y recuperación es [ANDROID_PERSONAL.md](ANDROID_PERSONAL.md). No publicar en Google Play. La fase 8 requiere una nueva orden.

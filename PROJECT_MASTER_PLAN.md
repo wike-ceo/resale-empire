@@ -1,6 +1,6 @@
 # Plan maestro de Resale Empire
 
-**Lectura actual** · [Inicio](START_HERE.md) y [control de fase 7A](PHASE_7_PROGRESS.md). Las fases 0–6 siguen entregadas. Infraestructura 7A cerrada. 7B autorizada e integrada, con validación pendiente según el control de fase. El registro de requisitos y aceptación por fase al final amplía las tablas históricas y sustituye las órdenes antiguas de detenerse antes de Android.
+**Lectura actual** · [Inicio](START_HERE.md) y [control de fase 7](PHASE_7_PROGRESS.md). Uso exclusivamente personal. No publicar en Google Play ni iniciar la fase 8.
 
 ## Fase 0 · Base local implementada
 
@@ -170,15 +170,15 @@ Cumplir los bloques A–D de la directiva inicial. Inspección técnica de Walla
 
 **Aceptación** · 13 secciones conectadas y verificaciones visuales, funcionales y de rendimiento. Entrega `2c85aaf`. Ver [alcance y limitaciones medidos](PHASE_6_REPORT.md), [diseño](DESIGN_SYSTEM.md), [contratos](ANDROID_HANDOFF.md), [capturas sintéticas](docs/phase6/visual.zip). Quedan dispositivos físicos, revisión humana de accesibilidad y comprobaciones externas. No confundir las capturas web con la app nativa.
 
-## Fase 7 · Infraestructura 7A cerrada y 7B en validación y 7C pendiente
+## Fase 7 · Android para uso personal
 
 [PHASE_7_MASTER_PROMPT.md](PHASE_7_MASTER_PROMPT.md) se incorpora íntegramente a este plan. Los 28 apartados y la instrucción final son el alcance original. [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md) define el estado real y el próximo paso. [RECOVERY.md](RECOVERY.md) permite reconstruir el entorno desde GitHub.
 
 | Bloque | Estado y requisito para aceptarlo |
 |---|---|
 | 7A · puntos 1–8 | Cerrada sobre `9aee167`. Sesión, privacidad, lectura, compatibilidad, sincronización, recuperación y validación de acuses. Emulador API 30, pruebas JVM y FastAPI temporal. [Resultados y pendientes físicos](ANDROID_TESTING.md). |
-| 7B · puntos 9–19 | En validación. Alcance solicitado, experiencia Compose en español, uso a una mano y tablets, las 13 vistas, cifras y gráficos trazables, filtros, comparación, cálculo hipotético, fotos, privacidad, flujos contables e inventario. Validar navegación, errores, restauración y accesibilidad. |
-| 7C · puntos 20–28 | Pendiente. Datos sintéticos recuperados, falta interfaz demo aislada. Entregar avisos, permisos, canales, silencios, recuperación, FCM opcional, consumo medido, pruebas, expediente visual real cuando sea viable y APK debug con hash, instalación y actualización o flujo manual de CI ante bloqueo. Documentar release sin firma definitiva. |
+| 7B · puntos 9–19 | Interfaz aceptada por el propietario. Confirmada grabación en demo. Resto de la matriz física pendiente. |
+| 7C · puntos 20–28 | Avisos locales, recuperación diferida, señales FCM opcionales, diagnóstico y filtros paginados. La entrega por Firebase y las restricciones del teléfono requieren validación externa. Ver ANDROID_PERSONAL.md. |
 
 Conservar las 176 pruebas anteriores, verificar las nuevas y entregar los documentos especificados. No confundir integración de herramientas con funcionamiento en un teléfono. Publicar solo en work. No abrir la fase siguiente automáticamente.
 

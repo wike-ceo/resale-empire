@@ -215,6 +215,7 @@ class SessionViewModel(
     fun leaveDemo(){ if(ui.value.screen==Screen.DEMO){demoData=Obj();route()} }
     fun logout(erase:Boolean=false)=perform {
         stream?.cancelAndJoin()
+        openAlert(null)
         preferences.edit{ it.remove(Options.captureBook) }
         withContext(io){ if(erase)repo.eraseAfterReview() else repo.logout() }
         restored=true
@@ -254,13 +255,13 @@ class SessionViewModel(
     }
     fun setPrivacy(hidden:Boolean)=perform {
         preferences.edit { it[Options.privacy]=hidden }
-        if(hidden)repo.onClear()
+        if(hidden)repo.clearPresentation()
         mutable.update { it.copy(hidden=hidden) }
     }
     fun setLock(minutes:Int)=perform {
         require(minutes in setOf(-1,0,1,5))
         preferences.edit { it[Options.lock]=minutes }
-        if(minutes>=0)repo.onClear()
+        if(minutes>=0)repo.clearPresentation()
         mutable.update { it.copy(lockMinutes=minutes) }
     }
 }

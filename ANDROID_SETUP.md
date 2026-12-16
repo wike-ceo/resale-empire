@@ -1,6 +1,6 @@
-# Android 7A · puesta en marcha
+# Android personal · puesta en marcha
 
-Esta versión sirve para validar la conexión y la recuperación de sesión. El negocio completo se administra desde el panel web. La aplicación Android todavía no dispone de las vistas de 7B ni de avisos de 7C.
+Consulta primero [la guía personal de 7C](ANDROID_PERSONAL.md). Este documento conserva los pasos de compilación y laboratorio con USB.
 
 ## Compilar
 
@@ -12,11 +12,11 @@ adb devices
 adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-El APK `es.resale.empire.debug` es de laboratorio, versión 1.0, código 7, API 28 o superior. Las actualizaciones requieren la misma firma local. Si cambia de equipo y clave, conciliar el diario antes de desinstalar y reinstalar. `adb uninstall es.resale.empire.debug` elimina la sesión y la caché locales. No distribuyas un keystore. El artefacto release no tiene firma comercial.
+El APK personal de pruebas usa `es.resale.empire.debug`, versión 1.1.0, código 9, API 28–35 (mínima y objetivo). Las actualizaciones requieren la misma firma local. Antes de desinstalar revisa los movimientos pendientes y la recuperación de sesión. No distribuyas el keystore.
 
 ## Conectar con datos temporales
 
-1. Usar un dispositivo o emulador de pruebas. Para comprobar solo la lectura del asset pulsar **Comprobar demo aislada** sin introducir credenciales.
+1. Usa un equipo de laboratorio. Para una prueba sin servidor pulsa **Explorar demostración**.
 2. En un equipo propio autorizado, preparar la base efímera y el token del apartado 2 de RECOVERY. Arrancar `python -m empire` según esa receta. Evitar credenciales reales y conectores externos.
 3. En una segunda terminal con un único dispositivo de laboratorio conectado por USB o AVD, ejecutar `adb reverse --no-rebind tcp:3000 tcp:3000`. El servidor permanece en loopback. En debug usar `http://127.0.0.1:3000`. Para el diseño de acceso con VPN consultar [ANDROID_SECURITY.md](ANDROID_SECURITY.md).
 4. **Comprobar conexión** comprueba salud. Introducir el token temporal. Usar **Solo lectura de avisos** exclusivamente con el token de lectura. Pulsar **Validar e iniciar sesión**. Si falta la nueva API, confirmar que cliente y servidor proceden del mismo checkout actualizado de work.

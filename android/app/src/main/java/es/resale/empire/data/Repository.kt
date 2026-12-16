@@ -146,6 +146,7 @@ class Repository(private val disk:Store, private val gateway:(Session)->Gateway=
         }
         true
     }
+    suspend fun clearPresentation()=mutex.withLock {onClear()}
     suspend fun readStatus(id:String,event:Long,seen:Boolean)=mutex.withLock{
         val s=current.session?.takeIf{it.id==id}?:return@withLock
         if(seen)onRead(s,event)

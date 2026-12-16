@@ -91,6 +91,7 @@ internal object AlertsWork {
     }
 
     suspend fun configure(app: EmpireApp, active: Boolean, minutes: Int, usePush: Boolean) {
+        val hadPush = app.preferences.data.first()[push] == true
         val on = active && app.alerts.allowed() && app.repo.current.session != null
         val p =
             app.preferences.edit {
@@ -103,15 +104,16 @@ internal object AlertsWork {
             }
         periodic(app, on, minutes)
         if (p[push] == true) wake(app, true)
-        else if (p[registered] != null || p[pushError] != null)
-            disconnect(app, app.repo.current.session)
+        else if (hadPush || p[registered] != null || p[pushError] != null)
+            disconnect(app, app.repo.current.session, hadPush)
     }
 
-    suspend fun disconnect(app: EmpireApp, session: Session?) =
+    suspend fun disconnect(app: EmpireApp, session: Session?, hadPush: Boolean = false) =
         registrationLock.withLock {
             val p = app.preferences.data.first()
             if (
-                Push.available && (p[push] == true || p[registered] != null || p[pushError] != null)
+                Push.available &&
+                    (hadPush || p[push] == true || p[registered] != null || p[pushError] != null)
             ) {
                 if (session != null && !session.feedOnly)
                     withTimeoutOrNull(3500) {
@@ -150,6 +152,11 @@ internal object AlertsWork {
             it[Options.background] = false
             it[AlertPrefs.enabled] = false
             it[Options.hide] = true
+            it.remove(AlertPrefs.categories)
+            it.remove(AlertPrefs.platform)
+            it.remove(AlertPrefs.muted)
+            it.remove(AlertPrefs.highConfidence)
+            it.remove(AlertPrefs.avoidRisk)
             it.remove(last)
             it.remove(error)
         }
@@ -209,6 +216,8 @@ class FeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             try {
                 val p = app.preferences.data.first()
                 if (p[Options.background] != true || p[AlertPrefs.enabled] != true)
+                    return@withContext Result.success()
+                if (inputData.keyValueMap.containsKey("renew") && p[AlertsWork.push] != true)
                     return@withContext Result.success()
                 repo.restore()
                 val session = repo.current.session ?: return@withContext Result.success()

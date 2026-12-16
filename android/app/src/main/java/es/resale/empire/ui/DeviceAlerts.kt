@@ -18,7 +18,7 @@ import androidx.work.WorkManager
 import es.resale.empire.*
 import es.resale.empire.alerts.*
 import es.resale.empire.data.Snapshot
-import es.resale.empire.domain.stamp
+import es.resale.empire.domain.*
 import es.resale.empire.sync.*
 import kotlinx.coroutines.launch
 
@@ -150,20 +150,21 @@ internal fun DeviceAlerts(vm: SessionViewModel, ui: SessionUi, data: Snapshot) {
             }
         }
     }
-    BackgroundOptions(vm, ui, session, prefs, granted)
+    BackgroundOptions(vm, ui, data, prefs, granted)
 }
 
 @Composable
 private fun BackgroundOptions(
     vm: SessionViewModel,
     ui: SessionUi,
-    s: es.resale.empire.data.Session,
+    data: Snapshot,
     prefs: Preferences,
     granted: Boolean,
 ) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as EmpireApp
     val scope = rememberCoroutineScope()
+    val s = data.session ?: return
     val on = prefs[Options.background] == true
     val push = prefs[AlertsWork.push] == true
     val period = prefs[AlertsWork.period] ?: 30
@@ -201,8 +202,8 @@ private fun BackgroundOptions(
             )
             PairLine("Canal SSE", if (app.repo.streaming) "Activo" else "Inactivo")
             PairLine("Última consulta de avisos", stamp(prefs[AlertsWork.last] ?: 0))
-            PairLine("Último resumen", stamp(vm.snapshot.value.updated))
-            PairLine("Caché de avisos", vm.snapshot.value.notices.size.toString())
+            PairLine("Último resumen", stamp(data.updated))
+            PairLine("Caché de avisos", data.notices.size.toString())
             PairLine(
                 "FCM",
                 when {
@@ -253,6 +254,58 @@ private fun BackgroundOptions(
             }) {
                 Text("Ajustes de esta aplicación")
             }
+        }
+    }
+}
+
+@Composable
+internal fun DemoTest(vm: SessionViewModel) {
+    val app = LocalContext.current.applicationContext as EmpireApp
+    fun send() {
+        vm.notice(
+            if (app.alerts.demoTest()) "Prueba de demostración enviada a Android."
+            else "Android bloquea el canal de prueba."
+        )
+    }
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            if (it) send() else vm.notice("Android no permite las notificaciones.")
+        }
+    OutlinedButton({
+        if (Build.VERSION.SDK_INT >= 33 && !app.alerts.allowed())
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else send()
+    }) {
+        Text("Probar aviso de demostración")
+    }
+}
+
+@Composable
+internal fun ReadOnlyAlerts(vm: SessionViewModel, data: Snapshot) {
+    val session = data.session ?: return
+    val route by vm.alertRoute.collectAsState()
+    val target = route?.takeIf { it.scope == session.alertScope() }?.event
+    val selected = data.notices.find { it.num("id") == target }
+    var term by remember(target) { mutableStateOf("") }
+    var page by remember(term, target) { mutableIntStateOf(0) }
+    val filtered =
+        data.notices.filter {
+            listOf(it.str("label"), it.obj("body").str("product"), it.obj("body").str("reason"))
+                .any { text -> text.contains(term, true) }
+        }
+    Expand("Historial local de avisos", target != null) {
+        Field("Buscar en la copia", term) { term = it }
+        val rows =
+            if (selected == null || term.isNotBlank()) filtered
+            else listOf(selected) + filtered.filterNot { it === selected }
+        rows.drop(page * 8).take(8).forEach {
+            val summary = summaryText(it, false)
+            Text(summary.first, style = MaterialTheme.typography.titleMedium)
+            Hint(stamp((it.num("stamp") ?: 0) * 1000) + " · " + summary.second)
+        }
+        Strip {
+            TextButton({ page-- }, enabled = page > 0) { Text("Recientes") }
+            TextButton({ page++ }, enabled = rows.size > (page + 1) * 8) { Text("Anteriores") }
         }
     }
 }

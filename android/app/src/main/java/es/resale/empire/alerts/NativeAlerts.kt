@@ -153,11 +153,12 @@ class NativeAlerts(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun post(
-        session: Session,
+        session: Session?,
         id: Long,
         channel: String,
         text: Pair<String, String>,
         quiet: Boolean = false,
+        inbox: Boolean = false,
     ): Boolean {
         if (
             !allowed() ||
@@ -165,10 +166,13 @@ class NativeAlerts(private val context: Context) {
                     NotificationManager.IMPORTANCE_NONE
         )
             return false
-        val scope = session.alertScope()
+        val scope = session?.alertScope() ?: "demo"
         val intent =
-            Intent(context, MainActivity::class.java)
-                .setAction("resale.$scope.$id")
+            Intent(
+                    context,
+                    if (session == null) DemoActivity::class.java else MainActivity::class.java,
+                )
+                .setAction("resale.$scope.${if(inbox)0 else id}")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap =
             PendingIntent.getActivity(
@@ -197,6 +201,17 @@ class NativeAlerts(private val context: Context) {
         } catch (_: SecurityException) {
             false
         }
+    }
+
+    fun demoTest(): Boolean {
+        channels()
+        return post(
+            null,
+            0,
+            "test",
+            "Demostración · RESALE EMPIRE" to
+                "Prueba local con datos ficticios. Sin actividad real.",
+        )
     }
 
     fun test(session: Session): Boolean {
@@ -251,9 +266,25 @@ class NativeAlerts(private val context: Context) {
             prefs[Options.hide] != false ||
                 prefs[Options.privacy] != false ||
                 (prefs[Options.lock] ?: -1) >= 0
-        events
-            .filter { accepts(prefs, it) }
-            .forEach {
+        val eligible = events.filter { accepts(prefs, it) }
+        // Bound bursts on recovery. The full page is retained in history.
+        if (eligible.size > 4) {
+            val leading = eligible.maxBy { it.num("priority") ?: 0 }
+            val summary =
+                if (hidden) summaryText(leading, true)
+                else
+                    "${eligible.size} avisos nuevos" to
+                        summaryText(leading, false).toList().joinToString(" · ")
+            post(
+                session,
+                eligible.last().integer("id"),
+                channel(leading, quiet),
+                summary,
+                quiet,
+                inbox = true,
+            )
+        } else
+            eligible.forEach {
                 post(session, it.integer("id"), channel(it, quiet), summaryText(it, hidden), quiet)
             }
     }
