@@ -342,7 +342,7 @@ def annotate(db, items, values, cfg, cash):
     products, categories = exposure(db)
     latest = {
         r[0]: r[1:]
-        for r in db.execute("""SELECT p.item,p.seq,d.kind,o.price FROM predictions p JOIN opportunities o USING(seq)
+        for r in db.execute("""SELECT p.item,p.seq,d.kind,o.price,coalesce(d.seq,0) FROM predictions p JOIN opportunities o USING(seq)
         LEFT JOIN reviews d ON d.seq=(SELECT max(seq) FROM reviews WHERE prediction=p.seq)
         WHERE p.seq IN (SELECT max(seq) FROM predictions GROUP BY item)""")
     }
@@ -352,7 +352,8 @@ def annotate(db, items, values, cfg, cash):
         paid = products[identity]
         category = categories[identity[:2]]
         rule = scope(cfg, item.category)
-        ref, choice, price = latest.get(k, (None, None, None))
+        ref, choice, price, previous = latest.get(k, (None, None, None, 0))
+        v["previous_review"] = previous
         v["prediction"] = ref if price == item.price else None
         v["decision"] = choice if price == item.price else None
         v["personal_margin"] = corrected(models, item, v)

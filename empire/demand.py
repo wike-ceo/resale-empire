@@ -153,6 +153,7 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
     ranking = []
     changes = []
     categories = defaultdict(list)
+    outlook = []
     candidates = defaultdict(list)
     for identity, keys in groups.items():
         origin, category, *name = identity
@@ -196,6 +197,24 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
             ][::-1]
         label = " ".join(x for x in name if x)
         point = model["horizons"]["30"]
+        if active:
+            outlook.append(
+                dict(
+                    id=active[0].external_id,
+                    name=label or active[0].title,
+                    category=category,
+                    origin=origin,
+                    sales=data["sales"]["30"],
+                    turnover=data["turnover"],
+                    saturation=data["saturation"],
+                    supply=len(active),
+                    units=model["units"],
+                    horizons=model["horizons"],
+                    ask=[asking[0], asking[len(asking) // 2], asking[-1]]
+                    if asking
+                    else [],
+                )
+            )
         if active and point:
             ranking.append(
                 {
@@ -302,6 +321,7 @@ def analyze(db, items, values, cfg, cash, selected, *, benchmark=False):
     return {
         "as_of": now.isoformat(),
         "coverage": "Muestra local parcial",
+        "outlook": sorted(outlook, key=lambda r: r["sales"] or 0, reverse=True)[:30],
         "rank": sorted(ranking, key=lambda x: x["p30"]["low"], reverse=True)[:12],
         "categories": sorted(sectors, key=lambda x: x["median"], reverse=True)[:12],
         "trends": sorted(changes, key=lambda x: x["emerging"] is True, reverse=True)[

@@ -41,7 +41,9 @@ Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Size = Annotated[int, Query(ge=1, le=100)]
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
+PANEL_JS = {"shell.js", "reports.js", "explore.js", "areas.js"}
 PUBLIC = {
+    *("/" + name for name in PANEL_JS),
     "/",
     "/app.js",
     "/tracking.js",
@@ -494,5 +496,11 @@ def create_app():
                 as_of=req.as_of,
             )
         return simulate_chronological(req.events, req.config, as_of=req.as_of)
+
+    @app.get("/{resource}")
+    def panel_asset(resource: str):
+        if resource not in PANEL_JS:
+            return problem(404)
+        return FileResponse(STATIC / resource, media_type="text/javascript")
 
     return app

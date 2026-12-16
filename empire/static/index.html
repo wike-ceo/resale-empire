@@ -10,85 +10,163 @@
   <script defer src="/commercial.js"></script>
   <script defer src="/performance.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/shell.js"></script>
+  <script defer src="/reports.js"></script>
+  <script defer src="/explore.js"></script>
+  <script defer src="/areas.js"></script>
 </head>
 <body>
-<header><strong><span>RE</span> Resale Empire</strong><small>V1.0 · Inteligencia comercial</small><button id="exit" hidden>Salir</button></header>
-<main>
-  <div id="notice" role="status"></div>
-  <form id="login">
-    <small>Área privada</small>
-    <h1>Monitor de reventa</h1>
-    <p>Usa el token de este equipo para consultar tu mercado e inventario.</p>
-    <label>Token local<input id="token" type="password" required autocomplete="off" maxlength="128"></label>
+<div id="notice" role="status"></div>
+<form id="login">
+  <div class="brand"></div>
+  <div class="loginBody">
+    <small class="eyebrow">Acceso privado</small>
+    <h1>Tu negocio de reventa</h1>
+    <p>Introduce el token local para abrir tu espacio de trabajo.</p>
+    <label>Token de acceso<input id="token" type="password" required autocomplete="off" maxlength="128" placeholder="Token del servidor"></label>
     <button class="primary">Entrar al panel</button>
-  </form>
-  <section id="desk" hidden>
-    <div class="bar"><h1>Oportunidades</h1><div class="controls">
-      <button id="edit">Ajustes</button><button id="scan">Consultar ahora</button>
-      <button class="primary" id="toggle">Iniciar monitor</button>
-    </div></div>
-    <section class="balance">
+    <small>La sesión se mantiene solo en esta pestaña.</small>
+  </div>
+</form>
+<div id="desk" hidden>
+  <a class="skip" href="#content">Ir al contenido</a>
+  <aside id="rail"><div class="brand"></div><nav aria-label="Principal"></nav><div class="session"><button id="exit" hidden>Salir</button></div></aside>
+  <nav id="dock" aria-label="Secciones rápidas"></nav>
+  <header id="top">
+    <button id="menu" aria-label="Abrir navegación" class="iconBtn"></button>
+    <div class="crumb"><span>Mi espacio</span><span aria-hidden="true">/</span><b id="crumb"></b></div>
+    <span id="origin" class="chip"></span>
+    <button id="monitorLink" data-route="system"><span id="running"></span></button>
+    <button class="iconBtn" aria-label="Cambiar tema" id="theme"></button>
+    <button class="iconBtn" aria-label="Notificaciones" data-route="notifications" id="bell"></button>
+    <button class="iconBtn" id="edit" aria-label="Ajustes"></button>
+  </header>
+  <main id="content" tabindex="-1">
+  <div class="bar heading">
+    <div><h1 id="pageTitle" tabindex="-1"></h1><p id="subtitle"></p></div>
+    <div class="controls" id="runControls"><button id="scan">Consultar ahora</button><button class="primary" id="toggle">Iniciar monitor</button></div>
+  </div>
+  <section id="home" class="view">
+    <div id="kpis" class="metrics"></div>
+    <div class="split">
+      <section class="panel chartPanel">
+        <div class="bar"><h2>Evolución financiera</h2>
+          <select id="period" aria-label="Periodo de las gráficas"><option value="1">Hoy</option><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option><option value="365">365 días</option><option value="all">Todo el historial</option><option value="custom">Personalizado</option></select>
+        </div>
+        <form class="controls" id="customRange" hidden><label>Desde<input type="date" name="start" required></label><label>Hasta<input type="date" name="end" required></label><button>Aplicar</button></form>
+        <div class="segment" id="chartModes"></div>
+        <div id="chart" class="chart" aria-live="polite"></div>
+      </section>
+      <section class="panel allocation"><h2>Distribución del capital</h2><div id="donut"></div></section>
+    </div>
+    <div class="split">
+      <section class="panel compact"><div class="bar"><h2>Mejores oportunidades</h2><button class="textBtn" data-route="opportunities">Ver todas →</button></div><div id="leads"></div></section>
+      <section class="panel"><div class="bar"><h2>Actividad reciente</h2><button class="textBtn" data-route="notifications">Ver avisos →</button></div><div id="feed"></div></section>
+    </div>
+    <section class="panel"><h2>Claves del negocio</h2><div id="guidance" class="analysisGrid"></div></section>
+  </section>
+  <section id="opportunities" class="view" hidden>
+    <div class="bar overview"><strong id="effective"></strong><button class="textBtn" data-route="capital" id="cashLink"></button></div>
+    <div class="filters">
+      <div class="controls"><label class="search"><input id="term" form="filterForm" name="term" type="search" aria-label="Producto" maxlength="100" placeholder="Buscar marca o producto"></label>
+      <button id="showFilters" aria-expanded="false" aria-controls="filterForm">Filtros</button>
+      <button id="compare" disabled>Comparar</button><div class="segment" id="layout"></div></div>
+      <form id="filterForm" hidden><div class="formGrid" id="criteria"></div><div class="controls"><button type="reset">Limpiar filtros</button><button class="primary">Aplicar</button></div></form>
+      <div class="bar"><h2 id="matches">Anuncios</h2><div class="controls">
+<select id="watch" aria-label="Búsqueda"></select><select aria-label="Mostrar" id="mode"><option value="all">Todo el mercado filtrado</option><option value="in_range">Dentro del rango</option><option value="opportunity">Oportunidades</option></select>
+      <select aria-label="Orden" id="order"><option value="score">Puntuación</option><option value="new">Más recientes</option><option value="margin">Beneficio</option><option value="liquidity">Liquidez</option><option value="risk">Menor riesgo</option><option value="confidence">Confianza</option><option value="roi">Mayor ROI</option><option value="sales">Mayor demanda</option><option value="probability">Probabilidad a 30 días</option><option value="days">Menor plazo medio</option><option value="cost">Menor inversión</option><option value="drop">Rebaja reciente</option><option value="daily">Beneficio por día</option></select>
+      </div></div>
+    </div>
+    <section id="cards"></section><div class="controls" id="pager"></div>
+    <details open><summary id="alertTitle">Alertas</summary><div id="alerts"></div><div class="controls" id="alertPager"></div></details>
+  </section>
+  <section id="markets" class="view" hidden>
+    <div class="panel"><h2>Panorama del mercado</h2><div id="marketInsights" class="analysisGrid"></div></div>
+    <details id="tracking" open><summary>Descubrimiento y seguimiento</summary><div id="prospects"></div></details>
+    <div class="panel"><h2>Mercados por categoría</h2><p>Oferta activa y ventas verificadas en la muestra de 90 días.</p><div id="sectors" class="analysisGrid"></div></div>
+    <div class="panel"><h2>Catálogo de productos</h2><div id="catalog"></div><div class="controls" id="catalogPager"></div></div>
+  </section>
+  <section id="intelligence" class="view" hidden>
+    <div class="panel"><div class="bar"><h2>Probabilidad de venta por producto</h2><select id="horizon" aria-label="Horizonte de venta"><option value="1">24 horas</option><option value="3">3 días</option><option value="7">7 días</option><option value="14">14 días</option><option value="30" selected>30 días</option></select></div>
+    <div id="horizonPlot"></div></div>
+    <div id="analytics" class="panel"></div>
+  </section>
+  <section id="capital" class="view" hidden>
+<section class="panel balance">
       <div class="bar"><h2>Capital</h2><button id="manage">Ajustar capital</button></div>
       <div class="metrics" id="balances"></div>
       <div class="bar"><strong id="range"></strong><small id="rangeInfo"></small></div>
     </section>
-    <div class="summary">
-      <div><small>Monitor</small><strong id="running"></strong></div>
+    
+    <div class="panel"><h2>Exposición y flujos</h2><div id="allocation"></div><div id="cashChart"></div><h3>Últimos 50 movimientos</h3><div class="scroll" id="journal"></div></div>
+    <section class="panel"><div class="bar"><h2>Optimizador de cartera</h2><button data-config="capital">Límites y reservas</button></div>
+    <p>Presupuestos hipotéticos en euros. La caja se mantiene intacta.</p>
+<form id="capitalForm" class="controls"><label>Saldo adicional a comparar (€)<input type="number" step="0.01" min="0.01" max="1000000" required value="10000" id="virtualCash"></label>
+      <button>Comparar capitales</button></form>
+      <div id="scenarios" role="status"></div>
+      </section></section>
+  <section id="inventory" class="view" hidden>
+    <div class="bar"><h2 id="stockTitle">Inventario</h2><button id="addTrade" class="primary">Registrar compra manual</button></div>
+    <div id="stock"></div><div class="controls" id="stockPager"></div>
+  </section>
+  <section id="ledger" class="view" hidden>
+    <form class="panel" id="ledgerFilter"><div class="formGrid"></div><div class="controls"><button type="reset">Limpiar</button><button class="primary">Filtrar operaciones</button><button type="button" id="export">Exportar JSON</button></div></form>
+    <section class="panel"><div id="ledgerResult"></div><div id="ledgerPager" class="controls"></div></section>
+  </section>
+  <section id="following" class="view" hidden><section id="favorites"></section></section>
+  <section id="notifications" class="view" hidden>
+    <div id="noticeCenter" class="panel">
+      <div class="bar"><h2 id="inboxTitle">Historial de avisos</h2><div class="controls"><button data-config="alertPolicy">Preferencias</button><button id="readAll">Marcar todo como leído</button></div></div>
+      <p id="deliveryStatus"></p><small>La aceptación de Telegram y tu lectura en el panel se registran por separado.</small>
+      <form id="inboxFilter" class="formGrid"></form>
+      <div id="notices"></div><div class="controls" id="older"></div>
+    </div>
+  </section>
+  <section id="learning" class="view" hidden>
+    <section id="performance" class="panel"><h2>Resultados del libro</h2><div id="learningPlot"></div>
+<div id="results"></div>
+      <h3>Versiones y evaluación cronológica</h3>
+      <p>La evaluación requiere ventas personales vinculadas. Cada activación o restauración se confirma manualmente.</p>
+      <div id="models"></div><p id="modelStatus" role="status"></p>
+    </section>
+    <section class="panel"><h2>Laboratorio de declaraciones</h2><p>Resultados importados sin efecto en el libro ni en las recomendaciones personales.</p>
+    <select id="scope" aria-label="Origen de declaraciones"><option value="simulation">Simulación</option><option value="sandbox">Sandbox</option><option value="external">Externo</option><option value="personal">Personal declarado</option></select><div id="lab"></div></section>
+  </section>
+  <section id="simulation" class="view" hidden><section id="simulator" class="panel">
+    <span class="chip">Simulación · Solo capital virtual</span><h2>Comparar estrategias</h2>
+    <p>Carga un archivo JSON de hipótesis con eventos SimEvent o un histórico Replay. Solo se simulan las operaciones del archivo.</p>
+    <form id="hypothesis"><label>Archivo de hipótesis<input type="file" id="hypFile" accept=".json" required></label><div class="formGrid"></div><button class="primary">Ejecutar simulación</button></form>
+    <div id="simResult" role="status"></div>
+  </section><section class="panel">
+<h3>Reproducción cronológica</h3>
+      <p>Archivo JSON de eventos según IMPORTS.md. Importes del archivo en céntimos. Para más de 64 KiB utiliza la herramienta local.</p>
+      <form id="replayForm"><label>Histórico local<input type="file" id="replayFile" accept=".json" required></label>
+        <button>Simular estrategias</button></form>
+      <div id="replayResult" role="status"></div>
+    </section></section>
+  <section id="system" class="view" hidden><div class="panel"><h2>Monitor local</h2>
+<div class="summary">
+      <div><small>Monitor</small><strong id="runningStatus"></strong></div>
       <div><small>Última consulta válida</small><strong id="last"></strong></div>
       <div><small>Resultados de origen</small><strong id="count"></strong></div>
       <div><small>Coste máximo por operación</small><strong id="budget"></strong></div>
     </div>
     <p id="health" role="status"></p>
-    <details id="intelligence"><summary>Demanda, liquidez y asignación de capital</summary>
-      <div id="analytics"></div>
-    </details>
-    <details id="performance"><summary>Rendimiento, inventario y aprendizaje</summary>
-      <div id="results"></div>
-      <h3>Versiones y evaluación cronológica</h3>
-      <p>La evaluación requiere ventas personales vinculadas. Cada activación o restauración se confirma manualmente.</p>
-      <div id="models"></div><p id="modelStatus" role="status"></p>
-    </details>
-    <details id="simulator"><summary>Escenarios y simulación independiente</summary>
-      <p>Las simulaciones usan caja virtual. No generan movimientos ni entrenan modelos.</p>
-      <form id="capitalForm" class="controls"><label>Saldo adicional a comparar (€)<input type="number" step="0.01" min="0.01" max="1000000" required value="10000" id="virtualCash"></label>
-      <button>Comparar capitales</button></form>
-      <div id="scenarios" role="status"></div>
-      <h3>Reproducción cronológica</h3>
-      <p>Archivo JSON de eventos según IMPORTS.md. Importes del archivo en céntimos. Para más de 64 KiB utiliza la herramienta local.</p>
-      <form id="replayForm"><label>Histórico local<input type="file" id="replayFile" accept=".json" required></label>
-        <button>Simular estrategias</button></form>
-      <div id="replayResult" role="status"></div>
-    </details>
-    <details id="noticeCenter">
-      <summary>Notificaciones y favoritos</summary>
-      <p id="serviceStatus" role="status"></p>
-      <p id="deliveryStatus"></p>
-      <h3>Favoritos</h3><div id="favorites"></div>
-      <h3>Historial de avisos</h3>
-      <p>Las cifras reflejan el momento del aviso. La aceptación de Telegram no confirma la lectura.</p>
-      <div id="notices" class="analysisGrid"></div><div class="controls" id="older"></div>
-    </details>
-    <details id="tracking"><summary>Seguimiento y descubrimiento</summary>
-      <p id="usage"></p><div id="sources"></div><div id="pageReport"></div>
-      <h3>Candidatos de búsqueda</h3><div id="prospects"></div>
-    </details>
-    <div class="tools"><details><summary id="stockTitle">Inventario</summary>
-      <div class="controls"><button id="addTrade">Registrar compra manual</button></div>
-      <div id="stock"></div><div class="controls" id="stockPager"></div>
-      <h3>Saldo tras cada movimiento</h3><div id="cashChart"></div>
-      <h3>Últimos 50 movimientos</h3><div class="scroll" id="journal"></div>
-    </details>
-    <details><summary>Mercado y categorías</summary>
-      <p>Oferta activa y ventas verificadas de los últimos 90 días. La demo usa comparables sintéticos.</p>
-      <div id="sectors"></div>
-      <h3>Catálogo de productos</h3><div id="catalog"></div><div class="controls" id="catalogPager"></div>
-    </details>
-    </div><details open><summary id="alertTitle">Alertas</summary><small id="queue"></small><div id="alerts"></div><div class="controls" id="alertPager"></div></details>
-    <div class="bar"><h2 id="matches">Anuncios</h2><div class="controls">
-      <select id="watch" aria-label="Búsqueda"></select><select aria-label="Mostrar" id="mode"><option value="all">Todo el mercado filtrado</option><option value="in_range">Dentro del rango</option><option value="opportunity">Oportunidades</option></select>
-      <select aria-label="Orden" id="order"><option value="score">Puntuación</option><option value="new">Más recientes</option><option value="margin">Beneficio</option><option value="liquidity">Liquidez</option><option value="risk">Menor riesgo</option><option value="confidence">Confianza</option></select>
-    </div></div><section id="cards"></section><div class="controls" id="pager"></div>
+    
+    <p id="serviceStatus"></p><div id="runtime"></div></div>
+    <div class="panel"><h2>Proveedores y cuotas</h2><p id="usage"></p><div id="sources"></div><div id="pageReport"></div><p id="queue"></p></div>
   </section>
+  <section id="preferences" class="view" hidden>
+    <div class="panel"><div class="bar"><h2>Apariencia</h2><select id="appearance" aria-label="Tema"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="auto">Sistema</option></select></div><p>Solo el tema y el formato de exploración se guardan en este navegador.</p></div>
+    <div id="settingsLinks" class="analysisGrid"></div><div class="panel" id="privacy"><h2>Seguridad y privacidad</h2><p>La credencial de administración se conserva en memoria. Los proveedores externos se habilitan con secretos del servidor. Las imágenes de terceros solo se solicitan al pulsar el enlace o cargar la galería.</p>
+    <h3>Almacenamiento y copias</h3><p id="disk"></p><p>La copia se realiza desde el equipo servidor. Guarda el archivo en una ubicación privada. Restaura siempre en una ruta nueva.</p>
+    <code>python -m empire.maintenance backup copia.db</code><code>python -m empire.maintenance restore copia.db --db restaurada.db</code></div>
+  </section>
+  </main>
+</div>
+<dialog id="drawer" aria-label="Menú"><div class="bar"><div class="brand"></div><button data-close>Cerrar</button></div><nav></nav><button id="exitMobile">Salir</button></dialog>
+<dialog id="detail" aria-label="Análisis individual" class="wide"><div class="bar"><h2>Análisis de producto</h2><button data-close>Cerrar</button></div><div id="detailBody"></div></dialog>
+<dialog id="comparison" aria-label="Comparador" class="wide"><div class="bar"><h2>Comparador</h2><button data-close>Cerrar</button></div><div id="compBody"></div></dialog>
   <dialog id="history"><div class="bar"><h2>Historial</h2><button id="close">Cerrar</button></div><div id="timeline"></div><div class="controls" id="historyPager"></div>
       <h3>Ventas del producto</h3><div id="sales" class="scroll"></div><div class="controls" id="salePager"></div></dialog>
   <dialog id="reasonDialog"><form id="reasonForm">
@@ -106,12 +184,12 @@
     <label id="strategyField">Estrategia de reventa<select id="strategy"><option>rápida</option><option>equilibrada</option><option>margen</option></select></label>
     <label id="incidentField">Descripción de la incidencia<input id="incident" minlength="3" maxlength="240"></label>
     <label><span id="amountLabel">Importe (€)</span><input type="number" step="0.01" min="0" max="1000000" id="amount" required></label>
-    <p role="alert" id="tradeError"></p>
-    <div class="controls"><button type="button" id="cancelTrade">Cancelar</button><button class="primary" id="confirmTrade">Registrar</button></div>
+    <strong id="preview"></strong><p role="alert" id="tradeError"></p>
+    <div class="controls"><button type="button" id="cancelTrade">Cancelar</button><button class="primary" id="confirmTrade">Confirmar registro</button></div>
   </form></dialog>
-  <dialog id="settings"><form id="config"><h2>Configuración</h2>
+  <dialog id="settings" class="wide"><form id="config"><div class="bar"><h2>Configuración</h2><button type="button" data-close>Cerrar</button></div>
     <p>Importes en euros. Separa las listas con comas o déjalas vacías para incluir todo.</p>
-    <div id="fields"></div>
+    <h3>General, capital y filtros</h3><div id="fields"></div>
     <h3>Búsquedas independientes</h3><div id="searchRows"></div>
     <button id="addSearch" type="button">Añadir búsqueda</button>
     <h3>Límites por categoría</h3><p>Los campos vacíos heredan los límites generales.</p>
@@ -125,5 +203,5 @@
     <p>La comisión porcentual se suma al gasto fijo de venta. La depreciación reduce la reventa estimada. El coste de oportunidad mensual solo interviene en la asignación.</p><div id="policy"></div><p id="invalid" role="alert"></p>
     <div class="controls"><button type="button" id="cancel">Cancelar</button><button class="primary">Guardar</button></div>
   </form></dialog>
-</main>
+
 </body></html>

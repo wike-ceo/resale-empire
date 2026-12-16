@@ -171,7 +171,7 @@ function favoriteButton(item, saved) {
     button.disabled=true;
     try {
       await api("favorites","PUT",{item,enabled:!saved});
-      await refresh();
+      await refresh();if(el("detail").open)detailFor(item);
     } catch (error) {report(error);}
     finally {button.disabled=false;}
   });
@@ -179,15 +179,14 @@ function favoriteButton(item, saved) {
   return button;
 }
 
-let browsingNotices=false;
+
 function resetNotices() {
-  browsingNotices=false;
   for (const id of ["serviceStatus","deliveryStatus","notices","favorites","older","alertPolicy"]) el(id).replaceChildren();
 }
 
-function noticePage(page) {
+function noticeBlocks(page) {
   const statuses={pending:"En cola",sent:"Aceptada por Telegram",suspended:"Suspendida",cancelled:"Cancelada",failed:"Fallida"};
-  el("notices").replaceChildren(...page.items.map(event=>{
+  return page.items.map(event=>{
     const body=event.body;
     const block=node("section","");
     block.append(node("strong",event.label+" · "+body.product),
@@ -210,33 +209,18 @@ function noticePage(page) {
     block.append(node("p",body.reason),node("small",(statuses[event.status]||"Registro local")+(event.attempts?" · Intentos "+event.attempts:"")+(event.receipt?" · Mensaje "+event.receipt:"")));
     if(body.url) block.append(link(body));
     photo(block,body.photo);
+    block.className=event.seen?"read":"unread";
+    block.prepend(pill(event.seen?"Leído":"Nuevo",event.seen?"":"gain"));
+    if(event.item)block.append(action("Ver anuncio",()=>detailFor(event.item)));
+    block.append(action(event.seen?"Marcar como nuevo":"Marcar como leído",()=>receipt({event:event.id,read:!event.seen})));
     return block;
-  }));
-  if(!page.items.length) el("notices").append(node("p","Sin avisos en esta página"));
-  const controls=el("older");
-  controls.replaceChildren();
-  if (browsingNotices) controls.append(action("Volver a recientes",()=>{browsingNotices=false;noticePage(dashboard.notifications);}));
-  if (page.more) controls.append(action("Anteriores",async()=>{
-    try {
-      const previous=await api("notifications?size=12&before="+page.cursor);
-      browsingNotices=true;
-      noticePage(previous);
-    } catch(error) {report(error);}
-  }));
+  });
 }
-
-function renderNotices({favorites,notifications,service:s,health:h,settings:cfg}) {
+function renderTransport({service:s,health:h,settings:cfg}) {
   const stale=s.worker_stale;
   el("serviceStatus").textContent=[h.worker&&!stale?"Servicio activo":"Verificar servicio","Última señal "+date(s.heartbeat*1000),
     s.cycle_ms==null?"":"Último ciclo "+s.cycle_ms+" ms","Ciclos con error "+s.failures].filter(Boolean).join(" · ");
-  el("deliveryStatus").textContent=[h.notifications&&cfg.notifications?"Telegram activo":"Solo panel",
+  el("deliveryStatus").textContent=[h.notifications&&cfg.notifications?"Telegram configurado":"Solo panel",
     s.attempts_hour+"/"+cfg.hourly_limit+" intentos en la última hora",s.quiet?"Horario de silencio UTC":"",s.oldest_pending?"Pendiente desde "+date(s.oldest_pending*1000):"",
     s.retry_after*1000>Date.now()?"Siguiente envío desde "+date(s.retry_after*1000):""].filter(Boolean).join(" · ");
-  el("favorites").replaceChildren(...favorites.map(f=>{
-    const line=node("p",f.title+" · "+money(f.price)+" · "+f.state+" ");
-    line.append(action("Ver historial",()=>historyFor(f.item)),favoriteButton(f.item,true));
-    return line;
-  }));
-  if(!favorites.length) el("favorites").append(node("p","Usa «Seguir anuncio» en una ficha para recibir sus cambios."));
-  if(!browsingNotices) noticePage(notifications);
 }

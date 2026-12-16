@@ -108,7 +108,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(path==="models") payload.experimental=el("experimental").checked;
     try {
       await api(path,"POST",{...payload,reason:el("reason").value});
-      el("reasonDialog").close();
+      el("reasonDialog").close();el("detail").close();
       await refresh();
     } catch { if(session) el("reasonError").textContent="Revisa el motivo y actualiza la decisión o la versión."; }
   };
@@ -123,6 +123,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         target.append(node("strong",money(row.cash)));
         if(!Object.keys(row.portfolios).length) target.append(node("p","Sin oportunidades compatibles"));
         for(const [name,p] of Object.entries(row.portfolios)) {
+          portfolioTable(target,p);
           target.append(node("p",[name,p.units+" compras virtuales","Coste "+money(p.cost),"Beneficio esperado "+money(p.expected),"Bajo caída "+money(p.stress),p.unsupported+" sin probabilidad a 30 días",
             p.gap==null?"Sin contraste exhaustivo":"Brecha de utilidad "+p.gap].join(" · ")));
         }

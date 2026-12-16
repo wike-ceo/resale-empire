@@ -65,6 +65,7 @@ const date = iso => iso ? new Date(iso).toLocaleString("es-ES") : "Sin consultas
 function logout() {
   session?.abort.abort();
   session = dashboard = null;
+  resetPanel();
   resetCommercial();
   resetNotices();
   refreshId++;
@@ -83,11 +84,11 @@ function logout() {
   el("desk").hidden = el("exit").hidden = true;
 }
 
-async function api(path, method = "GET", data = null) {
+async function api(path, method = "GET", data = null, signal=null) {
   const active = session;
   const headers = {Authorization: "Bearer " + active.token};
   if (data) headers["Content-Type"] = "application/json";
-  const result = await fetch("/api/" + path, {method, headers, signal: active.abort.signal,
+  const result = await fetch("/api/" + path, {method, headers, signal: signal&&AbortSignal.any?AbortSignal.any([signal,active.abort.signal]):active.abort.signal,
     credentials: "omit", redirect: "error", body: data ? JSON.stringify(data) : null});
   if (active !== session) throw new DOMException("Cancelado", "AbortError");
   if (result.status === 401) {
@@ -119,18 +120,26 @@ async function historyFor(id,page=1,salePage=1) {
   } catch (e) { report(e); }
 }
 
+let inflight;
 async function refresh() {
   const request = ++refreshId;
-  const params=new URLSearchParams({...paging,watch:el("watch").value,mode:el("mode").value,order:el("order").value});
-  const next = await api("dashboard?"+params);
+  const params=new URLSearchParams({...paging,filters:JSON.stringify(browserFilters()),watch:el("watch").value,mode:el("mode").value,order:el("order").value});
+  inflight?.abort();
+  inflight=new AbortController();
+  el("cards").setAttribute("aria-busy","true");
+  let next;
+  try { next=await api("dashboard?"+params,"GET",null,inflight.signal); }
+  catch(e){if(e.name==="AbortError")return;throw e;}
+  finally{if(request===refreshId)el("cards").removeAttribute("aria-busy");}
+  const first=!dashboard;
   if (request !== refreshId) return;
   dashboard = next;
   renderBusiness(next);
   renderTracking(next);
   renderAnalytics(next);
   renderCommercial(next);
-  renderNotices(next);
-  const {health, rows, alerts, settings} = next;
+  renderTransport(next);
+  const {health, alerts, settings} = next;
   el("desk").hidden = el("exit").hidden = false;
   el("login").hidden = true;
   el("notice").textContent = "";
@@ -150,20 +159,8 @@ async function refresh() {
     return line;
   }));
   el("matches").textContent = "Anuncios filtrados (" + next.total + ")";
-  // Preserve the open analysis for the same listing when an SSE refresh reorders cards.
-  const expanded=new Map(Array.from(el("cards").querySelectorAll("article"),card=>[
-    card.dataset.listing,new Set(Array.from(card.querySelectorAll("details[open]"),d=>d.className))
-  ]));
-  el("cards").replaceChildren(...rows.map(({item,value}) => {
-    const card=renderListing(item,value,historyFor);
-    const why=value.explanation;
-    if(why) card.append(node("small",why.priority_reason),node("small","Revisar · "+why.invalidation_factors.join(" · ")));
-    const open=expanded.get(item.external_id);
-    if (open) for (const section of card.querySelectorAll("details")) section.open=open.has(section.className);
-    return card;
-  }));
-  if (!rows.length) el("cards").append(node("p",health.last_success ?
-    "Sin coincidencias. Revisa los filtros." : "Pulsa «Consultar ahora» para consultar las fuentes configuradas."));
+  renderOffers(next);
+  renderShell(next,first);
 }
 
 async function watch(active) {
@@ -180,7 +177,7 @@ async function watch(active) {
         pending += decoder.decode(value, {stream:true});
         const messages = pending.split("\n\n");
         pending = messages.pop();
-        if (messages.some(msg => msg.startsWith("data: "))) await refresh();
+        if (messages.some(msg => msg.startsWith("data: ") && Number(msg.slice(6))!==dashboard?.health.revision)) await refresh();
       }
     } catch (e) { report(e); }
     finally { if (reader) await reader.cancel().catch(() => {}); }
@@ -191,6 +188,7 @@ async function watch(active) {
 el("login").addEventListener("submit", async event => {
   event.preventDefault();
   session?.abort.abort();
+  el("notice").textContent="Abriendo el panel…";
   const active = session = {token:el("token").value,abort:new AbortController()};
   el("token").value = "";
   try {
@@ -352,16 +350,13 @@ function renderBusiness(data) {
   el("stock").replaceChildren(...inventory.map(unit=>{
     const line=node("div","");
     line.className="line";
-    const text=[unit.title || unit.item,unit.item,unit.origin || "registro manual",
-      "Coste "+money(unit.cost),unit.days+" días"];
-    if (unit.sold) text.push("Venta "+money(unit.proceeds),"Beneficio "+money(unit.profit),
-      unit.roi+" %",money(unit.daily)+"/día");
-    line.append(node("p",text.join(" · ")));
+    paintStock(line,unit,c);
     stockDetails(line,unit);
     if (!unit.sold) line.append(action("Gasto",()=>movement("expense",unit.item)),
       action("Vender",()=>movement("sell",unit.item)));
     return line;
   }));
+  if(!inventory.length)el("stock").append(empty("Sin productos","Registra una compra para seguir su coste y evolución."));
   el("journal").replaceChildren(...journal.map(j=>node("p",
     [date(j.stamp),kinds[j.kind],j.item,j.kind==="adjust"?"Inicial "+money(j.initial):money(j.amount),"Saldo "+money(j.available)].filter(Boolean).join(" · "))));
   el("cashChart").replaceChildren(graph(journal.map(j=>j.available).reverse(),"Saldo en caja"));
@@ -385,7 +380,7 @@ function renderBusiness(data) {
         p.favorites==null?"":p.favorites+" favoritos"].filter(Boolean).join(" · ")));
     return line;
   }));
-  el("queue").textContent=(health.notifications && settings.notifications?"Telegram activo":"Telegram desactivado")+
+  el("queue").textContent=(health.notifications && settings.notifications?"Telegram configurado":"Telegram desactivado")+
     " · Pendientes "+(queue.pending||0)+" · Enviadas "+(queue.sent||0)+" · Suspendidas "+(queue.suspended||0)+" · Fallidas "+(queue.failed||0)+" · Canceladas "+(queue.cancelled||0);
   for (const [id,key,total,size] of [["pager","page",data.total,24],["stockPager","stock_page",c.open+c.closed,24],["catalogPager","catalog_page",data.product_count,24],
       ["alertPager","alert_page",data.alert_count,50]]) {
@@ -424,6 +419,13 @@ function movement(kind,item="",amount=null,prediction=null) {
   el("unit").required=!adjust;
   el("amount").min=adjust?"0":"0.01";
   el("amount").value=adjust?dashboard.capital.available/100:amount==null?"":amount/100;
+  const before=dashboard.capital.available;
+  function preview(){
+    const n=Math.round(+el("amount").value*100);
+    const after=adjust?n:kind==="incident"?before:before+(kind==="sell"?n:-n);
+    el("preview").textContent="Saldo actual "+money(before)+" → "+money(after);
+  }
+  el("amount").oninput=preview;preview();
   if (!el("movement").open) el("movement").showModal();
 }
 el("manage").addEventListener("click",()=>movement("adjust"));
@@ -441,9 +443,10 @@ el("movementForm").addEventListener("submit",async event=>{
   el("confirmTrade").disabled=true;
   try {
     await api("movements","POST",{request_id,revision,action:change});
-    el("movement").close();
+    el("movement").close();el("detail").close();el("comparison").close();
     paging.stock_page=1;
     await refresh();
+    notify("Movimiento registrado en el libro local.");
   } catch {
     el("tradeError").textContent="Verifica el saldo, la unidad y los movimientos recientes. Si el saldo cambió, vuelve a abrir el formulario.";
     await refresh().catch(report);
