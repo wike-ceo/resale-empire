@@ -1,5 +1,7 @@
 """Offline smoke test with real Chromium and locally fulfilled HTTP responses."""
+import argparse
 import asyncio
+from time import monotonic
 
 from playwright.async_api import async_playwright
 
@@ -7,9 +9,11 @@ from empire.ebay import Unavailable
 from empire.wallapop import read_search
 
 
-async def run():
+async def run(edge=False):
     async with async_playwright() as driver:
-        browser = await driver.chromium.launch()
+        name = "Edge" if edge else "Chromium"
+        started = monotonic()
+        browser = await driver.chromium.launch(**({"channel": "msedge"} if edge else {}))
         tab = await browser.new_page(service_workers="block")
 
         async def mock(route):
@@ -23,22 +27,26 @@ async def run():
                                     headers={"Access-Control-Allow-Origin":"*"})
 
         code = 200
-        await tab.route("**/*",mock)
+        await tab.route("**/*", mock)
+        print(name, "arranque en laboratorio (ms)", round(1000 * (monotonic() - started)))
         assert await read_search(tab,"https://es.wallapop.com/lab") == {"search_objects":[]}
         for code in (401, 403):
             for stage, path in (("documento", "denied"), ("búsqueda", "lab")):
+                began = monotonic()
                 try:
                     await read_search(tab, "https://es.wallapop.com/" + path)
                 except Unavailable as exc:
                     expected = f"acceso denegado · {stage} · HTTP {code}"
                     assert exc.reason == expected, exc.reason
                     assert exc.wait == 253402300799
-                    print("Simulación OK", stage, code)
+                    print("Simulación OK", stage, code, round(1000 * (monotonic() - began)), "ms")
                 else:
                     raise AssertionError((stage, code))
         await browser.close()
-        print("Chromium offline OK")
+        print(name, "offline OK")
 
 
 if __name__ == "__main__":
-    asyncio.run(run())
+    parser = argparse.ArgumentParser(description="Laboratorio local con respuestas simuladas")
+    parser.add_argument("--edge", action="store_true", help="Usar Edge en una sesión temporal")
+    asyncio.run(run(parser.parse_args().edge))

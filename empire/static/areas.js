@@ -426,17 +426,30 @@ async function inspectService(target) {
     }
   } catch { if (target.isConnected) target.textContent = "Diagnóstico no disponible"; }
 }
+function sourceSuspended(c) {
+  return c.name === "wallapop_live" && c.cooling && c.error?.startsWith("acceso denegado");
+}
+
 function renderSystem({ health: h, summary: s, connectors }) {
   el("runningStatus").textContent = el("running").textContent;
   const root = el("runtime");
   const details = node("div","");
+  const denial = connectors.find(sourceSuspended);
+  const warning = [];
+  if (denial) {
+    warning.push(node("p", "Wallapop está suspendido. Iniciar el monitor o reiniciar el servidor no reanuda las consultas a esta fuente."));
+    warning.push(node("p", denial.error === "acceso denegado"
+      ? "El rechazo anterior se guardó sin código HTTP ni etapa."
+      : denial.error));
+  }
   root.replaceChildren(
+    ...warning,
     action("Consultar diagnóstico y observación", () => inspectService(details)), details,
     node(
       "p",
       "Tiempo en ejecución " +
         Math.floor(h.uptime / 60) +
-        " min · Próxima consulta estimada " +
+        " min · Próximo ciclo del monitor " +
         (h.next_scan ? date(h.next_scan * 1000) : "sin programar") +
         " · SQLite " +
         (s.db_bytes / 1048576).toFixed(2) +
@@ -450,7 +463,7 @@ function renderSystem({ health: h, summary: s, connectors }) {
       ["Fuente", "Estado", "Último ciclo", "Resultados", "Tiempo", "Errores"],
       connectors.map((c) => [
         c.name,
-        c.error
+        sourceSuspended(c) ? "Suspendido" : c.error
           ? "Error"
           : c.cooling
             ? "En espera"

@@ -21,3 +21,7 @@ Pendiente ejecutar python -m tests.wallapop_lab con Chromium instalado para Play
 La consulta en Lenovo con 6242942 registró acceso denegado en 3594 ms. No se puede recuperar la etapa ni el código del error anterior. No se alteran esperas, permisos, rutas de red ni configuración. Los errores HTTP nuevos distinguen documento y búsqueda. En denegaciones se guarda el tiempo de arranque o la reutilización del navegador y la duración de consulta hasta el fallo, sin datos de sesión. El total del panel también incluye procesamiento y cierre. Persistencia mediante connectors.error sin migraciones.
 
 206 pruebas Python correctas (13 del conector), compileall y git diff --check correctos. Cuatro denegaciones simuladas y reapertura de SQLite temporal verificadas. No se consultó Wallapop. Pendiente repetir python -m tests.wallapop_lab en Windows con Chromium instalado, ya que el ejecutable falta en el entorno de desarrollo. La prueba anterior del usuario corresponde al laboratorio de 8.9.
+
+### 8.9.2 · Estado del conector y laboratorio local
+
+El panel distingue suspensión y monitor activo, así como rechazos anteriores sin código. Laboratorio simulado con opción --edge, sin perfil persistente, sin modificar la fuente en vivo ni la espera. 208 pruebas Python y cuatro casos de presentación con Node correctos. Pendiente en Windows ejecutar python -m tests.wallapop_lab y python -m tests.wallapop_lab --edge. Faltan los ejecutables en el entorno de desarrollo. Sin validación externa.

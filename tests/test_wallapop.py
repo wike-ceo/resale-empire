@@ -174,3 +174,26 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
             wallapop.check(response, "búsqueda")
         self.assertEqual(error.exception.wait, 7200)
         self.assertEqual(error.exception.reason, "cuota · búsqueda · HTTP 429")
+
+    async def test_old_denial_visible_after_restart(self):
+        self.fleet.log("wallapop_live", 3594, 0, "acceso denegado", 253402300799, False)
+        reopened = Store(self.path)
+        connector = reopened.dashboard()["connectors"][0]
+        self.assertTrue(connector["cooling"])
+        self.assertEqual(connector["error"], "acceso denegado")
+        self.assertEqual(connector["calls"], 1)
+        self.assertIsNone(sources.configured(self.env, None, reopened).schedule()[2])
+
+    async def test_read_only_routes(self):
+        for method, host, allowed in (
+            ("GET", "es.wallapop.com", True),
+            ("POST", "es.wallapop.com", False),
+            ("GET", "invalid.test", False),
+        ):
+            route = SimpleNamespace(
+                request=SimpleNamespace(url=f"https://{host}/", method=method, resource_type="document"),
+                abort=AsyncMock(), continue_=AsyncMock(),
+            )
+            await wallapop.restrict(route)
+            self.assertEqual(route.continue_.await_count, int(allowed))
+            self.assertEqual(route.abort.await_count, int(not allowed))

@@ -74,3 +74,7 @@ Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chro
 ### 8.9.1 · Diagnóstico local
 
 206 pruebas correctas. Suspensión conservada. Pendiente validar laboratorio Chromium actualizado en Windows. Ver PHASE_8_9_REPORT.md.
+
+### 8.9.2 · Estado del conector y laboratorio local
+
+El panel distingue suspensión y monitor activo, así como rechazos anteriores sin código. Laboratorio simulado con opción --edge, sin perfil persistente, sin modificar la fuente en vivo ni la espera. 208 pruebas Python y cuatro casos de presentación con Node correctos. Pendiente en Windows ejecutar python -m tests.wallapop_lab y python -m tests.wallapop_lab --edge. Faltan los ejecutables en el entorno de desarrollo. Sin validación externa.
