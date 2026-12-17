@@ -168,3 +168,7 @@ Para continuar tras esta entrega, consultar el resultado físico del propietario
 ## 8.9 experimental · feature/wallapop
 
 Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.
+
+### 8.9.1 · Diagnóstico local
+
+206 pruebas correctas. Suspensión conservada. Pendiente validar laboratorio Chromium actualizado en Windows. Ver PHASE_8_9_REPORT.md.

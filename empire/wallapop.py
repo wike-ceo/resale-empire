@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import re
+from time import monotonic
 from contextlib import suppress
 from datetime import datetime
 from decimal import DecimalException
@@ -167,6 +168,9 @@ class Browse:
             raise Unavailable("Playwright no instalado", 3600) from exc
 
         async with self.lock:
+            started = monotonic()
+            ready = None
+            cold = self.tab is None
             try:
                 if self.tab is None:
                     self.driver = await async_playwright().start()
@@ -176,7 +180,16 @@ class Browse:
                         raise Unavailable("Chromium no disponible", 3600) from exc
                     self.tab = await self.browser.new_page(locale="es-ES", service_workers="block")
                     await self.tab.route("**/*", restrict)
+                ready = monotonic()
                 return await read_search(self.tab, url)
+            except Unavailable as exc:
+                end = monotonic()
+                launch = round(1000 * ((ready or end) - started)) if cold else 0
+                timing = f"arranque {launch} ms" if cold else "navegador reutilizado"
+                if ready is not None:
+                    timing += f" · consulta {round(1000 * (end - ready))} ms"
+                await self.close_resources()
+                raise Unavailable(f"{exc.reason} · {timing}", exc.wait) from None
             except (Exception, asyncio.CancelledError):
                 await self.close_resources()
                 raise
@@ -194,17 +207,21 @@ async def restrict(route):
         await route.abort()
 
 
-def check(response):
+def check(response, stage="documento"):
+    detail = f"{stage} · HTTP {response.status}"
     if response.status in (401, 403):
-        raise Unavailable("acceso denegado", 253402300799)
+        raise Unavailable(f"acceso denegado · {detail}", 253402300799)
     if response.status == 429:
         import httpx
 
         from .ebay import Browse as Ebay
 
-        Ebay.check(httpx.Response(429, headers=response.headers))
+        try:
+            Ebay.check(httpx.Response(429, headers=response.headers))
+        except Unavailable as exc:
+            raise Unavailable(f"cuota · {detail}", exc.wait) from None
     if response.status != 200:
-        raise Unavailable("respuesta inesperada", 300)
+        raise Unavailable(f"respuesta inesperada · {detail}", 300)
 
 
 async def read_search(tab, url):
@@ -219,5 +236,8 @@ async def read_search(tab, url):
             raise Unavailable("sin documento", 300)
         check(document)
     response = await event.value
-    check(response)
-    return await response.json()
+    check(response, "búsqueda")
+    try:
+        return await response.json()
+    except ValueError:
+        raise Unavailable("búsqueda · HTTP 200 · JSON inválido", 300) from None

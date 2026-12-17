@@ -120,3 +120,57 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         tab.goto.return_value.status = 403
         with self.assertRaises(Unavailable):
             await wallapop.read_search(tab,"https://es.wallapop.com/lab")
+
+    async def test_four_denials(self):
+        from unittest.mock import MagicMock
+
+        for code in (401, 403):
+            for stage in ("documento", "búsqueda"):
+                tab = MagicMock()
+                status = code if stage == "documento" else 200
+                tab.goto = AsyncMock(return_value=SimpleNamespace(status=status))
+                if status == 200:
+                    event = tab.expect_response.return_value.__aenter__.return_value
+                    event.value = asyncio.sleep(0, result=SimpleNamespace(status=code))
+                with self.assertRaises(Unavailable) as error:
+                    await wallapop.read_search(tab, "https://invalid.test/?private=secret")
+                self.assertEqual(error.exception.wait, 253402300799)
+                self.assertEqual(error.exception.reason, f"acceso denegado · {stage} · HTTP {code}")
+
+    async def test_diagnostic_survives_restart(self):
+        from unittest.mock import MagicMock, patch
+
+        browser = MagicMock()
+        browser.new_page = AsyncMock(return_value=AsyncMock())
+        browser.close = AsyncMock()
+        driver = MagicMock()
+        driver.chromium.launch = AsyncMock(return_value=browser)
+        driver.stop = AsyncMock()
+        stub = MagicMock()
+        stub.async_playwright.return_value.start = AsyncMock(return_value=driver)
+        with (
+            patch.dict("sys.modules", {"playwright.async_api": stub}),
+            patch("empire.wallapop.monotonic", side_effect=[1.0, 1.125, 1.375]),
+            patch("empire.wallapop.read_search", new=AsyncMock(
+                side_effect=Unavailable("acceso denegado · búsqueda · HTTP 403", 253402300799)
+            )),
+        ):
+            await self.fleet.fetch()
+        browser.close.assert_awaited_once()
+        driver.stop.assert_awaited_once()
+        reopened = Store(self.path)
+        with reopened.connection() as db:
+            msg, until = db.execute(
+                "SELECT error,next_try FROM connectors WHERE name='wallapop_live'"
+            ).fetchone()
+            self.assertEqual(msg, "acceso denegado · búsqueda · HTTP 403 · arranque 125 ms · consulta 250 ms")
+            self.assertGreater(until, 253402300799)
+            db.execute("UPDATE browse_calls SET stamp=0")
+        self.assertIsNone(sources.configured(self.env, None, reopened).schedule()[2])
+
+    def test_quota_stage(self):
+        response = SimpleNamespace(status=429, headers={"retry-after": "7200"})
+        with self.assertRaises(Unavailable) as error:
+            wallapop.check(response, "búsqueda")
+        self.assertEqual(error.exception.wait, 7200)
+        self.assertEqual(error.exception.reason, "cuota · búsqueda · HTTP 429")

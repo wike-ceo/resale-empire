@@ -14,22 +14,28 @@ async def run():
 
         async def mock(route):
             if route.request.url.endswith("/denied"):
-                await route.fulfill(status=403, body="denied")
+                await route.fulfill(status=code, body="denied")
             elif route.request.url.startswith("https://es.wallapop.com/"):
                 await route.fulfill(content_type="text/html", body="""
                     <script>fetch('https://api.wallapop.com/api/v3/search')</script>""")
             else:
-                await route.fulfill(json={"search_objects":[]},
+                await route.fulfill(status=code, json={"search_objects":[]},
                                     headers={"Access-Control-Allow-Origin":"*"})
 
+        code = 200
         await tab.route("**/*",mock)
         assert await read_search(tab,"https://es.wallapop.com/lab") == {"search_objects":[]}
-        try:
-            await read_search(tab,"https://es.wallapop.com/denied")
-        except Unavailable as exc:
-            assert exc.reason == "acceso denegado"
-        else:
-            raise AssertionError("403")
+        for code in (401, 403):
+            for stage, path in (("documento", "denied"), ("búsqueda", "lab")):
+                try:
+                    await read_search(tab, "https://es.wallapop.com/" + path)
+                except Unavailable as exc:
+                    expected = f"acceso denegado · {stage} · HTTP {code}"
+                    assert exc.reason == expected, exc.reason
+                    assert exc.wait == 253402300799
+                    print("Simulación OK", stage, code)
+                else:
+                    raise AssertionError((stage, code))
         await browser.close()
         print("Chromium offline OK")
 
