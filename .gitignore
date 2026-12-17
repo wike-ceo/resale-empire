@@ -12,3 +12,8 @@ __pycache__/
 *.pem
 *.key
 secrets/
+
+*.jks
+*.keystore
+*.p12
+*.pfx

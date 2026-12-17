@@ -164,3 +164,32 @@ class Personal(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             self.store.interval()
         self.assertFalse(self.store.path.exists())
+
+    def test_move(self):
+        from empire import observation, snapshots
+
+        observation.protect(self.store)
+        observation.begin(self.store)
+        folder = self.root / "transfer"
+        cfg = {
+            "book": self.store.book,
+            "private_host": "",
+            "environment": {"private": "must-not-travel"},
+        }
+        self.store.desired(True)
+        source = snapshots.export(self.store.path, cfg, folder)
+        self.assertTrue((self.root / "migrando").exists())
+        manifest = (folder / "manifest.json").read_text()
+        self.assertNotIn("must-not-travel", manifest)
+        dest = self.root / "other.db"
+        meta = json.loads(manifest)
+        snapshots.restore(source, dest, meta)
+        self.assertEqual(snapshots.ledger(dest), snapshots.ledger(self.store.path))
+        self.assertFalse(Store(dest).desired())
+        self.assertTrue(Store(dest).observing)
+        with self.assertRaises(FileExistsError):
+            snapshots.restore(source, dest)
+        with source.open("ab") as f:
+            f.write(b"x")
+        with self.assertRaises(ValueError):
+            snapshots.restore(source, self.root / "broken.db")

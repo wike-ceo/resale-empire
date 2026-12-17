@@ -227,6 +227,15 @@ def main():
         print("Servidor accesible")
         return
     with exclusive():
+        gate = HOME / "migrando"
+        if cmd == "rollback-offline":
+            if not gate.exists():
+                raise SystemExit("Sin traslado pendiente")
+            check(load())
+            gate.unlink()
+            return
+        if gate.exists() and cmd != "offline":
+            raise SystemExit("Origen inmovilizado por traslado")
         if cmd == "offline":
             return
         if cmd == "init":
@@ -234,6 +243,34 @@ def main():
             print("Configuración privada", CONFIG)
             return
         cfg = load()
+        if cmd == "export":
+            check(cfg)
+            print(snapshots.export(DB, cfg, Path(sys.argv[2]).resolve()))
+            return
+        if cmd in {"restore", "import"}:
+            src = Path(sys.argv[2]).resolve()
+            meta = None
+            if cmd == "import":
+                meta = json.loads((src / "manifest.json").read_text(encoding="utf-8"))
+                src = src / "resale.sqlite3"
+            elif snapshots.ledger(src)["book"] != cfg["book"]:
+                raise ValueError("Libro incorrecto")
+            before = snapshots.restore(src, DB, meta)
+            cfg["book"] = before["book"]
+            if cmd == "import":
+                cfg["environment"] = {
+                    k: cfg["environment"][k]
+                    for k in ("RESALE_TOKEN", "RESALE_FEED_TOKEN")
+                }
+                cfg["private_host"] = ""
+            snapshots.write_json(CONFIG, cfg)
+            print(
+                "Libro verificado",
+                before["book"],
+                "· diario SHA-256",
+                before["journal"],
+            )
+            return
         if cmd == "telegram-check":
             return asyncio.run(check_telegram())
         if cmd == "sources":

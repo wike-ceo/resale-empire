@@ -23,3 +23,7 @@ Resumen determinista compartido en tarjetas, capital estimado separado y control
 ## 8.6 · Aislar el libro de observación y registrar recursos, ciclos y copias
 
 25 pruebas dirigidas correctas. En Linux se probaron con archivo sintético la instalación, dos arranques, denegación sin sesión y de movimientos, Host y Origin configurados, escaneo, actualización, copia y reporte. Muestra de 40 s en reposo con copia automática, 51 286 016 a 56 266 752 bytes RSS y 0,7 % de un núcleo. Sin HP, VPN ni siete días reales. Siguiente 8.7, traslado y firma.
+
+## 8.7 · Inmovilizar origen, validar restauración y documentar firma propia
+
+5 pruebas específicas correctas, incluido traslado temporal, conservación del diario y rechazo de copia alterada. Código Android 10 y versión 1.2.0. El certificado debug coincide con 7C. No se creó clave personal ni VPS. Siguiente 8.8, validación integrada y entrega.
