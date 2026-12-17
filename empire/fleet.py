@@ -22,6 +22,8 @@ class Fleet:
         self.store = store
         self.files = files
         self.browse = browse
+        self.wallapop = getattr(browse, "platform", None) == "wallapop"
+        self.live_name = "wallapop_live" if self.wallapop else "browse"
         self.errors = []
         self.skipped = False
 
@@ -35,11 +37,12 @@ class Fleet:
                 return cfg, cash, None
             db.execute("DELETE FROM browse_calls WHERE stamp<?", (now - 86400 * 2,))
             recent = db.execute(
-                "SELECT count(*),coalesce(max(stamp),0) FROM browse_calls WHERE stamp>?",
-                (now - 86400,),
+                "SELECT count(*),coalesce(max(stamp),0) FROM browse_calls WHERE stamp>? "
+                "AND (query LIKE 'wp:%')=?",
+                (now - 86400, self.wallapop),
             ).fetchone()
             status = db.execute(
-                "SELECT next_try FROM connectors WHERE name='browse'"
+                "SELECT next_try FROM connectors WHERE name=?", (self.live_name,)
             ).fetchone()
             if (
                 recent[0] >= cfg.browse_daily
@@ -48,7 +51,10 @@ class Fleet:
             ):
                 return cfg, cash, None
             mode = "sandbox" if self.browse.sandbox else "production"
-            pool = discovery.plan(cfg, self.store.discovered(db, cfg), mode)
+            pool = discovery.plan(
+                cfg, self.store.discovered(db, cfg), mode,
+                "wallapop" if self.wallapop else "ebay",
+            )
             last = dict(
                 db.execute("SELECT query,max(stamp) FROM browse_calls GROUP BY query")
             )
@@ -146,7 +152,7 @@ class Fleet:
                 error = "datos de origen"
             await asyncio.to_thread(
                 self.log,
-                name,
+                self.live_name if name == "browse" else name,
                 round((time.monotonic() - start) * 1000),
                 len(items) if not error else 0,
                 error,

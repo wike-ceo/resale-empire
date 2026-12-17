@@ -26,7 +26,7 @@ def resume(db, job, signature, cfg, now):
         not row
         or signature != row["signature"]
         or now - row["started"] > 86400
-        or row["cursor"] >= cfg.browse_pages * 50
+        or row["cursor"] >= cfg.browse_pages * (40 if job.platform == "wallapop" else 50)
     ):
         return 0
     return row["cursor"]
@@ -46,7 +46,8 @@ def record(db, job, page, values, new_alerts):
     hits = len(new_alerts & ids)
     demand = max((v["comparable_count"] for v in current), default=0)
     roi = max([0] + [v["roi"] for v in current if v["opportunity"]])
-    cursor = page["offset"] + 50 if more else 0
+    step = page.get("step", 50)
+    cursor = page["offset"] + step if more else 0
     capped = cursor >= page["limit"] or stalled or page.get("short_page", False)
     db.execute(
         """INSERT OR REPLACE INTO browse_progress
@@ -65,7 +66,7 @@ def record(db, job, page, values, new_alerts):
             hits + (last["hits"] if last else 0),
             demand,
             roi,
-            page["offset"] // 50 + 1,
+            page["offset"] // step + 1,
             now,
             capped,
         ),

@@ -26,7 +26,7 @@ SEEDS = (
 
 
 def key(search):
-    return hashlib.sha256(
+    return ("wp:" if search.platform == "wallapop" else "") + hashlib.sha256(
         json.dumps(
             [
                 search.platform,
@@ -195,7 +195,7 @@ def candidates(items, values, cfg, cash, db=None):
     return out
 
 
-def plan(cfg, discovered, mode):
+def plan(cfg, discovered, mode, platform="ebay"):
     searches = list(cfg.searches)
     if cfg.discovery:
         for c in discovered:
@@ -205,7 +205,9 @@ def plan(cfg, discovered, mode):
             searches.extend(Search(category=seed, experimental=True) for seed in SEEDS)
     unique = {}
     for search in searches:
-        if search.platform in ("all", "ebay"):
+        if search.platform in ("all", platform):
+            if platform == "wallapop":
+                search = search.model_copy(update={"platform": platform})
             unique.setdefault(
                 (
                     normalize(search.term),

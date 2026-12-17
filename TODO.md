@@ -66,3 +66,7 @@
 - [ ] Instalar la versión 8 en HP y Android. Validar hipervínculos, comprensión, accesibilidad, actualización, bloqueo, recuperación, autoinicio, estabilidad del disco, VPN y consumo en la máquina elegida.
 - [ ] Confirmar permisos y condiciones de datos y servicios antes de habilitarlos. Sin facturación. Revisar muestra y observación real durante siete días con el propietario.
 - [ ] Auditoría independiente y comprobación de predicciones con resultados posteriores. Sin fase 9 ni inversión real autorizada.
+
+## 8.9 experimental · feature/wallapop
+
+Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.

@@ -1,0 +1,122 @@
+"""No external traffic. Temporary SQLite and simulated search pages."""
+import asyncio
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from empire import discovery, observation, sources, wallapop
+from empire.domain import CategoryLimit, Search, Settings, State
+from empire.ebay import Unavailable
+from empire.monitor import Monitor
+from empire.storage import Store
+
+
+def row(i=1, **fields):
+    return dict(id=str(i), title="Consola", web_slug=f"consola-{i}",
+                price={"currency":"EUR", "amount":"120.10"},
+                created_at=datetime.now(UTC).isoformat(), state="active") | fields
+
+
+class WallapopTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lab.db"
+        self.store = Store(self.path)
+        observation.protect(self.store)
+        self.job = Search(query="Consola", category="Consolas", platform="wallapop")
+        self.cfg = Settings(searches=[self.job], discovery=False, minimum=1000)
+        self.store.configure(self.cfg)
+        self.env = {"RESALE_OBSERVE":"1", "RESALE_WALLAPOP_LIVE":"1"}
+        self.fleet = sources.configured(self.env, None, self.store)
+        self.source = self.fleet.browse
+
+    def test_isolation(self):
+        self.assertEqual(sources.database_path(self.env).name, "market.sqlite3")
+        for change in ({"RESALE_OBSERVE":"0"}, {"RESALE_EBAY_MODE":"production"}):
+            with self.assertRaises(ValueError):
+                sources.configured(self.env | change, None, self.store)
+        self.assertEqual(discovery.plan(self.cfg, [], "production"), [])
+        self.assertEqual(Monitor(self.store, self.fleet).status()["ebay_mode"], "off")
+
+    def test_budget(self):
+        cfg = Settings(reserve=5000, category_limits={"consolas":CategoryLimit(minimum=1500)})
+        self.assertEqual(wallapop.window(self.job, cfg, 50000), (1500,43700))
+        self.assertEqual(wallapop.window(self.job, cfg, 0), (1500,cfg.maximum))
+
+    def test_states(self):
+        for raw, expected in [(None,State.UNKNOWN),("sold",State.SOLD),
+                              ("reserved",State.RESERVED),("expired",State.WITHDRAWN)]:
+            self.assertEqual(wallapop.state({"state":raw}),expected)
+
+    def test_delays(self):
+        for code, delay in [(429,7200),(403,253402300799),(500,300)]:
+            with self.assertRaises(Unavailable) as error:
+                wallapop.check(SimpleNamespace(status=code, headers={"retry-after":"7200"}))
+            self.assertEqual(error.exception.wait,delay)
+
+    async def test_validation(self):
+        rows = [row(),row(),row(2,price={"currency":"USD","amount":45}),
+                row(3,price={"currency":"EUR","amount":0}),row(4,web_slug="../bad"),
+                row(5,price={"currency":"EUR","amount":1})]
+        self.source.capture = AsyncMock(return_value={"search_objects":rows})
+        items, page = await self.source.page(self.job,self.cfg,50000,0)
+        self.assertEqual([x.price for x in items],[12010])
+        self.assertTrue(page["partial"])
+        self.assertEqual(page["rejected"],3)
+        self.assertFalse(items[0].price_confirmed)
+
+    async def test_resume_and_dedup(self):
+        self.source.capture = AsyncMock(return_value=dict(
+            search_objects=[row(i) for i in range(40)], start=0, next_page=True))
+        monitor = Monitor(self.store,self.fleet)
+        await monitor.scan()
+        self.assertEqual(monitor.count,40,monitor.error)
+        with self.store.connection() as db:
+            db.execute("UPDATE browse_calls SET stamp=stamp-1000")
+        other = sources.configured(self.env,None,Store(self.path))
+        other.browse.capture = AsyncMock(return_value=dict(search_objects=[row(1)], start=40))
+        snapshot = await other.fetch()
+        self.assertEqual(snapshot.page["offset"],40)
+        other.store.ingest(snapshot)
+        with other.store.connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM listings").fetchone()[0],40)
+            self.assertEqual(db.execute("SELECT count(*) FROM journal").fetchone()[0],0)
+
+    async def test_stop_after_denial(self):
+        self.source.capture = AsyncMock(side_effect=Unavailable("acceso denegado",253402300799))
+        await self.fleet.fetch()
+        with self.store.connection() as db:
+            db.execute("UPDATE browse_calls SET stamp=stamp-1000")
+        other = sources.configured(self.env,None,Store(self.path))
+        self.assertIsNone(other.schedule()[2])
+
+    async def test_missing_cursor(self):
+        self.source.capture = AsyncMock(return_value=dict(search_objects=[row()],next_page="opaque"))
+        _,page = await self.source.page(self.job,self.cfg,50000,0)
+        self.assertFalse(page["more"])
+        with self.assertRaises(Unavailable):
+            await self.source.page(self.job,self.cfg,50000,40)
+
+    async def test_platform_quota(self):
+        with self.store.connection() as db:
+            db.execute("INSERT INTO browse_calls(query,stamp,experimental,term) VALUES('ebay',unixepoch(),0,'Consola')")
+        self.assertEqual(self.fleet.schedule()[2].platform, "wallapop")
+        self.assertIsNone(self.fleet.schedule()[2])
+
+    async def test_capture_contract(self):
+        from unittest.mock import MagicMock
+
+        tab = MagicMock()
+        tab.goto = AsyncMock(return_value=SimpleNamespace(status=200))
+        event = tab.expect_response.return_value.__aenter__.return_value
+        response = SimpleNamespace(status=200, json=AsyncMock(return_value={"search_objects":[]}))
+        event.value = asyncio.sleep(0, result=response)
+        self.assertEqual(await wallapop.read_search(tab,"https://es.wallapop.com/lab"),
+                         {"search_objects":[]})
+        match = tab.expect_response.call_args.args[0]
+        self.assertFalse(match(SimpleNamespace(url="https://invalid.test/api/v3/search")))
+        tab.goto.return_value.status = 403
+        with self.assertRaises(Unavailable):
+            await wallapop.read_search(tab,"https://es.wallapop.com/lab")

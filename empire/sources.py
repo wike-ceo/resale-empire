@@ -101,11 +101,24 @@ class Combined:
         return [item for batch in batches for item in batch]
 
 
+def wallapop_live(env):
+    if env.get("RESALE_WALLAPOP_LIVE") != "1":
+        return None
+    if env.get("RESALE_EBAY_MODE", "off") != "off":
+        raise ValueError("Selecciona una sola fuente de búsqueda en vivo")
+    if env.get("RESALE_OBSERVE") != "1":
+        raise ValueError("Wallapop experimental requiere observación")
+    from .wallapop import Browse as WallapopBrowse
+
+    return WallapopBrowse()
+
+
 def database_path(env):
     if env.get("RESALE_EBAY_MODE") == "sandbox":
         return Path(env.get("RESALE_DB", "data/sandbox.sqlite3"))
     market = (
         env.get("RESALE_WALLAPOP_JSON")
+        or env.get("RESALE_WALLAPOP_LIVE") == "1"
         or env.get("RESALE_EBAY_CSV")
         or env.get("RESALE_EBAY_MODE") == "production"
     )
@@ -119,7 +132,7 @@ def configured(env, demo, store):
     from .fleet import Fleet
 
     mode = env.get("RESALE_EBAY_MODE", "off")
-    browse = None
+    browse = wallapop_live(env)
     if mode == "sandbox" and (
         env.get("RESALE_WALLAPOP_JSON") or env.get("RESALE_EBAY_CSV")
     ):
@@ -144,6 +157,13 @@ def configured(env, demo, store):
 def preflight(env, store):
     """Validate a complete personal import before enabling the monitor. Never call eBay."""
     results = {}
+    if wallapop_live(env):
+        from importlib.util import find_spec
+
+        if find_spec("playwright") is None:
+            raise ValueError("Falta Playwright para Wallapop")
+
+        results["wallapop_live"] = "solo configuración, sin conexión"
     seen = set()
     for name, key, adapter in (
         ("wallapop", "RESALE_WALLAPOP_JSON", WallapopExport),

@@ -45,3 +45,7 @@ Base 7C 4d8adbc. Bloques publicados 8.1 bdc4be2, 8.2 8c5a706, 8.3 060795c, 8.4 8
 | ResaleEmpire-8-personal-APK.zip | 9626208 | `fcf65257c92dda051aaf0a87c4e57f0f71bb30ed81c8e0fe3276d742b071b01f` |
 
 Próximo paso del propietario. Instalar en el HP según LEEME_SERVIDOR.md, verificar acceso, una fuente autorizada y respaldo externo. Iniciar una sola vez el ensayo real según COMMERCIAL_OBSERVATION_GUIDE.md. No empezó en el laboratorio. Condiciones de terceros, disponibilidad y coste sin confirmar, accesos públicos de documentación rechazados por la red. Falta validar Windows, arranque del sistema, Android físico, HyperOS, VPN, FCM, Telegram, monitorización real y consumo sostenido. No asumir precisión ni rentabilidad. Revisión externa pendiente según SECURITY_AUDIT_HANDOFF.md. No iniciar fase 9.
+
+## 8.9 experimental · feature/wallapop
+
+Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.

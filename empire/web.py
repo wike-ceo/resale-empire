@@ -124,7 +124,7 @@ def create_app():
                 worker.cancel()
                 await asyncio.gather(worker, return_exceptions=True)
             await monitor.stop(shutdown=True)
-            if source.browse:
+            if source.browse and not source.wallapop:
                 await source.browse.client.aclose()
             if transport:
                 await transport.aclose()

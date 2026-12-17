@@ -164,3 +164,7 @@ Reanudar con la comprobación física de ANDROID_PERSONAL.md en HyperOS y regist
 Desde 4d8adbc hasta `4c717b5c83b7bece2da5b73006dcb4fdc204dd6f` se completaron los ocho bloques de desarrollo documentados en PHASE_8_PROGRESS.md. Paquete extraído desde esa revisión, ResaleEmpire-8-servidor.zip, 233 200 bytes, SHA-256 `2705d73f53da3c705dc55bd307456b30a4bd7f604d08fca13b5d10db7c3452db`. Se descomprimió el archivo entregado en un directorio nuevo. En Linux se ejecutaron install con paquetes verificados descargados previamente, sources sin fuentes activas, run, status, stop, backup y offline. Sin credenciales incluidas. Huellas de APK y ZIP de Android en PHASE_8_PROGRESS.md. Entregables privados fuera de Git.
 
 Para continuar tras esta entrega, consultar el resultado físico del propietario, confirmar el sistema elegido y revisar el informe real solo cuando exista. No iniciar automáticamente una prueba nueva ni una fase posterior. La guía para revisores es SECURITY_AUDIT_HANDOFF.md. El entorno de laboratorio bloqueó el acceso a la documentación pública de terceros, quedan por confirmar contratos y vigencia. No hay servidor productivo, inversión autorizada ni evidencia comercial prospectiva.
+
+## 8.9 experimental · feature/wallapop
+
+Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.

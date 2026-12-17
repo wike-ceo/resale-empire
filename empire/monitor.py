@@ -43,8 +43,9 @@ class Monitor:
             "next_scan": self.next_scan if self.task and not self.task.done() else None,
             "ai_available": bool(self.intelligence and self.intelligence.provider),
             "ebay_mode": ("sandbox" if self.source.browse.sandbox else "production")
-            if isinstance(self.source, Fleet) and self.source.browse
+            if isinstance(self.source, Fleet) and self.source.browse and not self.source.wallapop
             else "off",
+            "wallapop_live": isinstance(self.source, Fleet) and self.source.wallapop,
             "notifications": self.notifier is not None,
             "worker": self.worker is not None and not self.worker.done(),
             "running": self.task is not None and not self.task.done(),
@@ -78,6 +79,9 @@ class Monitor:
                 await asyncio.gather(self.task, return_exceptions=True)
                 self.task = None
                 self.revision += 1
+
+            if isinstance(self.source, Fleet) and self.source.wallapop:
+                await self.source.browse.aclose()
 
     async def _fetch(self):
         for attempt in range(3):

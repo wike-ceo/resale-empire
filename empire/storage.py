@@ -906,7 +906,7 @@ class Store:
                     datetime.now(UTC) - datetime.fromisoformat(c["stamp"])
                 ).total_seconds()
                 interval = (
-                    cfg.browse_interval if c["name"] == "browse" else cfg.interval
+                    cfg.browse_interval if c["name"] in ("browse", "wallapop_live") else cfg.interval
                 )
                 c["inactive"] = gap > max(90, 3 * interval)
                 c["cooling"] = c["next_try"] > time.time()

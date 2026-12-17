@@ -185,3 +185,7 @@ Conservar las 176 pruebas anteriores, verificar las nuevas y entregar los docume
 ## Fase 8 · Preparación privada y observación
 
 [Encargo autorizado](PHASE_8_MASTER_PROMPT.md), [instalación](LEEME_SERVIDOR.md) y [control de evidencias](PHASE_8_PROGRESS.md). No habilitar inversión real sin revisión independiente y validación prospectiva. Autopilot solo queda registrado como posible fase 9.
+
+## 8.9 experimental · feature/wallapop
+
+Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.
