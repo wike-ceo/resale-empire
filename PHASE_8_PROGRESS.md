@@ -19,3 +19,7 @@ En Linux se instalaron dependencias por hash en un entorno nuevo, se comprobó s
 ## 8.5 · Explicar margen, riesgos, plazos y comprobaciones en Android y web
 
 Resumen determinista compartido en tarjetas, capital estimado separado y controles de observación. Kotlin compilado y 32 pruebas de panel, mercado y API correctas. Siguiente 8.6, registrar el periodo y proteger el almacenamiento.
+
+## 8.6 · Aislar el libro de observación y registrar recursos, ciclos y copias
+
+25 pruebas dirigidas correctas. En Linux se probaron con archivo sintético la instalación, dos arranques, denegación sin sesión y de movimientos, Host y Origin configurados, escaneo, actualización, copia y reporte. Muestra de 40 s en reposo con copia automática, 51 286 016 a 56 266 752 bytes RSS y 0,7 % de un núcleo. Sin HP, VPN ni siete días reales. Siguiente 8.7, traslado y firma.

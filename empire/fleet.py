@@ -4,7 +4,7 @@ import asyncio
 import time
 from datetime import UTC, datetime
 
-from . import discovery, finance, pagination
+from . import discovery, finance, observation, pagination
 from .ebay import Unavailable
 
 
@@ -87,6 +87,15 @@ class Fleet:
 
     def log(self, name, elapsed, n, error, delay, partial):
         with self.store.connection() as db:
+            if self.store.observing:
+                observation.count(
+                    db,
+                    {
+                        name + " intentos": 1,
+                        name + " errores": bool(error),
+                        name + " parciales": partial,
+                    },
+                )
             db.execute(
                 """INSERT INTO connectors(name,calls,failures,items,ms,error,stamp,next_try,partial)
                 VALUES(?,1,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET calls=calls+1,
@@ -176,6 +185,9 @@ class Fleet:
             query=query,
             partial=partial,
         )
+        snapshot.overlap = sum(
+            len(rows) for _, rows, error, _ in results if not error
+        ) - len(merged)
         snapshot.page = page
         snapshot.sale_sources = sale_sources
         return snapshot

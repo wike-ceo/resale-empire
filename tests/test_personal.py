@@ -111,3 +111,56 @@ class Personal(unittest.TestCase):
         asyncio.run(Telegram("1:test", "12", transport).check_recipient())
         with self.assertRaises(DeliveryError):
             asyncio.run(Telegram("1:test", "13", transport).check_recipient())
+
+    def test_observation(self):
+        import sqlite3
+
+        from empire import observation, snapshots
+        from empire.adapters import Fixtures
+        from empire.finance import Conflict
+        from empire.sources import identify
+        from tests.test_engine import DEMO
+
+        observation.protect(self.store)
+        with self.assertRaises(ValueError):
+            self.store.ingest(Fixtures(DEMO)._read())
+        with self.assertRaises(Conflict):
+            Store(self.store.path).movement(None)
+        with self.store.connection() as db, self.assertRaises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO journal(seq) VALUES(1)")
+        self.assertFalse(observation.report(self.store)["dias"])
+        observation.begin(self.store)
+        with self.assertRaises(ValueError):
+            observation.begin(self.store)
+        item = identify(
+            {
+                "external_id": "a",
+                "title": "Mesa",
+                "description": "Madera",
+                "category": "Muebles",
+                "price": 1500,
+                "currency": "EUR",
+                "state": "disponible",
+                "created": "2025-01-01T00:00:00Z",
+                "updated": "2025-02-01T00:00:00Z",
+            },
+            "wallapop",
+        )
+        self.store.ingest([item])
+        self.store.ingest([])
+        self.store.cycle(None, 15, False)
+        totals = observation.report(self.store)["acumulado"]
+        self.assertEqual(totals["procesados"], 1)
+        self.assertEqual(totals["desaparecidos sin confirmar"], 1)
+        self.assertFalse(totals.get("ventas confirmadas con precio y fecha"))
+        cfg = {"book": self.store.book, "backups": ""}
+        for _ in range(8):
+            path = snapshots.backup(self.store.path, cfg)
+        self.assertEqual(len(list(path.parent.glob("*.sqlite3"))), 7)
+        self.assertEqual(Store(path).book, self.store.book)
+        self.assertTrue(observation.diagnostic(self.store)["backup"]["ok"])
+        self.assertIsNone(snapshots.backup(self.store.path, cfg, automatic=True))
+        self.store.path.unlink()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.store.interval()
+        self.assertFalse(self.store.path.exists())

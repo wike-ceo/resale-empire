@@ -26,6 +26,7 @@ from . import (
     inventory,
     learning,
     models,
+    observation,
     pagination,
     panel,
 )
@@ -105,6 +106,8 @@ COMMIT;
 
 class Store:
     def __init__(self, path: Path, *, initial_minimum=0):
+        self.ready = False
+        self.observing = False
         self.path = path
         self.queue_enabled = False
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -155,10 +158,25 @@ class Store:
                 raise RuntimeError("Versión móvil incompatible")
             self.book = db.execute("SELECT book FROM mobile_schema").fetchone()[0]
 
+            self.observing = (
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='observation_trial'"
+                ).fetchone()
+                is not None
+            )
+        self.ready = True
+
     @contextmanager
     def connection(self):
-        with closing(sqlite3.connect(self.path, timeout=3)) as db:
+        with closing(
+            sqlite3.connect(
+                self.path.resolve().as_uri() + "?mode=rw" if self.ready else self.path,
+                timeout=3,
+                uri=self.ready,
+            )
+        ) as db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA synchronous=FULL")
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA recursive_triggers=ON")
@@ -228,6 +246,8 @@ class Store:
 
     def movement(self, operation: finance.Movement):
         with self.connection() as db:
+            if self.observing:
+                raise finance.Conflict("Solo observación")
             result = finance.apply(db, operation)
             if db.total_changes == 0:  # Retry already acknowledged by the journal.
                 return result
@@ -392,6 +412,8 @@ class Store:
                 db.rollback()
 
     def ingest(self, snapshot: list[Listing]) -> list[tuple[str, str]]:
+        if self.observing and any(item.origin != "observado" for item in snapshot):
+            raise ValueError("Origen no comercial")
         received = {item.external_id: item for item in snapshot}
         if len(received) != len(snapshot):
             raise ValueError("Identificador duplicado en origen")
@@ -579,6 +601,16 @@ class Store:
             discovery.track(
                 db, cfg, previous | received, values, finance.balance(db)["available"]
             )
+            if self.observing:
+                observation.record(
+                    db,
+                    received,
+                    present,
+                    previous,
+                    values,
+                    new_alerts,
+                    getattr(snapshot, "overlap", 0),
+                )
             self.prune(db, cfg)
         return notifications
 
@@ -657,6 +689,19 @@ class Store:
                 "UPDATE service SET last_success=COALESCE(?,last_success),cycle_ms=?,failures=failures+?",
                 (stamp, elapsed, int(failed)),
             )
+
+            if self.observing:
+                metrics = observation.resources(self.path)
+                observation.count(
+                    db,
+                    {
+                        "ciclos": 1,
+                        "ciclos con error": failed,
+                        "duración total ms": elapsed,
+                        "suma CPU centésimas": round(metrics["cpu"] * 100),
+                        "suma memoria KiB": (metrics["rss"] or 0) // 1024,
+                    },
+                )
 
     def stock_page(self, query):
         """Filter before LIMIT. Reuse the dashboard valuation and unit details."""

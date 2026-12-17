@@ -397,10 +397,39 @@ async function renderInbox() {
       target.replaceChildren(empty("Error al consultar avisos"), action("Reintentar", renderInbox));
   }
 }
+async function inspectService(target) {
+  try {
+    const d = await api("system");
+    if (!session || !target.isConnected) return;
+    const mb = bytes => bytes == null ? "sin lectura" : (bytes / 1048576).toFixed(1) + " MiB";
+    const channel = v => v ? "configurado" : "desactivado";
+    target.replaceChildren(
+      node("p", "Arranque " + date(d.startup) + " · Última sincronización " + (d.last_sync ? date(d.last_sync) : "pendiente")),
+      node("p", "Memoria " + mb(d.rss) + " · CPU media " + d.cpu + " % de un núcleo · Disco libre " + mb(d.free) + " · Caché IA " + mb(d.cache_bytes)),
+      node("p", "Firebase " + channel(d.firebase) + " · " + d.devices + " registros · Telegram " + channel(d.telegram) + " · Cola " + d.pending),
+      node("p", "Copia " + (!d.backup ? "pendiente" : (d.backup.ok ? "verificada " : "fallida ") + date(d.backup.time * 1000))),
+      node("p", "Análisis externo " + channel(d.ai) + " · Últimas 24 h"),
+      ...d.providers.map(p => node("small", p.provider + " · " + p.calls + " solicitudes · " + p.tokens + " tokens · reserva máxima " + money(p.cents) + " · errores " + p.errors + " · último estado " + p.state))
+    );
+    if (d.observation) {
+      const trial = await api("observation");
+      if (!session || !target.isConnected) return;
+      target.append(node("strong", "Observación · " + trial.estado));
+      for (const day of trial.dias) {
+        const box = node("details","");
+        box.append(node("summary", "Día " + day.día + (day["con ciclos"] ? "" : " · sin ciclos registrados")));
+        for (const [k,v] of Object.entries(day.métricas)) box.append(node("p", k + " · " + v));
+        target.append(box);
+      }
+    }
+  } catch { if (target.isConnected) target.textContent = "Diagnóstico no disponible"; }
+}
 function renderSystem({ health: h, summary: s, connectors }) {
   el("runningStatus").textContent = el("running").textContent;
   const root = el("runtime");
+  const details = node("div","");
   root.replaceChildren(
+    action("Consultar diagnóstico y observación", () => inspectService(details)), details,
     node(
       "p",
       "Tiempo en ejecución " +

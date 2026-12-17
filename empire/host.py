@@ -18,6 +18,7 @@ from pathlib import Path
 import httpx
 import uvicorn
 
+from . import observation, snapshots
 from .storage import Store
 
 HOME = (
@@ -66,6 +67,7 @@ def initialize():
         k: secrets.token_urlsafe(36) for k in ("RESALE_TOKEN", "RESALE_FEED_TOKEN")
     }
     store = Store(DB, initial_minimum=1000)
+    observation.protect(store)
     cfg["book"] = store.book
     with CONFIG.open("x", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -114,6 +116,25 @@ def healthy():
         return False
 
 
+def maintenance(cfg):
+    if not DB.is_file() or not DB.stat().st_size:
+        return
+    try:
+        snapshots.backup(DB, cfg, automatic=True)
+    except Exception as exc:
+        LOG.error("copia fallida %s", type(exc).__name__)
+        snapshots.write_json(
+            HOME / "backup-status.json", {"ok": False, "time": time.time()}
+        )
+    if not DB.is_file():
+        return
+    store = Store(DB)
+    if store.observing:
+        report = observation.report(store)
+        if report["dias"]:
+            snapshots.write_json(HOME / "informe.json", report)
+
+
 def run(cfg):
     STOP.unlink(missing_ok=True)
     for attempt in range(4):
@@ -135,11 +156,15 @@ def run(cfg):
 
         def watch(server=srv, end=done, dead=failed):
             count = miss = 0
+            job = None
             while not end.wait(1):
                 if STOP.exists():
                     server.should_exit = True
                     return
                 count += 1
+                if count % 3600 == 10 and (job is None or not job.is_alive()):
+                    job = threading.Thread(target=maintenance, args=(cfg,), daemon=True)
+                    job.start()
                 if count % 30 == 0:
                     miss = 0 if healthy() else miss + 1
                     if miss >= 3:
@@ -219,6 +244,26 @@ def main():
                 preflight(os.environ, Store(DB))
                 or "Sin fuentes autorizadas configuradas"
             )
+            return
+        if cmd in {"backup", "observe", "note", "report"}:
+            check(cfg)
+            store = Store(DB)
+            observation.protect(store)
+            if cmd == "backup":
+                print(snapshots.backup(DB, cfg))
+            if cmd == "observe":
+                from .sources import preflight
+
+                if not preflight(os.environ, store):
+                    raise SystemExit("Configura una fuente primero")
+                observation.begin(store)
+                print("Inicio registrado. Arranca el servicio y activa el monitor.")
+            if cmd == "note":
+                observation.note(store, Path(sys.argv[2]))
+            if cmd == "report":
+                data = observation.report(store)
+                snapshots.write_json(HOME / "informe.json", data)
+                print(data["estado"], HOME / "informe.json")
             return
         if cmd == "run":
             return run(cfg)

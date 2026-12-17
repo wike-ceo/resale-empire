@@ -2,6 +2,8 @@
 
 import asyncio
 import os
+import shutil
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from security import authorized
 
-from . import panel, providers, push, statement
+from . import observation, panel, providers, push, statement
 from .adapters import Telegram
 from .alerts import Favorite
 from .calibration import ModelChange
@@ -82,6 +84,9 @@ def create_app():
     observe = os.getenv("RESALE_OBSERVE") == "1"
     database = database_path(os.environ)
     store = Store(database, initial_minimum=1000)
+    if observe:
+        observation.protect(store)
+    observe = store.observing
     source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
     api_key = os.environ.get("RESALE_OPENAI_KEY")
     ai = providers.Selective(
@@ -155,10 +160,20 @@ def create_app():
             )
         ):
             return problem(401)
+        if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+            try:
+                if (
+                    not database.is_file()
+                    or shutil.disk_usage(database.parent).free < 128 * 1024**2
+                ):
+                    return problem(507)
+            except OSError:
+                return problem(507)
         if observe and request.url.path in {
             "/api/movements",
             "/api/stock-stage",
             "/api/inventory/meta",
+            "/api/outcomes",
         }:
             return problem(403)
         books = headers.getlist("x-resale-book")
@@ -198,6 +213,8 @@ def create_app():
                 return problem(415)
         try:
             response = await call_next(request)
+        except (sqlite3.OperationalError, OSError):
+            return problem(503)
         except Exception:
             return problem(500)
         response.headers.update(HEADERS)
@@ -245,6 +262,19 @@ def create_app():
     def health():
         monitor.store.interval()
         return {"ok": True}
+
+    @app.get("/api/system")
+    def diagnostics():
+        return observation.diagnostic(store) | {
+            "firebase": bool(wakeups.send),
+            "devices": len(wakeups.devices),
+            "telegram": bool(notifier),
+            "ai": bool(ai.provider),
+        }
+
+    @app.get("/api/observation")
+    def trial():
+        return observation.report(store) if observe else problem(409)
 
     @app.get("/api/dashboard")
     def dashboard(
@@ -390,6 +420,8 @@ def create_app():
 
     @app.post("/api/decisions")
     async def decision(cmd: Decision | DecisionInput):
+        if observe and isinstance(cmd, DecisionInput) and cmd.action == "bought":
+            return problem(403)
         try:
             if isinstance(cmd, DecisionInput):
                 return await asyncio.to_thread(store.record_decision, cmd)
