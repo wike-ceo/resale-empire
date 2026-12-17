@@ -130,3 +130,7 @@ En la máquina preparada existe `/workspace/scratch/resale-tools/activate`. Usar
 ## Recuperación de 7C
 
 Continuar desde work remoto. Comprobar el último bloque de PHASE_7_PROGRESS y el SHA de código en DEVELOPMENT_LOG. Conservar el certificado debug de la instalación personal fuera del repositorio. Generar el APK sin Firebase desde android con `gradle :app:assembleDebug` sin firebaseConfig, verificar mediante apksigner y comparar el certificado con la entrega anterior. El nombre de entrega es ResaleEmpire-7C-personal-debug.apk. La guía de activación y recuperación es [ANDROID_PERSONAL.md](ANDROID_PERSONAL.md). No publicar en Google Play. La fase 8 requiere una nueva orden.
+
+## Recuperación vigente · 8
+
+Leer PHASE_8_PROGRESS.md y DEVELOPMENT_LOG.md, cotejar el SHA publicado con work y la PR 1. No ejecutar observe de nuevo sobre un ensayo iniciado. Separar la copia privada del libro de las credenciales, archivos autorizados y clave de firma. La instalación comienza en LEEME_SERVIDOR.md. Recuperación física y rollback en BACKUP_AND_MIGRATION.md. No usar la versión de main. No desplegar ni iniciar fase 9.

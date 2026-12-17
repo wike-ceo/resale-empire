@@ -12,7 +12,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .intelligence import Intelligence, InvalidExtraction, OpenAI
-from .market import valuation
 
 ENDPOINTS = {
     "nvidia": "https://integrate.api.nvidia.com/v1/chat/completions",
@@ -179,14 +178,47 @@ class Selective(Intelligence):
             )
         if not self.pool:
             return
-        # Apply price, range, category, margin and deterministic risk before egress.
+        # Select before entering the external pipeline. Avoid per-row write transactions
+        # on repeated, already classified listings.
+        selected = await asyncio.to_thread(self.select, items, cfg)
+        await super().enrich(selected, cfg, live=live)
+
+    def select(self, items, cfg):
+        from .catalog import analyze
+        from .intelligence import fingerprint
+
+        with self.store.connection() as db:
+            db.execute("BEGIN")
+            done = {
+                row[0]
+                for row in db.execute(
+                    "SELECT digest FROM ai_cache WHERE provider=? UNION SELECT digest FROM ai_calls WHERE stamp>?",
+                    (self.pool.name, time.time() - 3600),
+                )
+            }
+
+            if not any(
+                item.origin == "observado"
+                and fingerprint(item, cfg.ai_photos) not in done
+                for item in items
+            ):
+                return []
+            values = analyze(
+                db,
+                {item.external_id: item for item in items},
+                cfg.model_copy(update={"ai": "rules"}),
+            )
         eligible = []
         seen = set()
         for item in items:
             identity = item.shared_ref or item.external_id
-            value = valuation(item, cfg, cfg.budget)
+            if fingerprint(item, cfg.ai_photos) in done:
+                continue
+            value = values[item.external_id]
             if (
                 item.origin != "observado"
+                or value["duplicate"]
+                or value["owned"]
                 or identity in seen
                 or not value["in_range"]
                 or value["risk"]
@@ -195,4 +227,4 @@ class Selective(Intelligence):
                 continue
             seen.add(identity)
             eligible.append(item)
-        await super().enrich(eligible, cfg, live=live)
+        return eligible

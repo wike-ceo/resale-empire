@@ -59,3 +59,10 @@
 - [ ] Ensayar entrega real solo con consentimiento, credenciales seguras y destino de prueba. Evaluar conciliación ante confirmaciones ambiguas o cortes durante el envío.
 - [ ] Medir rendimiento con históricos grandes y fijar política de archivo para ventas y contabilidad. Definir custodia, cifrado y periodicidad de copias.
 - [ ] Antes de múltiples operadores o acceso remoto, revisar sesiones, TLS, separación de libros, auditoría de imagen y privilegios. El producto sigue siendo local, de un solo proceso.
+
+## Estado vigente tras el desarrollo de 8
+
+- [x] El propietario confirmó en 7C la instalación, grabación de demo y prueba local de aviso. No trasladar esos resultados a 8.
+- [ ] Instalar la versión 8 en HP y Android. Validar hipervínculos, comprensión, accesibilidad, actualización, bloqueo, recuperación, autoinicio, estabilidad del disco, VPN y consumo en la máquina elegida.
+- [ ] Confirmar permisos y condiciones de datos y servicios antes de habilitarlos. Sin facturación. Revisar muestra y observación real durante siete días con el propietario.
+- [ ] Auditoría independiente y comprobación de predicciones con resultados posteriores. Sin fase 9 ni inversión real autorizada.

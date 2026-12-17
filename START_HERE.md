@@ -1,6 +1,6 @@
 # RESALE EMPIRE V1.0 · Empieza aquí
 
-**Estado** · Uso exclusivamente personal, sin Google Play. Fases 0–6 y 7A entregadas. El propietario acepta 7B y confirma grabación de la demo. 7C implementada en work. Consultar [evidencias y pendientes](PHASE_7_PROGRESS.md) y la [guía personal](ANDROID_PERSONAL.md). Fase 8 autorizada. Ver [progreso](PHASE_8_PROGRESS.md). Auditoría independiente pendiente.
+**Estado** · Uso exclusivamente personal, sin Google Play. Fases 0–6 y 7A entregadas. El propietario acepta 7B y confirma grabación de la demo. 7C implementada en work. Consultar [evidencias y pendientes](PHASE_7_PROGRESS.md) y la [guía personal](ANDROID_PERSONAL.md). Fase 8 implementada para observación. Empezar por [la guía personal](LEEME_SERVIDOR.md). Ver [progreso](PHASE_8_PROGRESS.md). Auditoría independiente pendiente.
 
 RESALE EMPIRE ayuda al propietario a decidir qué comprar para revender, a qué coste, con qué incertidumbre y por cuánto tiempo comprometer su dinero. Combina monitorización multicategoría, oportunidades, inventario, caja y aprendizaje de resultados personales. El propietario decide y registra manualmente. El producto está orientado al mercado español y opera en euros.
 
@@ -10,7 +10,7 @@ Repositorio privado [wike-ceo/resale-empire](https://github.com/wike-ceo/resale-
 
 | Referencia | Uso |
 |---|---|
-| `work` | Desarrollo. Consultar [el último control](PHASE_7_PROGRESS.md) y [el diario](DEVELOPMENT_LOG.md) |
+| `work` | Desarrollo. Consultar [el último control](PHASE_8_PROGRESS.md) y [el diario](DEVELOPMENT_LOG.md) |
 | `backup/phase-7a-handoff` | [Corte fijo de transferencia](https://github.com/wike-ceo/resale-empire/tree/backup/phase-7a-handoff). Su SHA identifica la entrega, aunque después avance work |
 | `main` → `76a20fa` | Protegida |
 | `archive/phase-3` → `474fe85` | Base histórica, conservar |
@@ -33,7 +33,7 @@ Sin force push, reescritura, despliegues ni operaciones reales. La autorización
 
 ## Al recibir la orden de continuar
 
-Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Consultar el último bloque y sus limitaciones en [PHASE_7_PROGRESS.md](PHASE_7_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
+Comprobar el estado de Git según [RECOVERY.md](RECOVERY.md). Conservar cambios locales. Consultar el último bloque y sus limitaciones en [PHASE_8_PROGRESS.md](PHASE_8_PROGRESS.md). No reabrir la fusión histórica ni repetir 7A.
 
 ### Recuperación
 

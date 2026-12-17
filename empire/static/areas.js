@@ -408,7 +408,9 @@ async function inspectService(target) {
       node("p", "Memoria " + mb(d.rss) + " · CPU media " + d.cpu + " % de un núcleo · Disco libre " + mb(d.free) + " · Caché IA " + mb(d.cache_bytes)),
       node("p", "Firebase " + channel(d.firebase) + " · " + d.devices + " registros · Telegram " + channel(d.telegram) + " · Cola " + d.pending),
       node("p", "Copia " + (!d.backup ? "pendiente" : (d.backup.ok ? "verificada " : "fallida ") + date(d.backup.time * 1000))),
-      node("p", "Análisis externo " + channel(d.ai) + " · Últimas 24 h"),
+      node("p", d.degraded ? "Análisis externo pendiente de configuración. Se aplican las reglas locales." :
+        "Análisis externo " + channel(d.active) + " · " + d.routes.join(", ")),
+      node("p", "Últimas 24 h · " + d.incomplete + " análisis sin completar"),
       ...d.providers.map(p => node("small", p.provider + " · " + p.calls + " solicitudes · " + p.tokens + " tokens · reserva máxima " + money(p.cents) + " · errores " + p.errors + " · último estado " + p.state))
     );
     if (d.observation) {

@@ -1,6 +1,6 @@
 # Plan maestro de Resale Empire
 
-**Lectura actual** · [Inicio](START_HERE.md) y [control de fase 7](PHASE_7_PROGRESS.md). Uso exclusivamente personal. No publicar en Google Play ni iniciar la fase 8.
+**Lectura actual** · [Inicio](START_HERE.md) y [control de fase 8](PHASE_8_PROGRESS.md). Uso exclusivamente personal. No publicar en Google Play ni iniciar la fase 9.
 
 ## Fase 0 · Base local implementada
 
@@ -182,6 +182,6 @@ Cumplir los bloques A–D de la directiva inicial. Inspección técnica de Walla
 
 Conservar las 176 pruebas anteriores, verificar las nuevas y entregar los documentos especificados. No confundir integración de herramientas con funcionamiento en un teléfono. Publicar solo en work. No abrir la fase siguiente automáticamente.
 
-## Fase 8 · Reservada, sin iniciar
+## Fase 8 · Preparación privada y observación
 
-Las instrucciones disponibles exigen **detenerse antes de la fase 8** y registrar trabajo pendiente al concluir Android. No se dispone de un pliego original de fase 8, funcionalidades definidas ni criterios de aceptación autorizados para ella. No se han inferido a partir de otras fases. Para planificarla se necesita un encargo explícito del propietario. Los pendientes de auditoría o validación no constituyen una autorización.
+[Encargo autorizado](PHASE_8_MASTER_PROMPT.md), [instalación](LEEME_SERVIDOR.md) y [control de evidencias](PHASE_8_PROGRESS.md). No habilitar inversión real sin revisión independiente y validación prospectiva. Autopilot solo queda registrado como posible fase 9.

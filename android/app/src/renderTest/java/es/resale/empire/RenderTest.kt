@@ -87,7 +87,8 @@ class RenderTest {
                 .performClick()
         }
         openTab("Oportunidades")
-        compose.onNodeWithText("Reventa estimada").assertDoesNotExist()
+        compose.onAllNodesWithText("Reventa estimada")[0].assertExists()
+        compose.onNodeWithText("Venta en 30 días").assertDoesNotExist()
         capture("modo-sencillo")
         settings()
         compose.onNodeWithText("Sencillo").assertIsSelected()
@@ -112,6 +113,7 @@ class RenderTest {
             .assertIsDisplayed()
         openTab("Oportunidades")
         compose.onAllNodesWithText("Reventa estimada")[0].assertExists()
+        compose.onAllNodesWithText("Venta en 30 días")[0].assertExists()
         capture("modo-avanzado")
         compose.onAllNodesWithText("Detalle")[0].performScrollTo().performClick()
         compose.onNodeWithText("Ocultar análisis").performScrollTo().assertIsDisplayed()

@@ -75,6 +75,8 @@ def initialize():
 
 def load():
     cfg = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+    if not re.fullmatch(r"[a-f0-9]{32}", cfg["book"]):
+        raise ValueError("Identidad de libro inválida")
     host = cfg["private_host"]
     if host and not re.fullmatch(r"[a-z0-9-]+[.][a-z0-9-]+[.]ts[.]net", host):
         raise ValueError("Nombre privado no válido")

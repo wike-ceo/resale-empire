@@ -65,3 +65,7 @@ Repository serializa la validación del libro, rol y secuencia, entrega los avis
 NativeAlerts usa canales del sistema, intents inmutables y referencias a eventos retenidos. Se valida la huella de la sesión antes de navegar. El producto se resuelve desde la copia autorizada o mediante lookup. Si falta se abre la sección. Nunca se aceptan operaciones o URLs de un intent. El rol de lectura dispone de historial local, sin marcar leído en el servidor. La prueba de demo abre exclusivamente DemoActivity.
 
 La variante normal usa src/plain. Solo una compilación con firebaseConfig incluye src/firebase y WakeService. Se omiten datos comerciales en el mensaje push. El cliente no escribe el token en WorkManager, DataStore ni archivos. Los detalles del SDK opcional y la caducidad de registros se describen en ANDROID_PERSONAL.md. La caché de fotos queda en memoria, máximo 16 MiB. Se conserva el límite de cien avisos y 512 KiB, y el resumen alternativo para paneles superiores a 1 500 000 bytes.
+
+## 8 · Resumen comercial compartido
+
+El dashboard autenticado añade health.observation. Desk identifica el saldo de prueba y bloquea los formularios financieros. El servidor aplica la política independientemente del cliente. El campo opcional value.brief de las filas lleva explicación, gastos, carencias y comprobaciones por categoría desde market.brief. El teléfono conserva los datos previos cuando esos campos faltan. La entrega normal omite Firebase. Se validan los cuatro nombres de las propiedades públicas y una ubicación externa en la variante opcional.

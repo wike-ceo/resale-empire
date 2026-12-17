@@ -87,7 +87,11 @@ def create_app():
     if observe:
         observation.protect(store)
     observe = store.observing
-    source = configured(os.environ, ROOT.parent / "fixtures/demo.json", store)
+    source = configured(
+        dict(os.environ, RESALE_OBSERVE="1") if observe else os.environ,
+        ROOT.parent / "fixtures/demo.json",
+        store,
+    )
     api_key = os.environ.get("RESALE_OPENAI_KEY")
     ai = providers.Selective(
         store, providers.configured(store), OpenAI(api_key) if api_key else None
@@ -265,7 +269,14 @@ def create_app():
 
     @app.get("/api/system")
     def diagnostics():
+        mode = store.current().ai
+        active = bool(
+            ai.pool if mode == "providers" else ai.legacy if mode == "openai" else None
+        )
         return observation.diagnostic(store) | {
+            "degraded": mode != "rules" and not active,
+            "routes": [r.provider for r, _ in ai.pool.routes] if ai.pool else [],
+            "active": active,
             "firebase": bool(wakeups.send),
             "devices": len(wakeups.devices),
             "telegram": bool(notifier),

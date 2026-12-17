@@ -4,7 +4,7 @@
 
 7A cerrada. El propietario autorizó la fase 8 tras 7C. Ver PHASE_8_MASTER_PROMPT y PHASE_8_PROGRESS. Uso personal, sin Google Play. Consultar PHASE_7_PROGRESS antes de continuar. No iniciar fase 9. La auditoría independiente sigue pendiente. Consultar ANDROID_ARCHITECTURE.md, ANDROID_SECURITY.md, ANDROID_SETUP.md y ANDROID_TESTING.md. En Android verificar el laboratorio con FastAPI temporal, la variante release sin excepción HTTP, la protección de pendientes, ambos alcances y la recuperación. Conservar PHASE_7_MASTER_PROMPT.md como fuente histórica.
 
-Trabaja y publica solo en work mediante commits coherentes sin force push. Verifica el SHA remoto. Mantén abierta la PR #1. Protege también backup/phase-7a-handoff como corte fijo. Conserva memoria y evidencias en GitHub. Antes de interrumpir, anota cambios, pruebas realmente ejecutadas, bloqueos y próximo paso en PHASE_7_PROGRESS, DEVELOPMENT_LOG y TODO, y actualiza el plan cuando cambie el alcance. Para Android usa RECOVERY y pruebas focalizadas por bloque. Reserva las comprobaciones integrales para el cierre y cambios transversales.
+Trabaja y publica solo en work mediante commits coherentes sin force push. Verifica el SHA remoto. Mantén abierta la PR #1. Protege también backup/phase-7a-handoff como corte fijo. Conserva memoria y evidencias en GitHub. Antes de interrumpir, anota cambios, pruebas realmente ejecutadas, bloqueos y próximo paso en PHASE_8_PROGRESS, DEVELOPMENT_LOG y TODO, y actualiza el plan cuando cambie el alcance. Para Android usa RECOVERY y pruebas focalizadas por bloque. Reserva las comprobaciones integrales para el cierre y cambios transversales.
 
 ## Normas técnicas e hitos anteriores
 

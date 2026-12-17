@@ -254,6 +254,10 @@ def diagnostic(store):
         info["cache_bytes"] = db.execute(
             "SELECT coalesce(sum(length(cast(body AS BLOB))),0) FROM ai_cache"
         ).fetchone()[0]
+        info["incomplete"] = db.execute(
+            "SELECT count(DISTINCT a.digest) FROM ai_calls a WHERE a.stamp>? AND a.status!='ok' AND NOT EXISTS(SELECT 1 FROM ai_cache c WHERE c.digest=a.digest)",
+            (time.time() - 86400,),
+        ).fetchone()[0]
         info["providers"] = []
         if has_providers(db):
             info["providers"] = [
