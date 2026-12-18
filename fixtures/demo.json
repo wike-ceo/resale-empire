@@ -1,0 +1,139 @@
+[
+  {
+    "category": "Consolas",
+    "external_id": "demo-0",
+    "title": "Consola portátil 128 GB",
+    "price": 12000,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "disponible",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [
+      {
+        "amount": 21000,
+        "days": 7,
+        "sale_id": "s0-0",
+        "verified": true
+      },
+      {
+        "amount": 22000,
+        "days": 8,
+        "sale_id": "s0-1",
+        "verified": true
+      },
+      {
+        "amount": 21500,
+        "days": 9,
+        "sale_id": "s0-2",
+        "verified": true
+      }
+    ],
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "Videojuegos",
+    "external_id": "demo-1",
+    "title": "Juego de aventuras",
+    "price": 2200,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "reservado",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [],
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "Móviles",
+    "external_id": "demo-2",
+    "title": "Móvil con cristal roto",
+    "price": 8000,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "disponible",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [
+      {
+        "amount": 21000,
+        "days": 7,
+        "sale_id": "s2-0",
+        "verified": true
+      },
+      {
+        "amount": 22000,
+        "days": 8,
+        "sale_id": "s2-1",
+        "verified": true
+      },
+      {
+        "amount": 21500,
+        "days": 9,
+        "sale_id": "s2-2",
+        "verified": true
+      }
+    ],
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "Electrónica",
+    "external_id": "demo-3",
+    "title": "Monitor 27 pulgadas",
+    "price": 55000,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "disponible",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [],
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "Herramientas",
+    "external_id": "demo-4",
+    "title": "Taladro de batería",
+    "price": 6000,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "vendido confirmado",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [],
+    "sale_price": 5700,
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "LEGO",
+    "external_id": "demo-5",
+    "title": "Set de construcción",
+    "price": 5500,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "retirado",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [],
+    "origin": "sintético",
+    "price_confirmed": true
+  },
+  {
+    "category": "Instrumentos",
+    "external_id": "demo-6",
+    "title": "Guitarra eléctrica",
+    "price": 10000,
+    "description": "Datos sintéticos",
+    "currency": "EUR",
+    "state": "desconocido",
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-04T10:00:00Z",
+    "sales": [],
+    "origin": "sintético",
+    "price_confirmed": true
+  }
+]

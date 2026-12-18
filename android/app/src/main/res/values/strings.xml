@@ -1,0 +1,9 @@
+<resources>
+    <string-array name="destinations"><item>Inicio</item><item>Oportunidades</item><item>Operaciones</item><item>Inteligencia</item><item>Más</item></string-array>
+    <string-array name="compact_destinations"><item>Inicio</item><item>Ofertas</item><item>Operar</item><item>Análisis</item><item>Más</item></string-array>
+    <string name="brand">RESALE EMPIRE</string>
+    <string name="demo_banner">Demostración local</string>
+    <string name="empty">Sin datos para esta selección. Revisa los filtros o actualiza la conexión.</string>
+    <string name="back">Volver</string>
+    <string name="refresh">Actualizar</string>
+</resources>

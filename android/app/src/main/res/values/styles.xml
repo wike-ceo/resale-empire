@@ -1,0 +1,8 @@
+<resources>
+    <color name="ink">#0B1017</color>
+    <style name="Empire" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:colorAccent">#51E2B2</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

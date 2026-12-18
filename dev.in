@@ -1,0 +1,4 @@
+-r requirements.in
+ruff
+pip-audit
+playwright

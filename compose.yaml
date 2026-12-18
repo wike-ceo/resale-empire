@@ -1,0 +1,24 @@
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      RESALE_TOKEN: ${RESALE_TOKEN:?Define RESALE_TOKEN}
+      RESALE_FEED_TOKEN:
+      RESALE_EBAY_MODE: ${RESALE_EBAY_MODE:-off}
+      RESALE_EBAY_SANDBOX_ID:
+      RESALE_EBAY_SANDBOX_SECRET:
+      RESALE_EBAY_PRODUCTION_ID:
+      RESALE_EBAY_PRODUCTION_SECRET:
+      RESALE_OPENAI_KEY:
+      RESALE_TELEGRAM_ENABLED:
+      RESALE_CHAT_ID:
+      RESALE_BOT_TOKEN:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    volumes: ["empire:/app/data"]
+    tmpfs: ["/tmp:noexec,nosuid,size=16m"]
+volumes:
+  empire:
