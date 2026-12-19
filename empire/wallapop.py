@@ -214,7 +214,8 @@ def photos(images):
         urls = image.get("urls")
         urls = urls if isinstance(urls, dict) else {}
         for url in (urls.get("big"), urls.get("large"), urls.get("medium"), urls.get("small")):
-            if isinstance(url, str) and url.startswith("https://cdn.wallapop.com/"):
+            if isinstance(url, str):
+                url = url.split("?")[0]
                 with suppress(ValueError):
                     result.append(photo_url(url))
                     break
@@ -236,6 +237,20 @@ def timestamp(raw):
     return datetime.fromisoformat(raw)
 
 
+def taxonomy(row, job):
+    path = row.get("taxonomy")
+    path = path if isinstance(path, list) else []
+    names = [
+        x["name"] for x in path
+        if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"]
+    ]
+    ids = [
+        str(x["id"]) for x in path
+        if isinstance(x, dict) and str(x.get("id", "")).isdigit()
+    ]
+    return (names[-1] if names else (job.category or "")), ids
+
+
 def listing(row, job):
     ident = row["id"]
     if type(ident) not in (str, int) or not str(ident).strip():
@@ -246,10 +261,11 @@ def listing(row, job):
     if not isinstance(slug, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", slug):
         raise ValueError("enlace")
     created = timestamp(row["created_at"])
-    category = row.get("category_name") or job.category or "Sin clasificar"
-    category_id = row.get("category_id")
+    category, category_ids = taxonomy(row, job)
+    category = category or "Sin clasificar"
     city = row.get("location")
     city = city.get("city") if isinstance(city, dict) else None
+    photos_list = photos(row.get("images"))
     return Listing(
         platform="wallapop", external_id=f"wallapop_{ident}", feed="browse",
         origin="observado", state=state(row), price=amount, currency="EUR",
@@ -257,9 +273,10 @@ def listing(row, job):
         title=clean_text(row["title"], 150),
         description=clean_text(row.get("description") or "", 2000),
         category=clean_text(category, 80),
-        category_ids=[str(category_id)] if category_id is not None else [],
+        category_ids=category_ids[:32],
         location=clean_text(city, 80) if isinstance(city, str) and city else None,
-        photos=photos(row.get("images")), favorites=row.get("favorites"),
+        photos=photos_list, image_url=photos_list[0] if photos_list else None,
+        favorites=row.get("favorites"),
         created=created, updated=timestamp(row["modified_at"]) if row.get("modified_at") else created,
     )
 
