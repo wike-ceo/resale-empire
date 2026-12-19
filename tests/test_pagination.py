@@ -4,8 +4,8 @@ import unittest
 
 import httpx
 
-from empire import discovery
-from empire.domain import Search
+from empire import discovery, pagination
+from empire.domain import Search, Settings
 from empire.fleet import Fleet
 from empire.monitor import Monitor
 from empire.storage import Store
@@ -98,6 +98,36 @@ class Paging(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(p["capped"])
         self.assertEqual(p["unique_items"], 50)
         self.assertEqual(p["cursor"], 0)
+
+    def test_wallapop_walk_survives_reopen_until_page_fifty(self):
+        job = Search(query="consolas", platform="wallapop")
+        cfg = Settings(searches=[job])
+        self.assertEqual(
+            (cfg.browse_pages, cfg.browse_daily, cfg.browse_interval), (50, 1500, 120)
+        )
+        self.store.configure(cfg)
+        for offset in range(0, 2000, 40):
+            with self.store.connection() as db:
+                now = db.execute("SELECT unixepoch()").fetchone()[0]
+                self.assertEqual(pagination.resume(db, job, "query", cfg, now), offset)
+                page = {
+                    "offset": offset,
+                    "step": 40,
+                    "limit": 2000,
+                    "total": 0,
+                    "signature": "query",
+                    "more": True,
+                    "partial": True,
+                    "ids": [f"wallapop_{i}" for i in range(offset, offset + 40)],
+                }
+                pagination.record(db, job, page, {}, set())
+        with Store(self.store.path).connection() as db:
+            (progress,) = pagination.summary(db)
+            self.assertEqual(progress["unique_items"], 2000)
+            self.assertEqual(progress["last_page"], 50)
+            self.assertIsNone(progress["sample_fraction"])
+            self.assertTrue(progress["capped"])
+            self.assertEqual(pagination.resume(db, job, "query", cfg, now), 0)
 
     def test_priority_and_aging(self):
         old = Search(query="old", interval=60)

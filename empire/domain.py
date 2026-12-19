@@ -208,7 +208,7 @@ class Settings(Model):
     commission_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
     depreciation_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
     hurdle_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] = 0
-    browse_pages: Annotated[int, Field(strict=True, ge=1, le=200)] = 4
+    browse_pages: Annotated[int, Field(strict=True, ge=1, le=200)] = 50
     searches: list[Search] = Field(default_factory=list, max_length=40)
     category_limits: dict[Label, CategoryLimit] = Field(
         default_factory=dict, max_length=40
@@ -216,7 +216,7 @@ class Settings(Model):
     discovery: bool = Field(default=True, strict=True)
     exploration: Weight = 20
     candidates: Annotated[int, Field(strict=True, ge=1, le=20)] = 6
-    browse_daily: Annotated[int, Field(strict=True, ge=1, le=5000)] = 1000
+    browse_daily: Annotated[int, Field(strict=True, ge=1, le=5000)] = 1500
     browse_interval: Annotated[int, Field(strict=True, ge=20, le=86400)] = 120
     ai: Literal["rules", "openai", "providers"] = "rules"
     ai_photos: bool = Field(default=False, strict=True)
