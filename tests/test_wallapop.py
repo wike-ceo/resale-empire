@@ -66,7 +66,8 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         rows = [row(),row(),row(2,price={"currency":"USD","amount":45}),
                 row(3,price={"currency":"EUR","amount":0}),row(4,web_slug="../bad"),
                 row(5,price={"currency":"EUR","amount":1})]
-        self.source.capture = AsyncMock(return_value={"search_objects":rows})
+        self.source.capture = AsyncMock(return_value={
+            "data": {"section": {"items": rows}}, "meta": {}})
         items, page = await self.source.page(self.job,self.cfg,50000,0)
         self.assertEqual([x.price for x in items],[12010])
         self.assertTrue(page["partial"])
@@ -74,15 +75,17 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(items[0].price_confirmed)
 
     async def test_resume_and_dedup(self):
-        self.source.capture = AsyncMock(return_value=dict(
-            search_objects=[row(i) for i in range(40)], start=0, next_page=True))
+        self.source.capture = AsyncMock(return_value={
+            "data": {"section": {"items": [row(i) for i in range(40)]}},
+            "meta": {"next_page": "tok"}})
         monitor = Monitor(self.store,self.fleet)
         await monitor.scan()
         self.assertEqual(monitor.count,40,monitor.error)
         with self.store.connection() as db:
             db.execute("UPDATE browse_calls SET stamp=stamp-1000")
         other = sources.configured(self.env,None,Store(self.path))
-        other.browse.capture = AsyncMock(return_value=dict(search_objects=[row(1)], start=40))
+        other.browse.capture = AsyncMock(return_value={
+            "data": {"section": {"items": [row(1)]}}, "meta": {}})
         snapshot = await other.fetch()
         self.assertEqual(snapshot.page["offset"],40)
         other.store.ingest(snapshot)
@@ -99,9 +102,11 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(other.schedule()[2])
 
     async def test_missing_cursor(self):
-        self.source.capture = AsyncMock(return_value=dict(search_objects=[row()],next_page="opaque"))
+        self.source.capture = AsyncMock(return_value={
+            "data": {"section": {"items": [row()]}}, "meta": {"next_page": "opaque"}})
         _,page = await self.source.page(self.job,self.cfg,50000,0)
         self.assertFalse(page["more"])
+        self.source.capture = AsyncMock(return_value={"data": {}})
         with self.assertRaises(Unavailable):
             await self.source.page(self.job,self.cfg,50000,40)
 

@@ -141,6 +141,8 @@ def label(title):
     text = title.lower()
     if any(mark in text for mark in CHALLENGE):
         return "reto"
+    if "could not be satisfied" in text or "azure" in text:
+        return "azure"
     if "cloudflare" in text or "access denied" in text or "attention required" in text:
         return "cf"
     return "otro"
@@ -211,7 +213,7 @@ def photos(images):
             continue
         urls = image.get("urls")
         urls = urls if isinstance(urls, dict) else {}
-        for url in (urls.get("large"), urls.get("medium"), urls.get("small"), image.get("url")):
+        for url in (urls.get("big"), urls.get("large"), urls.get("medium"), urls.get("small")):
             if isinstance(url, str) and url.startswith("https://cdn.wallapop.com/"):
                 with suppress(ValueError):
                     result.append(photo_url(url))
@@ -285,11 +287,11 @@ class Browse:
         params = self.parameters(job, cfg, cash)
         data = await self.capture("https://es.wallapop.com/app/search?" +
                                   urlencode(params | {"start": offset}))
-        rows = data.get("search_objects") if isinstance(data, dict) else None
+        body = data.get("data") if isinstance(data, dict) else None
+        body = body.get("section") if isinstance(body, dict) else None
+        rows = body.get("items") if isinstance(body, dict) else None
         if not isinstance(rows, list) or len(rows) > 500:
             raise Unavailable("formato de resultados desconocido", 300)
-        if offset and data.get("start") != offset:
-            raise Unavailable("avance de página sin confirmar", 300)
         low, high = window(job, cfg, cash)
         valid = rejected = 0
         items = {}
@@ -306,13 +308,13 @@ class Browse:
                     items[item.external_id] = item
         if rows and not valid:
             raise Unavailable("ningún anuncio válido", 300)
-        # Never guess an opaque cursor or assume the provider honored start.
-        more = bool(data.get("next_page")) and len(rows) == 40 and data.get("start") == offset
-        total = data.get("total_count")
+        meta = data.get("meta") if isinstance(data, dict) else None
+        meta = meta if isinstance(meta, dict) else {}
+        # Opaque next_page token; the provider no longer echoes start or total.
+        more = bool(meta.get("next_page")) and len(rows) == 40
         return list(items.values()), dict(
             offset=offset, step=40, ids=list(items), more=more, rejected=rejected,
-            signature=self.signature(job, cfg, cash), partial=True,
-            total=total if type(total) is int and 0 <= total < 2**63 else 0,
+            signature=self.signature(job, cfg, cash), partial=True, total=0,
             limit=cfg.browse_pages * 40,
         )
 
@@ -369,8 +371,7 @@ class Browse:
             )
             if channel:
                 options["channel"] = channel
-            if headless:
-                options["headless"] = True
+                options["headless"] = bool(headless)
                 options["user_agent"] = CHROME_UA
             try:
                 self.context = await self.driver.chromium.launch_persistent_context(
@@ -417,12 +418,22 @@ class Browse:
 
 
     async def warm(self, budget=30000):
-        if self.tab is None or await self.has_clearance():
-            return True
-        with suppress(Exception):
-            await self.tab.goto(HOME, wait_until="domcontentloaded", timeout=budget)
-            return await wait_challenge(self.tab, budget)
-        return False
+        if self.tab is None:
+            return "sin pestaña"
+        if await self.has_clearance():
+            return None
+        try:
+            document = await self.tab.goto(HOME, wait_until="domcontentloaded", timeout=budget)
+        except Exception as exc:
+            return "navegacion: " + type(exc).__name__
+        status = getattr(document, "status", None)
+        if status in (403, 503):
+            if not await wait_challenge(self.tab):
+                return f"HTTP {status} · {label(await self.tab.title())}"
+            return None
+        if isinstance(status, int) and status >= 400:
+            return f"HTTP {status} · {label(await self.tab.title())}"
+        return None
 
     async def capture(self, url):
         try:
@@ -433,27 +444,25 @@ class Browse:
         async with self.lock:
             started = monotonic()
             ready = None
+            warm = None
             cold = self.tab is None
             try:
                 await self.ensure_page()
-                if cold and not await self.warm():
-                    raise Unavailable("calentamiento fallido", 300)
+                if cold:
+                    warm = await self.warm()
                 ready = monotonic()
-                data = await read_search(self.tab, url)
-                if self.rung:
-                    self._save(0)
-                    self.rung = 0
-                return data
+                return await read_search(self.tab, url)
             except Unavailable as exc:
                 end = monotonic()
                 launch = round(1000 * ((ready or end) - started)) if cold else 0
                 timing = f"arranque {launch} ms" if cold else "navegador reutilizado"
                 if ready is not None:
                     timing += f" · consulta {round(1000 * (end - ready))} ms"
+                note = f" · calentamiento: {warm}" if warm else ""
                 await self.close_page()
                 if self.context is None:
                     await self.close_resources()
-                raise Unavailable(f"{exc.reason} · {timing}", exc.wait) from None
+                raise Unavailable(f"{exc.reason}{note} · {timing}", exc.wait) from None
             except (Exception, asyncio.CancelledError):
                 await self.close_page()
                 if self.context is None:
@@ -464,8 +473,9 @@ class Browse:
 async def restrict(route):
     u = urlsplit(route.request.url)
     if (u.scheme == "https" and u.hostname in {
+        "web-static.wallapop.com",
         "wallapop.com", "www.wallapop.com", "es.wallapop.com",
-        "api.wallapop.com", "cdn.wallapop.com", "challenges.cloudflare.com", "static.cloudflareinsights.com",
+        "api.wallapop.com", "cdn.wallapop.com", "feature-flag.wallapop.com", "challenges.cloudflare.com", "static.cloudflareinsights.com",
     } and u.port in (None, 443) and route.request.method in ("GET", "OPTIONS", "POST")
             and route.request.resource_type not in {"image", "media"}):
         await route.continue_()
@@ -506,7 +516,7 @@ async def _search(tab, url):
     def matches(response):
         u = urlsplit(response.url)
         return (u.scheme == "https" and u.netloc == "api.wallapop.com"
-                and u.path == "/api/v3/search" and response.request.method == "GET")
+                and u.path == "/api/v3/search/section" and response.request.method == "GET")
 
     async with tab.expect_response(matches, timeout=20000) as event:
         document = await tab.goto(url, wait_until="commit", timeout=15000)

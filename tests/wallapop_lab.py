@@ -30,7 +30,7 @@ def handler(case):
         elif "api.wallapop.com" in url:
             await route.fulfill(
                 status=int(code) if stage == "busqueda" else 200,
-                json={"search_objects": []},
+                json={"data": {"section": {"items": []}}, "meta": {}},
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         else:
@@ -50,7 +50,7 @@ async def offline():
             print("OK", case, round(1000 * (monotonic() - began)), "ms", exc.reason)
         else:
             assert case == "reto", case
-            assert data == {"search_objects": []}, data
+            assert data["data"]["section"]["items"] == [], data
             print("OK", case, round(1000 * (monotonic() - began)), "ms resuelto")
         finally:
             await source.aclose()
@@ -63,7 +63,7 @@ async def live():
     try:
         data = await source.capture(
             "https://es.wallapop.com/app/search?order_by=newest&keywords=consola")
-        print("vivo OK", len(data.get("search_objects", [])), "anuncios",
+        print("vivo OK", len(data["data"]["section"]["items"]), "anuncios",
               round(1000 * (monotonic() - began)), "ms")
     except Unavailable as exc:
         print("vivo FALLO", round(1000 * (monotonic() - began)), "ms", exc.reason)
