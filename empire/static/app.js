@@ -188,7 +188,10 @@ async function api(path, method = "GET", data = null, signal = null) {
     logout();
     el("notice").textContent = "Token inválido. Vuelve a entrar.";
   }
-  if (!result.ok) throw new Error("Solicitud rechazada");
+  if (!result.ok) {
+    const detail = result.status === 422 ? (await result.json().catch(() => null))?.error : "";
+    throw new Error("HTTP " + result.status + (detail ? " · " + detail : ""));
+  }
   if (path === "events") return result;
   const body = await result.json();
   if (active !== session) throw new DOMException("Cancelado", "AbortError");
@@ -196,8 +199,8 @@ async function api(path, method = "GET", data = null, signal = null) {
 }
 
 function report(error) {
-  if (error.name !== "AbortError" && session)
-    el("notice").textContent = "No se pudo completar la operación. Revisa el monitor y vuelve a intentarlo.";
+  if (error.name !== "AbortError")
+    el("notice").textContent = "Fallo: " + (error.message || error.name);
 }
 
 async function historyFor(id, page = 1, salePage = 1) {

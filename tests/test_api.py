@@ -82,6 +82,8 @@ class API(unittest.IsolatedAsyncioTestCase):
             result = await self.client.put("/api/settings", json=payload)
             self.assertEqual(result.status_code, 422)
             self.assertNotIn(self.token, result.text)
+            self.assertIn("loc", result.json()["error"])
+            self.assertLessEqual(len(result.json()["error"]), 400)
         self.assertEqual(
             (await self.client.put("/api/settings", content="x" * 70000)).status_code,
             413,

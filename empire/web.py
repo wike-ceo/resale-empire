@@ -232,7 +232,15 @@ def create_app():
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
-        return problem(422)
+        # Pydantic also returns the original input and exception context.
+        # Unknown field names may themselves contain private data.
+        details = []
+        for err in exc.errors():
+            loc = err["loc"][:-1] if err["type"] == "extra_forbidden" else err["loc"]
+            details.append({"loc": loc, "type": err["type"], "msg": err["msg"]})
+        return JSONResponse(
+            {"error": str(details)[:400]}, status_code=422, headers=HEADERS
+        )
 
     @app.get("/")
     def index():
