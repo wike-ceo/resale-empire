@@ -1,13 +1,19 @@
 """Verify pagination on simulated tabs without opening a browser."""
 
 import asyncio
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from empire import wallapop
+from empire import pagination, wallapop
 from empire.domain import Search, Settings
 from empire.ebay import Unavailable
+from empire.fleet import Fleet
+from empire.monitor import Monitor
+from empire.storage import Store
 from tests.test_wallapop import row
 
 
@@ -66,6 +72,7 @@ class SearchPaging(unittest.IsolatedAsyncioTestCase):
         response(self.a, 80)
         _, third = await self.fetch(self.one, 80)
         self.assertEqual(third["offset"], 80)
+        self.assertEqual(len(set(third["ids"]) - set(first["ids"] + second["ids"])), 40)
         self.a.keyboard.press.assert_awaited_once_with("End")
         self.a.get_by_text.return_value.first.click.assert_awaited_once()
         response(self.a, 120, 403)
@@ -77,6 +84,51 @@ class SearchPaging(unittest.IsolatedAsyncioTestCase):
         self.browse.context.close.assert_not_awaited()
         await self.browse.aclose()
         self.assertFalse(self.browse.search_tabs)
+
+    async def test_service_restart_reopens_each_search_at_its_first_page(self):
+        directory = self.enterContext(
+            tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        )
+        path = Path(directory) / "restart.db"
+        store = Store(path)
+        store.configure(self.settings)
+        monitor = Monitor(store, Fleet(store, {}, self.browse))
+        for job, browser_tab in [(self.one, self.a), (self.two, self.b)]:
+            for offset in (0, 40):
+                response(browser_tab, offset)
+                _, result = await self.fetch(job, offset)
+                with store.connection() as db:
+                    pagination.record(db, job, result, {}, set())
+        await monitor.stop(shutdown=True)
+        self.assertFalse(self.browse.search_tabs)
+
+        reopened = Store(path)
+        cfg = reopened.current()
+        fresh = wallapop.Browse()
+        a, b = tab(), tab()
+        fresh.context = SimpleNamespace(
+            pages=[a], new_page=AsyncMock(return_value=b), close=AsyncMock()
+        )
+        fresh.warm = AsyncMock(return_value=None)
+        restarted = Monitor(reopened, Fleet(reopened, {}, fresh))
+        for job, browser_tab in [(self.one, a), (self.two, b)]:
+            signature = fresh.signature(job, cfg, 50000)
+            with reopened.connection() as db:
+                saved = pagination.resume(db, job, signature, cfg, time.time())
+            self.assertEqual(saved, 80)
+            response(browser_tab, 0)
+            items, page = await fresh.page(job, cfg, 50000, saved)
+            self.assertEqual((len(items), page["offset"]), (40, 0))
+            browser_tab.goto.assert_awaited_once()
+            self.assertIn("keywords=" + job.term, browser_tab.goto.call_args.args[0])
+            browser_tab.keyboard.press.assert_not_awaited()
+            browser_tab.get_by_text.return_value.first.click.assert_not_awaited()
+            with reopened.connection() as db:
+                pagination.record(db, job, page, {}, set())
+                self.assertEqual(
+                    pagination.resume(db, job, signature, cfg, time.time()), 40
+                )
+        await restarted.stop(shutdown=True)
 
     async def test_missing_tab_does_not_mislabel_the_first_page(self):
         response(self.a, 0)
