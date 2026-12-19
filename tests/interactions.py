@@ -30,8 +30,11 @@ def exercise(browser, url, token, store):
     goto(page, "opportunities")
     expect(page.locator("#filterForm")).to_be_hidden()
     categories = page.locator("#categorySelect")
-    expect(categories.locator("optgroup")).to_have_count(17)
+    expect(categories.locator("optgroup")).to_have_count(18)
     assert categories.locator("optgroup option").count() >= 333
+    extra = categories.locator('optgroup[label="Otras categorías observadas"]')
+    expect(extra).to_contain_text("Sin clasificar")
+    expect(extra).to_contain_text("Audio")
     categories.select_option("Sin clasificar")
     expect(page.locator("#cards")).to_contain_text("Sin coincidencias")
     categories.select_option("")

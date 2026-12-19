@@ -28,7 +28,9 @@ from tests.test_fleet import result
 
 class Panel(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        self.home = Path(
+            self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
+        )
         self.store = Store(self.home / "book.db")
         self.rows = Fixtures(DEMO)._read()
         self.store.ingest(self.rows)
@@ -204,6 +206,15 @@ class Panel(unittest.TestCase):
             self.assertEqual(len(events), int(not read))
             self.assertEqual(self.store.dashboard()["queue"], first["queue"])
 
+    def test_category_choices_are_independent_of_the_current_page(self):
+        result = self.store.dashboard(
+            size=1, filters=panel.Filters(term="not-in-fixtures")
+        )
+        self.assertEqual(result["rows"], [])
+        self.assertEqual(
+            result["listing_categories"], sorted({item.category for item in self.rows})
+        )
+
     def test_search_before_pagination(self):
         row = self.rows[-1]
         self.store.favorite(Favorite(item=row.external_id, enabled=True))
@@ -298,7 +309,9 @@ class Panel(unittest.TestCase):
 
 class PanelHTTP(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        root = Path(
+            self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
+        )
         self.token, self.feed = secrets.token_urlsafe(34), secrets.token_urlsafe(34)
         self.enterContext(
             patch.dict(

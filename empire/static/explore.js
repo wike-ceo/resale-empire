@@ -39,12 +39,13 @@ const categorySeen = new Set(["Sin clasificar"]);
 let categoryGroups = [];
 function fillCategories() {
   const current = categorySelect.value;
-  const extra = [...categorySeen].filter((c) => !categoryIds.has(c));
-  categorySelect.replaceChildren(
-    new Option("Todas las categorías", ""),
-    ...categoryGroups,
-    ...extra.sort((a, b) => a.localeCompare(b, "es")).map((c) => new Option(c, c)),
-  );
+  const observed = document.createElement("optgroup");
+  observed.label = "Otras categorías observadas";
+  for (const label of [...categorySeen].sort((a, b) => a.localeCompare(b, "es"))) {
+    if (!categoryIds.has(label)) observed.append(new Option(label, label));
+  }
+  categorySelect.replaceChildren(new Option("Todas las categorías", ""), ...categoryGroups);
+  if (observed.childElementCount) categorySelect.append(observed);
   categorySelect.value = current;
 }
 async function loadCategories() {
@@ -61,7 +62,7 @@ async function loadCategories() {
     }
     const label = names.slice(-2).join(" · ");
     categoryIds.set(label, id);
-    groups.get(parent).append(new Option(names.length === 1 ? parent : label, label));
+    groups.get(parent).append(new Option(label, label));
   }
   categoryGroups = [...groups.values()];
   fillCategories();
@@ -230,7 +231,9 @@ function offerCard({ item: i, value: v }) {
 function renderOffers(data) {
   const root = el("cards");
   const seenBefore = categorySeen.size;
-  for (const { item: i } of data.rows) if (i.category && !categoryIds.has(i.category)) categorySeen.add(i.category);
+  for (const label of data.listing_categories || []) {
+    if (!categoryIds.has(label)) categorySeen.add(label);
+  }
   if (categorySeen.size !== seenBefore) fillCategories();
   root.className = layout;
   for (const b of el("layout").children) b.setAttribute("aria-pressed", b.dataset.mode === layout);
