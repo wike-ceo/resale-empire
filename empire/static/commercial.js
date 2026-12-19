@@ -4,7 +4,7 @@ const dispositions = { discard: "Descartar", accept: "Aceptar", reopen: "Reabrir
 function resetCommercial() {
   pendingReason = null;
   el("reasonDialog").close();
-  for (const id of ["reasonForm", "capitalForm", "replayForm"]) el(id).reset();
+  for (const id of ["reasonForm", "capitalForm"]) el(id).reset();
   for (const id of [
     "results",
     "models",
@@ -12,7 +12,6 @@ function resetCommercial() {
     "reasonTitle",
     "reasonError",
     "scenarios",
-    "replayResult",
   ])
     el(id).replaceChildren();
 }
@@ -366,55 +365,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } catch {
       if (session) target.textContent = "No se pudo completar la comparación.";
-    }
-  };
-  el("replayForm").onsubmit = async (event) => {
-    event.preventDefault();
-    const target = el("replayResult"),
-      file = el("replayFile").files[0],
-      active = session;
-    try {
-      if (file.size > 65536) throw new Error();
-      const input = JSON.parse(await file.text());
-      if (active !== session) return;
-      const data = await api("simulate", "POST", input);
-      target.replaceChildren(node("h3", "Simulación · " + data.origin + " · " + data.trace));
-      for (const r of data.results) {
-        target.append(
-          node(
-            "strong",
-            (r.diversify ? "Diversificar" : "Sin límite por categoría") +
-              " · " +
-              (r.reinvest ? "Reinvertir" : "Conservar ganancias"),
-          ),
-          node(
-            "p",
-            [
-              r.buys + " compras",
-              r.sold + " ventas",
-              r.unfilled + " pendientes",
-              "Caja " + money(r.cash),
-              "Inmovilizado " + money(r.locked),
-              "Resultado " + money(r.realized),
-              "Pérdidas " + money(r.losses),
-              "Gastos " + money(r.fees),
-              "Reparación " + money(r.repairs),
-              "Déficit máximo " + money(r.deficit),
-            ].join(" · "),
-          ),
-          graph(
-            r.curve.map((c) => c.cash),
-            "Caja virtual",
-          ),
-        );
-        for (const [id, s] of Object.entries(r.stock))
-          target.append(
-            node("small", id + " · Coste " + money(s.cost) + " · Última referencia " + money(s.mark)),
-          );
-      }
-    } catch {
-      if (active === session)
-        target.textContent = "Histórico incompatible. Revisa tamaño, importes y secuencia de eventos.";
     }
   };
 });

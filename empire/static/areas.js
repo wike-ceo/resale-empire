@@ -531,185 +531,7 @@ function renderLearning({ performance: p }) {
       fmt,
     );
   }
-  if (!el("lab").childNodes.length) loadLab();
 }
-let labRequest = 0;
-async function loadLab() {
-  const id = ++labRequest,
-    root = el("lab");
-  root.textContent = "Consultando declaraciones…";
-  try {
-    const r = await api("performance?data_scope=" + el("scope").value);
-    if (id !== labRequest) return;
-    const { counts: c, brier_30: b, profit_error: p } = r.prediction_errors;
-    root.replaceChildren(
-      node("p", c.detected + " detecciones · " + c.closed_sales + " ventas · " + c.unsold + " sin venta"),
-      node(
-        "small",
-        "Brier a 30 días (menor es mejor) · " +
-          (b ?? "Sin datos") +
-          " · Error absoluto medio " +
-          money(p?.mae) +
-          " · Sesgo " +
-          money(p?.bias),
-      ),
-      node("small", r.models.versions_count + " versiones de laboratorio"),
-    );
-    for (const [key, name] of [
-      ["drift", "Deriva"],
-      ["degradation", "Degradación"],
-      ["selection_bias", "Selección"],
-    ]) {
-      const check = r.models.diagnostics[key];
-      root.append(ui("small", check.detected ? "warning" : "", name + " · " + check.reason));
-    }
-  } catch (e) {
-    if (session && id === labRequest) root.textContent = "No se pudo consultar este origen.";
-  }
-}
-el("scope").onchange = loadLab;
-const experiment = el("hypothesis"),
-  chance = { min: 0, max: 100, step: 0.01 };
-formFields(experiment.querySelector("div"), [
-  ["virtual_capital", "Caja virtual (€)", "number", { ...positive, min: 0.01, value: 1000, required: true }],
-  ["reserve", "Reserva (€)", "number", { ...positive, value: 200, required: true }],
-  ["seed", "Semilla", "text", { maxLength: 40, value: "local", required: true }],
-  [
-    "strategy",
-    "Estrategia",
-    [
-      ["all", "Comparar todas"],
-      ["equilibrada", "Equilibrada"],
-      ["conservadora", "Conservadora"],
-      ["rotacion_rapida", "Rotación rápida"],
-      ["solo_efectivo", "Conservar caja"],
-    ],
-  ],
-  [
-    "max_category_share",
-    "Máximo por categoría (%)",
-    "number",
-    { ...chance, min: 1, value: 50, required: true },
-  ],
-  ["start", "Desde (UTC)", "date"],
-  ["end", "Corte (UTC)", "date"],
-  ["repair_cost", "Reparación (€)", "number", positive],
-  ["commission_bps", "Comisión (%)", "number", { ...chance, max: 50 }],
-  ["fill_probability", "Ejecución (%)", "number", chance],
-  ["sale_probability", "Venta (%)", "number", chance],
-  ["market_shift_mult", "Factor de mercado", "number", { min: 0.3, max: 2, step: 0.01 }],
-]);
-experiment
-  .querySelector("div")
-  .after(
-    node(
-      "small",
-      "Los campos opcionales vacíos conservan los supuestos del archivo o los valores del simulador.",
-    ),
-  );
-experiment.onsubmit = async (e) => {
-  e.preventDefault();
-  const root = el("simResult"),
-    owner = session,
-    file = el("hypFile").files[0];
-  const vals = formValues(experiment),
-    config = {
-      virtual_capital: Math.round(vals.virtual_capital * 100),
-      reserve: Math.round(vals.reserve * 100),
-      seed: vals.seed,
-      max_category_share: vals.max_category_share / 100,
-    };
-  if (vals.strategy !== "all") config.strategy = vals.strategy;
-  const overrides = {};
-  for (const [k, mul] of Object.entries({
-    commission_bps: 100,
-    repair_cost: 100,
-    fill_probability: 0.01,
-    sale_probability: 0.01,
-    market_shift_mult: 1,
-  })) {
-    if (k in vals) overrides[k] = mul === 100 ? Math.round(vals[k] * mul) : vals[k] * mul;
-  }
-  try {
-    if (!file || file.size > 65536 || vals.start > vals.end || config.reserve > config.virtual_capital)
-      throw new Error();
-    const raw = JSON.parse(await file.text());
-    if (session !== owner) return;
-    const events = (raw.events || raw)
-      .filter((r) => !vals.start || Date.parse(r.available_at) >= Date.parse(vals.start))
-      .map((r) => ({ ...r, ...overrides }));
-    const result = await api("simulate", "POST", {
-      events,
-      config,
-      compare: !config.strategy,
-      as_of: vals.end ? vals.end + "T23:59:59.999999Z" : null,
-    });
-    const rows = config.strategy ? [result] : Object.values(result);
-    root.replaceChildren(
-      node("h3", "Resultado simulado"),
-      table(
-        [
-          "Estrategia",
-          "Caja final",
-          "Beneficio",
-          "ROI",
-          "Inmovilizado",
-          "Sin vender",
-          "Caída máxima",
-          "Comisión",
-          "Reparaciones",
-        ],
-        rows.map((r) => [
-          r.strategy.replaceAll("_", " "),
-          money(r.virtual_cash_final),
-          money(r.realized_profit),
-          percent(r.realized_roi),
-          money(r.immobilized_capital),
-          r.open_unsold_positions,
-          money(r.max_drawdown),
-          money(r.total_commissions),
-          money(r.total_repairs),
-        ]),
-        "Hipótesis",
-      ),
-    );
-    for (const r of rows) {
-      const log = node("details", "");
-      log.append(
-        node("summary", r.strategy.replaceAll("_", " ") + " · " + r.closed_trades + " cierres simulados"),
-        table(
-          ["Unidad", "Compra", "Salida", "Resultado", "Días"],
-          r.trades.map((t) => [t.event_id, money(t.buy_cost), money(t.resale), money(t.profit), t.days]),
-          "Cierres virtuales",
-        ),
-      );
-      root.append(log);
-      if (r.curve.length > 1) {
-        const chart = ui("div", "chart");
-        log.append(node("h3", "Evolución de la caja virtual"), chart);
-        log.ontoggle = () => {
-          if (log.open)
-            plot(
-              chart,
-              r.curve.map((v) => ({ ...v, day: v.stamp.slice(0, 10) })),
-              "cash",
-            );
-        };
-      }
-      if (r.open_unsold_positions)
-        log.append(
-          table(
-            ["En inventario", "Categoría", "Coste"],
-            Object.entries(r.stock).map(([id, t]) => [id, t.category, money(t.cost)]),
-            "Existencias simuladas",
-          ),
-        );
-    }
-  } catch (e) {
-    if (session === owner)
-      root.textContent = "Revisa el JSON, los importes, el periodo y el máximo de 64 KiB.";
-  }
-};
 function configureAt(id) {
   el("edit").click();
   const target = id === "capital" ? el("fields").querySelector("[name=reserve]") : el(id);
@@ -740,12 +562,11 @@ function resetPanel() {
   statementCache = null;
   ledgerQuery = null;
   ledgerPage = 1;
-  ++labRequest;
   ++chartRequest;
   ++ledgerRequest;
   ++inboxRequest;
   document.querySelectorAll("dialog").forEach((d) => d.close());
-  for (const id of ["hypothesis", "inboxFilter", "customRange", "ledgerFilter", "filterForm"]) el(id).reset();
+  for (const id of ["inboxFilter", "customRange", "ledgerFilter", "filterForm"]) el(id).reset();
   for (const id of [
     "kpis",
     "chart",
@@ -761,8 +582,6 @@ function resetPanel() {
     "ledgerResult",
     "ledgerPager",
     "learningPlot",
-    "lab",
-    "simResult",
     "runtime",
     "disk",
     "detailBody",

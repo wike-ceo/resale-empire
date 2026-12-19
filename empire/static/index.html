@@ -306,45 +306,6 @@
             <div id="models"></div>
             <p id="modelStatus" role="status"></p>
           </section>
-          <section class="panel">
-            <h2>Laboratorio de declaraciones</h2>
-            <p>Resultados importados sin efecto en el libro ni en las recomendaciones personales.</p>
-            <select id="scope" aria-label="Origen de declaraciones">
-              <option value="simulation">Simulación</option>
-              <option value="sandbox">Sandbox</option>
-              <option value="external">Externo</option>
-              <option value="personal">Personal declarado</option>
-            </select>
-            <div id="lab"></div>
-          </section>
-        </section>
-        <section id="simulation" class="view" hidden>
-          <section id="simulator" class="panel">
-            <span class="chip">Simulación · Solo capital virtual</span>
-            <h2>Comparar estrategias</h2>
-            <p>
-              Carga un archivo JSON de hipótesis con eventos SimEvent o un histórico Replay. Solo se simulan
-              las operaciones del archivo.
-            </p>
-            <form id="hypothesis">
-              <label>Archivo de hipótesis<input type="file" id="hypFile" accept=".json" required /></label>
-              <div class="formGrid"></div>
-              <button class="primary">Ejecutar simulación</button>
-            </form>
-            <div id="simResult" role="status"></div>
-          </section>
-          <section class="panel">
-            <h3>Reproducción cronológica</h3>
-            <p>
-              Archivo JSON de eventos según IMPORTS.md. Importes del archivo en céntimos. Para más de 64 KiB
-              utiliza la herramienta local.
-            </p>
-            <form id="replayForm">
-              <label>Histórico local<input type="file" id="replayFile" accept=".json" required /></label>
-              <button>Simular estrategias</button>
-            </form>
-            <div id="replayResult" role="status"></div>
-          </section>
         </section>
         <section id="system" class="view" hidden>
           <div class="panel">

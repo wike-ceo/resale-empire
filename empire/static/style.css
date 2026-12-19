@@ -1086,13 +1086,6 @@ dd {
   margin-top: 24px;
   font-size: 1.19rem;
 }
-#simulator .chip {
-  margin-bottom: 16px;
-  background: var(--soft);
-  color: var(--accent);
-}
-#simulator form > button,
-#replayForm button,
 .panel > form,
 .panel > .controls,
 #settingsLinks {
