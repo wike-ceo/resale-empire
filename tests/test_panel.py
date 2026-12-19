@@ -354,6 +354,20 @@ class PanelHTTP(unittest.IsolatedAsyncioTestCase):
             422,
         )
 
+    async def test_public_category_tree(self):
+        result = await self.client.get("/categories.json")
+        self.assertEqual(result.status_code, 200)
+        tree = result.json()
+        paths = {node["path"] for node in tree}
+        self.assertEqual(len(paths), len(tree))
+        self.assertGreater(len(tree), 300)
+        self.assertIn("Coleccionismo", paths)
+        self.assertTrue(any(path.count(" · ") >= 2 for path in paths))
+        for node in tree:
+            self.assertTrue(node["id"].isdigit())
+            if " · " in node["path"]:
+                self.assertIn(node["path"].rsplit(" · ", 1)[0], paths)
+
     async def test_assets_and_csp(self):
         for js in ("areas", "reports", "shell", "explore"):
             r = await self.client.get(f"/{js}.js")

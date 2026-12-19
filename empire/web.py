@@ -53,6 +53,7 @@ PUBLIC = {
     "/commercial.js",
     "/performance.js",
     "/style.css",
+    "/categories.json",
     "/health",
 }
 HEADERS = {
@@ -245,6 +246,10 @@ def create_app():
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/categories.json")
+    def categories():
+        return FileResponse(STATIC / "categories.json", media_type="application/json")
 
     @app.get("/app.js")
     def script():

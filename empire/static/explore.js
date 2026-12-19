@@ -4,7 +4,7 @@ const any = [["", "Todos"]],
 const choices = (...values) => [...any, ...values];
 formFields(el("criteria"), [
   ["platform", "Plataforma", choices("wallapop", "ebay", "demo")],
-  ["category", "Categoría", "text", { maxLength: 80 }],
+  ["category", "Categoría", [["", "Todas las categorías"]], { id: "categorySelect" }],
   ["condition", "Estado del producto", "text", { maxLength: 80 }],
   ["location", "Ubicación", "text", { maxLength: 80 }],
   ["minimum", "Precio mínimo (€)", "number", positive],
@@ -34,6 +34,41 @@ function browserFilters() {
   return filters;
 }
 const filterForm = el("filterForm");
+const categorySelect = el("categorySelect");
+const categoryIds = new Map();
+const categorySeen = new Set(["Sin clasificar"]);
+let categoryGroups = [];
+function fillCategories() {
+  const current = categorySelect.value;
+  const extra = [...categorySeen].filter((c) => !categoryIds.has(c));
+  categorySelect.replaceChildren(
+    new Option("Todas las categorías", ""),
+    ...categoryGroups,
+    ...extra.sort((a, b) => a.localeCompare(b, "es")).map((c) => new Option(c, c)),
+  );
+  categorySelect.value = current;
+}
+async function loadCategories() {
+  const response = await fetch("/categories.json");
+  if (!response.ok) throw new Error("Categorías · HTTP " + response.status);
+  const groups = new Map();
+  for (const { id, path } of await response.json()) {
+    const names = path.split(" · ");
+    const parent = names[0];
+    if (!groups.has(parent)) {
+      const group = document.createElement("optgroup");
+      group.label = parent;
+      groups.set(parent, group);
+    }
+    const label = names.slice(-2).join(" · ");
+    categoryIds.set(label, id);
+    groups.get(parent).append(new Option(names.length === 1 ? parent : path, label));
+  }
+  categoryGroups = [...groups.values()];
+  fillCategories();
+}
+fillCategories();
+loadCategories().catch(report);
 function search() {
   clearTimeout(searchTimer);
   if (!filterForm.checkValidity()) {
@@ -43,6 +78,7 @@ function search() {
     return;
   }
   const values = formValues(filterForm);
+  if (categoryIds.has(values.category)) values.category_id = categoryIds.get(values.category);
   for (const key of ["minimum", "maximum", "margin"])
     if (values[key] != null) values[key] = Math.round(100 * values[key]);
   if (values.minimum > values.maximum) {
@@ -66,6 +102,12 @@ filterForm.addEventListener("reset", () =>
     if (session) search();
   }, 0),
 );
+filterForm.hidden = false;
+el("showFilters").setAttribute("aria-expanded", "true");
+filterForm.oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(search, 400);
+};
 el("showFilters").onclick = () => {
   filterForm.hidden = !filterForm.hidden;
   el("showFilters").setAttribute("aria-expanded", !filterForm.hidden);
@@ -73,6 +115,10 @@ el("showFilters").onclick = () => {
 function investigate(category, origin) {
   filters = { category, origin };
   filterForm.reset();
+  if (category && !categoryIds.has(category)) {
+    categorySeen.add(category);
+    fillCategories();
+  }
   for (const key of ["category", "origin"]) filterForm.elements.namedItem(key).value = filters[key];
   el("watch").value = "";
   el("mode").value = "all";
@@ -157,7 +203,11 @@ function offerCard({ item: i, value: v }, expanded) {
     header = ui("div", "productHead"),
     title = node("div", "");
   card.dataset.listing = id;
-  title.append(node("small", i.platform + " · " + i.origin + " · " + i.category), node("h3", i.title));
+  const tag = node("small", i.platform + " · " + i.origin + " · ");
+  const cat = action(i.category, () => investigate(i.category, ""));
+  cat.className = "chip";
+  tag.append(cat);
+  title.append(tag, node("h3", i.title));
   header.append(productIcon(i.title + i.category), title);
   const tags = ui("div", "controls");
   tags.append(
@@ -214,6 +264,9 @@ function offerCard({ item: i, value: v }, expanded) {
 }
 function renderOffers(data) {
   const root = el("cards");
+  const seenBefore = categorySeen.size;
+  for (const { item: i } of data.rows) if (i.category && !categoryIds.has(i.category)) categorySeen.add(i.category);
+  if (categorySeen.size !== seenBefore) fillCategories();
   const opened = new Set(
     [...root.querySelectorAll(".forecastData[open]")].map((d) => d.closest("article").dataset.listing),
   );
@@ -263,7 +316,7 @@ function renderOffers(data) {
   el("matches").textContent =
     data.total +
     " anuncios" +
-    (Object.keys(filters).length ? " · " + Object.keys(filters).length + " filtros" : "");
+    (Object.keys(filters).length ? " · " + Object.keys(filters).filter((k) => k !== "category_id").length + " filtros" : "");
 }
 async function lookup(ids) {
   const local = ids.map((id) => dashboard.rows.find((r) => r.item.external_id === id));

@@ -737,6 +737,9 @@ function resetPanel() {
   inboxStack = [];
   selected.clear();
   filters = {};
+  categorySeen.clear();
+  categorySeen.add("Sin clasificar");
+  fillCategories();
   statementCache = null;
   ledgerQuery = null;
   ledgerPage = 1;

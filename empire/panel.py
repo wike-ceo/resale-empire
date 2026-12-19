@@ -144,6 +144,7 @@ class Filters(Model):
     ids: list[Key] = Field(default_factory=list, max_length=4)
     term: Short = ""
     category: Short = ""
+    category_id: str = Field(default="", pattern=r"^[0-9]{0,12}$")
     location: Short = ""
     condition: Short = ""
     platform: Literal["", "demo", "wallapop", "ebay"] = ""
@@ -180,11 +181,23 @@ class Filters(Model):
             return item.external_id in self.ids
         if self.term and normalize(self.term) not in normalize(
             " ".join(
-                [item.title, item.brand or "", item.model or "", item.variant or ""]
+                [
+                    item.title,
+                    item.brand or "",
+                    item.model or "",
+                    item.variant or "",
+                    item.category,
+                ]
             )
         ):
             return False
-        for key in ("category", "condition", "location"):
+        # A parent can be absent from the last two names kept for display.
+        if self.category_id and item.category_ids:
+            if self.category_id not in item.category_ids:
+                return False
+        elif self.category and normalize(self.category) not in normalize(item.category):
+            return False
+        for key in ("condition", "location"):
             if getattr(self, key) and normalize(getattr(self, key)) not in normalize(
                 getattr(item, key) or ""
             ):
