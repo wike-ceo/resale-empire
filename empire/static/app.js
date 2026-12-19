@@ -89,7 +89,6 @@ function renderListing(item, evaluation, showHistory) {
       ),
     );
   if (evaluation.opportunity) card.append(node("strong", "Oportunidad · " + evaluation.confidence));
-  analyticsCard(card, item, evaluation);
   card.append(controls);
   return card;
 }

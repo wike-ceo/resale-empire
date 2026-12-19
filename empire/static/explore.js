@@ -169,7 +169,7 @@ function tagLine(root, i, v) {
     node("p", v.priority_reason),
   );
 }
-function offerCard({ item: i, value: v }, expanded) {
+function offerCard({ item: i, value: v }) {
   const id = i.external_id,
     card = ui("article", "offer"),
     header = ui("div", "productHead"),
@@ -226,11 +226,7 @@ function offerCard({ item: i, value: v }, expanded) {
   );
   if (i.url) actions.append(link(i));
 
-  const extra = node("div", "");
-  analyticsCard(extra, i, v);
-  const forecast = extra.querySelector(".forecastData");
-  forecast.open = expanded.has(id);
-  card.append(actions, forecast);
+  card.append(actions);
   return card;
 }
 function renderOffers(data) {
@@ -238,9 +234,6 @@ function renderOffers(data) {
   const seenBefore = categorySeen.size;
   for (const { item: i } of data.rows) if (i.category && !categoryIds.has(i.category)) categorySeen.add(i.category);
   if (categorySeen.size !== seenBefore) fillCategories();
-  const opened = new Set(
-    [...root.querySelectorAll(".forecastData[open]")].map((d) => d.closest("article").dataset.listing),
-  );
   root.className = layout;
   for (const b of el("layout").children) b.setAttribute("aria-pressed", b.dataset.mode === layout);
   if (!data.rows.length) {
@@ -280,7 +273,7 @@ function renderOffers(data) {
         "Ofertas",
       ),
     );
-  else root.replaceChildren(...data.rows.map((r) => offerCard(r, opened)));
+  else root.replaceChildren(...data.rows.map(offerCard));
   el("matches").textContent =
     data.total +
     " anuncios" +
@@ -423,6 +416,7 @@ async function detailFor(id) {
     if (relevant.length)
       root.append(node("h3", "Alternativas de esta página · Beneficio estimado"), alternatives);
     el("detail").scrollTop = 0;
+    renderForecast(card, i, v);
     card.querySelector(".forecastData").open = true;
   } catch (e) {
     if (session)

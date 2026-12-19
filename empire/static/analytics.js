@@ -18,7 +18,7 @@ function barList(box,values,format=String) {
   }
 }
 
-function analyticsCard(card,item,v) {
+function renderForecast(card,item,v) {
   const {demand:d,forecast:f,strategies}=v;
   card.append(node("strong",v.classification+" · v"+v.model),
     node("small",v.priority_reason),
