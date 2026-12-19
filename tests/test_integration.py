@@ -18,7 +18,7 @@ from tests.test_phase4 import _make_decision
 
 class Consolidation(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "db")
 
     def test_revoked_budget_prevents_next_reservation(self):

@@ -68,7 +68,7 @@ class Pricing(unittest.TestCase):
 
 class DataFlows(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "data.db")
         self.demo = Fixtures(DEMO)._read()[0]
         self.path = self.home / "items.json"

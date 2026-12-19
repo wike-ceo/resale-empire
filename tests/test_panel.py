@@ -28,7 +28,7 @@ from tests.test_fleet import result
 
 class Panel(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "book.db")
         self.rows = Fixtures(DEMO)._read()
         self.store.ingest(self.rows)
@@ -298,7 +298,7 @@ class Panel(unittest.TestCase):
 
 class PanelHTTP(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.token, self.feed = secrets.token_urlsafe(34), secrets.token_urlsafe(34)
         self.enterContext(
             patch.dict(

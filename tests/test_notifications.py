@@ -27,7 +27,7 @@ from tests.test_engine import DEMO
 
 class Events(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "events")
         self.store.queue_enabled = True
         self.item = Fixtures(DEMO)._read()[0]
@@ -261,7 +261,7 @@ class Events(unittest.TestCase):
 
 class Delivery(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "db")
         self.source = Fixtures(DEMO)
         self.item = self.source._read()[0]

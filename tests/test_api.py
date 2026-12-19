@@ -15,7 +15,7 @@ from tests.test_engine import DEMO
 
 class API(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
         self.token = secrets.token_urlsafe(32)
         self.enterContext(
             patch.dict(

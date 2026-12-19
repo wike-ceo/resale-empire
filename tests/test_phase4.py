@@ -69,7 +69,7 @@ def _make_decision(
 
 class LearningAndModelsTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.db_path = Path(self.tmp.name) / "phase4.db"
         self.store = Store(self.db_path)
 
@@ -234,7 +234,7 @@ class LearningAndModelsTests(unittest.TestCase):
 
 class CapitalInventoryDiscoverySimulatorTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.db_path = Path(self.tmp.name) / "phase4_ops.db"
         self.store = Store(self.db_path)
 
@@ -483,7 +483,7 @@ class CapitalInventoryDiscoverySimulatorTests(unittest.TestCase):
 class Phase4ApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_phase4_endpoints_auth_and_validation(self):
         token = "a" * 40
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             env = {
                 "RESALE_TOKEN": token,
                 "RESALE_DB": str(Path(tmp) / "api.db"),

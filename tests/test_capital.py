@@ -24,7 +24,7 @@ def op(revision, kind, amount, item=None, request=None):
 
 class Ledger(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "book.db")
         self.items = Fixtures(DEMO)._read()
 

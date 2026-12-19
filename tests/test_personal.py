@@ -9,7 +9,7 @@ from empire.storage import Store
 
 class Personal(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.store = Store(self.root / "sample.db", initial_minimum=1000)
@@ -205,7 +205,7 @@ class PersonalApi(unittest.IsolatedAsyncioTestCase):
 
         from empire.web import create_app
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             host = "hp.red.ts.net"
             admin = secrets.token_urlsafe(34)
             reader = secrets.token_urlsafe(34)
@@ -267,7 +267,7 @@ class PersonalApi(unittest.IsolatedAsyncioTestCase):
         from empire.providers import Plan, Pool, Selective
         from empire.sources import identify
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             store = Store(Path(tmp) / "demo.db")
             cfg = Settings(ai="providers", minimum=1000)
             store.configure(cfg)
@@ -339,7 +339,7 @@ class Recovery(unittest.TestCase):
         from empire.maintenance import copy_database
         from tests.test_capital import op
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp)
             store = Store(root / "ledger.db")
             store.movement(op(0, "buy", 2500, "lab"))
@@ -366,7 +366,7 @@ class Recovery(unittest.TestCase):
         from empire import host
 
         with (
-            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,
             patch.object(host, "STOP", Path(tmp) / "signal"),
             patch.object(host, "check"),
             patch.object(host.time, "sleep") as pause,

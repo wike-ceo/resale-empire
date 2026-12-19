@@ -15,7 +15,13 @@ def bounded(path: Path):
         data = file.read(4_000_001)
     if len(data) > 4_000_000:
         raise ValueError("Archivo demasiado grande")
-    return data.decode("utf-8-sig")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return data.decode("cp1252")
+        except UnicodeDecodeError:
+            raise ValueError("Codificación no reconocida") from None
 
 
 def identify(data, platform):

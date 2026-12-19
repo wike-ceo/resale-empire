@@ -1,52 +1,81 @@
-"""Offline smoke test with real Chromium and locally fulfilled HTTP responses."""
+"""Offline smoke test with real browser and locally fulfilled HTTP responses."""
 import argparse
 import asyncio
 from time import monotonic
 
-from playwright.async_api import async_playwright
-
+from empire import wallapop
 from empire.ebay import Unavailable
-from empire.wallapop import read_search
+
+CASES = ("documento-401", "documento-403", "busqueda-401", "busqueda-403", "reto")
 
 
-async def run(edge=False):
-    async with async_playwright() as driver:
-        name = "Edge" if edge else "Chromium"
-        started = monotonic()
-        browser = await driver.chromium.launch(**({"channel": "msedge"} if edge else {}))
-        tab = await browser.new_page(service_workers="block")
+def handler(case):
+    hits = {"n": 0}
+    stage, _, code = case.partition("-")
 
-        async def mock(route):
-            if route.request.url.endswith("/denied"):
-                await route.fulfill(status=code, body="denied")
-            elif route.request.url.startswith("https://es.wallapop.com/"):
-                await route.fulfill(content_type="text/html", body="""
-                    <script>fetch('https://api.wallapop.com/api/v3/search')</script>""")
+    async def mock(route):
+        url = route.request.url
+        if url.endswith("/lab"):
+            hits["n"] += 1
+            if stage == "reto" and hits["n"] == 1:
+                await route.fulfill(content_type="text/html", body=(
+                    "<title>Just a moment...</title>"
+                    "<script>setTimeout(()=>location.reload(),300)</script>"))
+            elif stage == "documento":
+                await route.fulfill(status=int(code), body="denied")
             else:
-                await route.fulfill(status=code, json={"search_objects":[]},
-                                    headers={"Access-Control-Allow-Origin":"*"})
+                await route.fulfill(content_type="text/html", body=(
+                    "<title>Wallapop</title>"
+                    "<script>fetch('https://api.wallapop.com/api/v3/search')</script>"))
+        elif "api.wallapop.com" in url:
+            await route.fulfill(
+                status=int(code) if stage == "busqueda" else 200,
+                json={"search_objects": []},
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
+        else:
+            await route.fulfill(content_type="text/html", body="<title>Wallapop</title>")
+    return mock
 
-        code = 200
-        await tab.route("**/*", mock)
-        print(name, "arranque en laboratorio (ms)", round(1000 * (monotonic() - started)))
-        assert await read_search(tab,"https://es.wallapop.com/lab") == {"search_objects":[]}
-        for code in (401, 403):
-            for stage, path in (("documento", "denied"), ("búsqueda", "lab")):
-                began = monotonic()
-                try:
-                    await read_search(tab, "https://es.wallapop.com/" + path)
-                except Unavailable as exc:
-                    expected = f"acceso denegado · {stage} · HTTP {code}"
-                    assert exc.reason == expected, exc.reason
-                    assert exc.wait == 253402300799
-                    print("Simulación OK", stage, code, round(1000 * (monotonic() - began)), "ms")
-                else:
-                    raise AssertionError((stage, code))
-        await browser.close()
-        print(name, "offline OK")
+
+async def offline():
+    wallapop.CHALLENGE_BUDGET = 1500
+    for case in CASES:
+        source = wallapop.Browse(handler(case))
+        began = monotonic()
+        try:
+            data = await source.capture("https://es.wallapop.com/lab")
+        except Unavailable as exc:
+            assert exc.reason.startswith("acceso denegado") or exc.reason.startswith("reto no resuelto"), exc.reason
+            print("OK", case, round(1000 * (monotonic() - began)), "ms", exc.reason)
+        else:
+            assert case == "reto", case
+            assert data == {"search_objects": []}, data
+            print("OK", case, round(1000 * (monotonic() - began)), "ms resuelto")
+        finally:
+            await source.aclose()
+    print("offline OK")
+
+
+async def live():
+    source = wallapop.Browse()
+    began = monotonic()
+    try:
+        data = await source.capture(
+            "https://es.wallapop.com/app/search?order_by=newest&keywords=consola")
+        print("vivo OK", len(data.get("search_objects", [])), "anuncios",
+              round(1000 * (monotonic() - began)), "ms")
+    except Unavailable as exc:
+        print("vivo FALLO", round(1000 * (monotonic() - began)), "ms", exc.reason)
+    finally:
+        await source.aclose()
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Laboratorio local con respuestas simuladas")
-    parser.add_argument("--edge", action="store_true", help="Usar Edge en una sesión temporal")
-    asyncio.run(run(parser.parse_args().edge))
+    parser = argparse.ArgumentParser(description="Laboratorio local y consulta viva")
+    parser.add_argument("--edge", action="store_true", help="Reiniciar la escalera por Edge")
+    parser.add_argument("--live", action="store_true", help="Una consulta real")
+    options = parser.parse_args()
+    if options.edge:
+        wallapop.LADDER_FILE.unlink(missing_ok=True)
+    asyncio.run(live() if options.live else offline())

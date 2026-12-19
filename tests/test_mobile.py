@@ -15,7 +15,7 @@ from tests.test_engine import DEMO
 
 class Mobile(unittest.TestCase):
     def setUp(self):
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "mobile.db"
+        path = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "mobile.db"
         self.store = Store(path)
         self.store.ingest(Fixtures(DEMO)._read())
 
@@ -54,7 +54,7 @@ class MobileWire(unittest.IsolatedAsyncioTestCase):
 
         from empire.web import create_app
 
-        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "mobile.db"
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "mobile.db"
         owner, feed = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         self.enterContext(
             patch.dict(

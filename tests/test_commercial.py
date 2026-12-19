@@ -21,7 +21,7 @@ from tests.test_engine import DEMO
 
 class Book(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "book")
         self.base = Fixtures(DEMO)._read()[0]
         self.item = self.base.model_copy(

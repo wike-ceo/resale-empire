@@ -39,7 +39,7 @@ def result(number="123456789012"):
 
 class FleetTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "test.db"
+        path = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "test.db"
         self.store = Store(path, initial_minimum=1000)
         self.search = Search(
             query="Consola", category="Consolas", category_id="123", interval=5

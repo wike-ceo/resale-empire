@@ -133,7 +133,7 @@ class Fleet:
             items = []
             partial = False
             try:
-                async with asyncio.timeout(15):
+                async with asyncio.timeout(90 if name == "browse" else 15):
                     if name == "browse":
                         items, page = await self.browse.page(
                             job, cfg, cash, self.offset

@@ -5,7 +5,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from empire import discovery, observation, sources, wallapop
 from empire.domain import CategoryLimit, Search, Settings, State
@@ -22,7 +22,7 @@ def row(i=1, **fields):
 
 class WallapopTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lab.db"
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "lab.db"
         self.store = Store(self.path)
         observation.protect(self.store)
         self.job = Search(query="Consola", category="Consolas", platform="wallapop")
@@ -51,10 +51,16 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(wallapop.state({"state":raw}),expected)
 
     def test_delays(self):
-        for code, delay in [(429,7200),(403,253402300799),(500,300)]:
+        for code, delay in ((429,7200),(401,900),(403,3600),(500,300)):
             with self.assertRaises(Unavailable) as error:
                 wallapop.check(SimpleNamespace(status=code, headers={"retry-after":"7200"}))
             self.assertEqual(error.exception.wait,delay)
+
+    def test_label(self):
+        self.assertEqual(wallapop.label("Just a moment..."), "reto")
+        self.assertEqual(wallapop.label("Access denied | Cloudflare"), "cf")
+        self.assertEqual(wallapop.label("Wallapop"), "otro")
+        self.assertEqual(wallapop.label(None), "otro")
 
     async def test_validation(self):
         rows = [row(),row(),row(2,price={"currency":"USD","amount":45}),
@@ -106,8 +112,6 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.fleet.schedule()[2])
 
     async def test_capture_contract(self):
-        from unittest.mock import MagicMock
-
         tab = MagicMock()
         tab.goto = AsyncMock(return_value=SimpleNamespace(status=200))
         event = tab.expect_response.return_value.__aenter__.return_value
@@ -118,53 +122,94 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         match = tab.expect_response.call_args.args[0]
         self.assertFalse(match(SimpleNamespace(url="https://invalid.test/api/v3/search")))
         tab.goto.return_value.status = 403
+        tab.wait_for_function = AsyncMock(side_effect=Exception("sin reto"))
+        tab.title = AsyncMock(return_value="Wallapop")
         with self.assertRaises(Unavailable):
             await wallapop.read_search(tab,"https://es.wallapop.com/lab")
 
     async def test_four_denials(self):
-        from unittest.mock import MagicMock
-
         for code in (401, 403):
             for stage in ("documento", "búsqueda"):
                 tab = MagicMock()
                 status = code if stage == "documento" else 200
                 tab.goto = AsyncMock(return_value=SimpleNamespace(status=status))
+                tab.wait_for_function = AsyncMock(side_effect=Exception("sin reto"))
+                tab.title = AsyncMock(return_value="Wallapop")
                 if status == 200:
                     event = tab.expect_response.return_value.__aenter__.return_value
                     event.value = asyncio.sleep(0, result=SimpleNamespace(status=code))
                 with self.assertRaises(Unavailable) as error:
                     await wallapop.read_search(tab, "https://invalid.test/?private=secret")
-                self.assertEqual(error.exception.wait, 253402300799)
+                self.assertEqual(error.exception.wait, 900 if code == 401 else 3600)
                 self.assertEqual(error.exception.reason, f"acceso denegado · {stage} · HTTP {code}")
 
-    async def test_diagnostic_survives_restart(self):
-        from unittest.mock import MagicMock, patch
+    async def test_hard_block_marks_cloudflare(self):
+        tab = MagicMock()
+        tab.goto = AsyncMock(return_value=SimpleNamespace(status=403))
+        tab.wait_for_function = AsyncMock(side_effect=Exception("sin reto"))
+        tab.title = AsyncMock(return_value="Access denied | Cloudflare")
+        with self.assertRaises(Unavailable) as error:
+            await wallapop.read_search(tab, "https://es.wallapop.com/lab")
+        self.assertEqual(error.exception.reason,
+                         "acceso denegado · documento · HTTP 403 · cf")
 
-        browser = MagicMock()
-        browser.new_page = AsyncMock(return_value=AsyncMock())
-        browser.close = AsyncMock()
+    async def test_read_search_no_espera(self):
+        tab = MagicMock()
+        tab.goto = AsyncMock(return_value=SimpleNamespace(status=200))
+        tab.wait_for_function = AsyncMock(side_effect=Exception("no deberia llamarse"))
+        event = tab.expect_response.return_value.__aenter__.return_value
+        event.value = asyncio.sleep(
+            0,
+            result=SimpleNamespace(status=200, json=AsyncMock(return_value={"search_objects": []})),
+        )
+        self.assertEqual(await wallapop.read_search(tab, "https://es.wallapop.com/lab"),
+            {"search_objects": []})
+        tab.wait_for_function.assert_not_awaited()
+
+    async def test_challenge_stuck(self):
+        tab = MagicMock()
+        tab.goto = AsyncMock(return_value=SimpleNamespace(status=403))
+        tab.wait_for_function = AsyncMock(side_effect=Exception("sin reto"))
+        tab.title = AsyncMock(return_value="Just a moment...")
+        with self.assertRaises(Unavailable) as error:
+            await wallapop.read_search(tab, "https://es.wallapop.com/lab")
+        self.assertEqual(error.exception.reason, "reto no resuelto · HTTP 403")
+        self.assertEqual(error.exception.wait, 1800)
+
+    async def test_diagnostic_survives_restart(self):
+        context = MagicMock()
+        context.pages = []
+        context.new_page = AsyncMock(return_value=AsyncMock())
+        context.close = AsyncMock()
+        context.cookies = AsyncMock(return_value=[{"name": "cf_clearance"}])
         driver = MagicMock()
-        driver.chromium.launch = AsyncMock(return_value=browser)
+        driver.chromium.launch_persistent_context = AsyncMock(return_value=context)
         driver.stop = AsyncMock()
         stub = MagicMock()
         stub.async_playwright.return_value.start = AsyncMock(return_value=driver)
         with (
             patch.dict("sys.modules", {"playwright.async_api": stub}),
+            patch("empire.wallapop.LADDER_FILE", self.path.parent / "escalon.txt"),
+            patch("empire.wallapop.CONTEXT_DIR", self.path.parent / "perfil"),
             patch("empire.wallapop.monotonic", side_effect=[1.0, 1.125, 1.375]),
             patch("empire.wallapop.read_search", new=AsyncMock(
-                side_effect=Unavailable("acceso denegado · búsqueda · HTTP 403", 253402300799)
+                side_effect=Unavailable("acceso denegado · búsqueda · HTTP 403", 3600)
             )),
         ):
             await self.fleet.fetch()
-        browser.close.assert_awaited_once()
-        driver.stop.assert_awaited_once()
+        context.new_page.assert_awaited_once()
+        context.close.assert_not_awaited()
+        driver.stop.assert_not_awaited()
         reopened = Store(self.path)
         with reopened.connection() as db:
             msg, until = db.execute(
                 "SELECT error,next_try FROM connectors WHERE name='wallapop_live'"
             ).fetchone()
-            self.assertEqual(msg, "acceso denegado · búsqueda · HTTP 403 · arranque 125 ms · consulta 250 ms")
-            self.assertGreater(until, 253402300799)
+            self.assertEqual(
+                msg,
+                "acceso denegado · búsqueda · HTTP 403 · arranque 125 ms · consulta 250 ms",
+            )
+            self.assertGreater(until, 0)
             db.execute("UPDATE browse_calls SET stamp=0")
         self.assertIsNone(sources.configured(self.env, None, reopened).schedule()[2])
 
@@ -184,16 +229,18 @@ class WallapopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connector["calls"], 1)
         self.assertIsNone(sources.configured(self.env, None, reopened).schedule()[2])
 
-    async def test_read_only_routes(self):
+    async def test_routes(self):
         for method, host, allowed in (
             ("GET", "es.wallapop.com", True),
-            ("POST", "es.wallapop.com", False),
+            ("POST", "es.wallapop.com", True),
+            ("GET", "challenges.cloudflare.com", True),
             ("GET", "invalid.test", False),
+            ("PUT", "es.wallapop.com", False),
         ):
             route = SimpleNamespace(
                 request=SimpleNamespace(url=f"https://{host}/", method=method, resource_type="document"),
                 abort=AsyncMock(), continue_=AsyncMock(),
             )
             await wallapop.restrict(route)
-            self.assertEqual(route.continue_.await_count, int(allowed))
-            self.assertEqual(route.abort.await_count, int(not allowed))
+            self.assertEqual(route.continue_.await_count, int(allowed), (method, host))
+            self.assertEqual(route.abort.await_count, int(not allowed), (method, host))

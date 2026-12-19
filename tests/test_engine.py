@@ -100,7 +100,7 @@ class Valuation(unittest.TestCase):
 
 class Persistence(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.db = Store(Path(tmp.name) / "test.sqlite3")
         self.items = Fixtures(DEMO)._read()
@@ -145,7 +145,7 @@ class Persistence(unittest.TestCase):
 
 class Scheduler(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.store = Store(Path(tmp.name) / "demo.sqlite3")
         self.source = AsyncMock()

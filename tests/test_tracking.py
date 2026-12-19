@@ -15,7 +15,7 @@ from tests.test_engine import DEMO
 
 class Tracking(unittest.TestCase):
     def setUp(self):
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "test.db"
+        path = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "test.db"
         self.store = Store(path, initial_minimum=1000)
         self.items = Fixtures(DEMO)._read()
         self.offer = self.items[0]

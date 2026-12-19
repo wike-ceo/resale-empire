@@ -16,7 +16,7 @@ from tests.test_engine import DEMO
 
 class Push(unittest.IsolatedAsyncioTestCase):
     async def test_device_contract(self):
-        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
         owner, reader = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         self.enterContext(
             patch.dict(

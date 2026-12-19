@@ -17,7 +17,7 @@ from tests.test_engine import DEMO
 class IntelligenceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.store = Store(
-            Path(self.enterContext(tempfile.TemporaryDirectory())) / "data.db"
+            Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))) / "data.db"
         )
         self.cfg = Settings(ai="openai", ai_budget=5, ai_reserve=5, ai_daily=1)
         self.store.configure(self.cfg)

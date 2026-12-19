@@ -66,7 +66,7 @@ class SurvivalTests(unittest.TestCase):
 
 class PredictionTests(unittest.TestCase):
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
         self.store = Store(self.home / "book.sqlite3")
         self.item = Fixtures(DEMO)._read()[0]
 
