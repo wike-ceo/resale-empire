@@ -68,6 +68,7 @@ def exercise(browser, base, token, width):
     expect(page.locator("#notices")).to_contain_text("IC 95 %")
     page.evaluate("go('opportunities')")
     page.locator("article").first.get_by_role("button", name="Seguir anuncio").click()
+    page.click("#showFilters")
     only_saved = page.locator("#criteria [name=favorite]")
     expect(page.locator(".offer").first.get_by_text("Quitar favorito")).to_be_visible()
     only_saved.check()

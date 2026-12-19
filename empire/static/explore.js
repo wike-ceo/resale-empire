@@ -4,7 +4,6 @@ const any = [["", "Todos"]],
 const choices = (...values) => [...any, ...values];
 formFields(el("criteria"), [
   ["platform", "Plataforma", choices("wallapop", "ebay", "demo")],
-  ["category", "Categoría", [["", "Todas las categorías"]], { id: "categorySelect" }],
   ["condition", "Estado del producto", "text", { maxLength: 80 }],
   ["location", "Ubicación", "text", { maxLength: 80 }],
   ["minimum", "Precio mínimo (€)", "number", positive],
@@ -62,7 +61,7 @@ async function loadCategories() {
     }
     const label = names.slice(-2).join(" · ");
     categoryIds.set(label, id);
-    groups.get(parent).append(new Option(names.length === 1 ? parent : path, label));
+    groups.get(parent).append(new Option(names.length === 1 ? parent : label, label));
   }
   categoryGroups = [...groups.values()];
   fillCategories();
@@ -102,8 +101,7 @@ filterForm.addEventListener("reset", () =>
     if (session) search();
   }, 0),
 );
-filterForm.hidden = false;
-el("showFilters").setAttribute("aria-expanded", "true");
+categorySelect.onchange = search;
 filterForm.oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(search, 400);
@@ -274,10 +272,10 @@ function renderOffers(data) {
       ),
     );
   else root.replaceChildren(...data.rows.map(offerCard));
+  const count = Object.keys(filters).filter((k) => k !== "category_id").length;
   el("matches").textContent =
-    data.total +
-    " anuncios" +
-    (Object.keys(filters).length ? " · " + Object.keys(filters).filter((k) => k !== "category_id").length + " filtros" : "");
+    data.total + (data.total === 1 ? " anuncio" : " anuncios") +
+    (count ? " · " + count + (count === 1 ? " filtro" : " filtros") : "");
 }
 async function lookup(ids) {
   const local = ids.map((id) => dashboard.rows.find((r) => r.item.external_id === id));

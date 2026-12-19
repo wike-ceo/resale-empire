@@ -28,7 +28,7 @@ def exercise(browser, url, token, store):
     page.wait_for_selector("#chart .trace")
 
     goto(page, "opportunities")
-    expect(page.locator("#filterForm")).to_be_visible()
+    expect(page.locator("#filterForm")).to_be_hidden()
     categories = page.locator("#categorySelect")
     expect(categories.locator("optgroup")).to_have_count(17)
     assert categories.locator("optgroup option").count() >= 333
@@ -36,6 +36,7 @@ def exercise(browser, url, token, store):
     expect(page.locator("#cards")).to_contain_text("Sin coincidencias")
     categories.select_option("")
     expect(page.locator(".offer")).to_have_count(12)
+    page.click("#showFilters")
     page.fill("#criteria [name=minimum]", "100")
     page.fill("#criteria [name=maximum]", "145")
     page.click("#filterForm .primary")

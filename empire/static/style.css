@@ -868,6 +868,12 @@ details,
 .search {
   flex: 1 1 200px;
 }
+#categorySelect {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 .filters > .bar {
   margin-top: 16px;
   padding-top: 16px;
@@ -1692,6 +1698,11 @@ dialog {
   }
   #matches {
     font-size: 1rem;
+  }
+  #categorySelect {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
   }
   #layout {
     grid-column: 2;
