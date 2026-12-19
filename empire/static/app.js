@@ -186,6 +186,7 @@ async function api(path, method = "GET", data = null, signal = null) {
   if (result.status === 401) {
     logout();
     el("notice").textContent = "Token inválido. Vuelve a entrar.";
+    throw new DOMException("Sesión cerrada", "AbortError");
   }
   if (!result.ok) {
     const detail = result.status === 422 ? (await result.json().catch(() => null))?.error : "";
