@@ -130,7 +130,8 @@ function renderAnalytics(data) {
   pages.replaceChildren();
   if (data.coverage.length) pages.append(node("h3","Cobertura aproximada de Browse"));
   for (const p of data.coverage) {
-    pages.append(node("p",p.term+" · "+p.unique_items+" únicos de ≈"+p.total+" · Página "+p.last_page+
+    const sample = p.unique_items + " anuncios únicos" + (p.total ? " de ≈" + p.total : " · Total desconocido");
+    pages.append(node("p",p.term+" · "+sample+" · Página "+p.last_page+
       (p.capped?" · Límite o página repetida":p.cursor?" · Hay más páginas":"")+(p.partial?" · Parcial":"")),
       node("small",p.hits+" oportunidades nuevas en "+p.runs+" consultas · Bonificación de prioridad "+p.bonus+" · "+date(p.updated*1000)));
   }
