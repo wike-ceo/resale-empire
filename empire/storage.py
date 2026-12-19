@@ -932,7 +932,9 @@ class Store:
                 "models": calibration.report(db),
                 "analytics": intelligence_report,
                 "coverage": pagination.summary(db),
-                "listing_categories": sorted({item.category for item in items.values()}),
+                "listing_categories": sorted(
+                    {item.category for item in items.values()}
+                ),
                 "watches": watches,
                 "discovery": generated,
                 "connectors": connectors,

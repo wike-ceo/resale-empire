@@ -124,7 +124,7 @@ INIT = r"""
 """
 
 CHALLENGE = ("just a moment", "un momento", "checking your browser", "verificando")
-TURNSTILE = ('iframe[src*="challenges.cloudflare.com"], .cf-turnstile, #challenge-stage')
+TURNSTILE = 'iframe[src*="challenges.cloudflare.com"], .cf-turnstile, #challenge-stage'
 
 
 def label(title):
@@ -144,8 +144,12 @@ def _cause(exc):
     text = str(exc).lower() if exc else ""
     if "already in use" in text or "singleton" in text:
         return "perfil ocupado"
-    if ("not found" in text or "distribution" in text
-        or "executable" in text or "channel" in text):
+    if (
+        "not found" in text
+        or "distribution" in text
+        or "executable" in text
+        or "channel" in text
+    ):
         return "canal ausente"
     return "desconocido"
 
@@ -218,7 +222,9 @@ class Browser:
 
     def _rung(self):
         try:
-            return min(int(self.runtime.LADDER_FILE.read_text().strip()), len(LADDER) - 1)
+            return min(
+                int(self.runtime.LADDER_FILE.read_text().strip()), len(LADDER) - 1
+            )
         except Exception:
             return 0
 
@@ -238,13 +244,18 @@ class Browser:
             options = dict(
                 chromium_sandbox=not hasattr(os, "geteuid") or os.geteuid() != 0,
                 ignore_default_args=["--enable-automation"],
-                locale="es-ES", timezone_id="Europe/Madrid",
+                locale="es-ES",
+                timezone_id="Europe/Madrid",
                 viewport={"width": 1366, "height": 768},
                 screen={"width": 1366, "height": 768},
-                device_scale_factor=1, color_scheme="light",
+                device_scale_factor=1,
+                color_scheme="light",
                 service_workers="allow",
-                args=["--disable-blink-features=AutomationControlled",
-                    "--no-first-run", "--window-size=1366,768"],
+                args=[
+                    "--disable-blink-features=AutomationControlled",
+                    "--no-first-run",
+                    "--window-size=1366,768",
+                ],
             )
             if channel:
                 options["channel"] = channel
@@ -252,7 +263,8 @@ class Browser:
                 options["user_agent"] = CHROME_UA
             try:
                 self.context = await self.driver.chromium.launch_persistent_context(
-                    str(self.runtime.CONTEXT_DIR), **options)
+                    str(self.runtime.CONTEXT_DIR), **options
+                )
             except Exception as exc:
                 if _cause(exc) == "perfil ocupado":
                     with suppress(Exception):
@@ -269,7 +281,6 @@ class Browser:
         with suppress(Exception):
             await self.driver.stop()
         raise Unavailable("navegador no disponible: " + _cause(last), 3600) from last
-
 
     async def ensure_page(self):
         if self.tab is not None:
@@ -296,14 +307,15 @@ class Browser:
                     return True
         return False
 
-
     async def warm(self, budget=30000):
         if self.tab is None:
             return "sin pestaña"
         if await self.has_clearance():
             return None
         try:
-            document = await self.tab.goto(HOME, wait_until="domcontentloaded", timeout=budget)
+            document = await self.tab.goto(
+                HOME, wait_until="domcontentloaded", timeout=budget
+            )
         except Exception as exc:
             return "navegacion: " + type(exc).__name__
         status = getattr(document, "status", None)
@@ -347,7 +359,9 @@ class Browser:
                 if cold:
                     warm = await self.warm()
                 ready = self.runtime.monotonic()
-                data = await self.runtime.read_search(self.tab, None if advance else url)
+                data = await self.runtime.read_search(
+                    self.tab, None if advance else url
+                )
                 if cursor is not None:
                     self.search_tabs[url] = cursor.offset + 40, self.tab
                     self.tab = None
@@ -372,12 +386,24 @@ class Browser:
 
 async def restrict(route):
     u = urlsplit(route.request.url)
-    if (u.scheme == "https" and u.hostname in {
-        "web-static.wallapop.com",
-        "wallapop.com", "www.wallapop.com", "es.wallapop.com",
-        "api.wallapop.com", "cdn.wallapop.com", "feature-flag.wallapop.com", "challenges.cloudflare.com", "static.cloudflareinsights.com",
-    } and u.port in (None, 443) and route.request.method in ("GET", "OPTIONS", "POST")
-            and route.request.resource_type not in {"image", "media"}):
+    if (
+        u.scheme == "https"
+        and u.hostname
+        in {
+            "web-static.wallapop.com",
+            "wallapop.com",
+            "www.wallapop.com",
+            "es.wallapop.com",
+            "api.wallapop.com",
+            "cdn.wallapop.com",
+            "feature-flag.wallapop.com",
+            "challenges.cloudflare.com",
+            "static.cloudflareinsights.com",
+        }
+        and u.port in (None, 443)
+        and route.request.method in ("GET", "OPTIONS", "POST")
+        and route.request.resource_type not in {"image", "media"}
+    ):
         await route.continue_()
     else:
         await route.abort()
@@ -415,8 +441,12 @@ async def read_search(tab, url):
 async def _search(tab, url):
     def matches(response):
         u = urlsplit(response.url)
-        return (u.scheme == "https" and u.netloc == "api.wallapop.com"
-                and u.path == "/api/v3/search/section" and response.request.method == "GET")
+        return (
+            u.scheme == "https"
+            and u.netloc == "api.wallapop.com"
+            and u.path == "/api/v3/search/section"
+            and response.request.method == "GET"
+        )
 
     async with tab.expect_response(matches, timeout=20000) as event:
         if url is None:
@@ -424,7 +454,11 @@ async def _search(tab, url):
         else:
             await _navigate(tab, url)
     response = await event.value
-    check(response, "búsqueda", label(await tab.title()) if response.status in (403, 503) else "")
+    check(
+        response,
+        "búsqueda",
+        label(await tab.title()) if response.status in (403, 503) else "",
+    )
     try:
         return await response.json()
     except ValueError:

@@ -15,18 +15,18 @@ from .domain import Listing, State
 from .ebay import Unavailable, cents
 from .finance import limits
 from .market import scope
+from .stealth import CHALLENGE_BUDGET as CHALLENGE_BUDGET
+from .stealth import CONTEXT_DIR as CONTEXT_DIR
+from .stealth import LADDER_FILE as LADDER_FILE
 from .stealth import (
-    CHALLENGE_BUDGET as CHALLENGE_BUDGET,
-    CONTEXT_DIR as CONTEXT_DIR,
-    LADDER_FILE as LADDER_FILE,
     Browser,
     SearchCursor,
-    check as check,
-    label as label,
-    read_search as read_search,
-    restrict as restrict,
-    wait_challenge as wait_challenge,
 )
+from .stealth import check as check
+from .stealth import label as label
+from .stealth import read_search as read_search
+from .stealth import restrict as restrict
+from .stealth import wait_challenge as wait_challenge
 
 
 def window(job, cfg, cash):
@@ -56,7 +56,12 @@ def photos(images):
             continue
         urls = image.get("urls")
         urls = urls if isinstance(urls, dict) else {}
-        for url in (urls.get("big"), urls.get("large"), urls.get("medium"), urls.get("small")):
+        for url in (
+            urls.get("big"),
+            urls.get("large"),
+            urls.get("medium"),
+            urls.get("small"),
+        ):
             if isinstance(url, str):
                 url = url.split("?")[0]
                 with suppress(ValueError):
@@ -84,11 +89,13 @@ def taxonomy(row, job):
     path = row.get("taxonomy")
     path = path if isinstance(path, list) else []
     names = [
-        x["name"] for x in path
+        x["name"]
+        for x in path
         if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"]
     ]
     ids = [
-        str(x["id"]) for x in path
+        str(x["id"])
+        for x in path
         if isinstance(x, dict) and str(x.get("id", "")).isdigit()
     ]
     label = " · ".join(names[-2:]) if names else (job.category or "")
@@ -111,17 +118,25 @@ def listing(row, job):
     city = city.get("city") if isinstance(city, dict) else None
     photos_list = photos(row.get("images"))
     return Listing(
-        platform="wallapop", external_id=f"wallapop_{ident}", feed="browse",
-        origin="observado", state=state(row), price=amount, currency="EUR",
-        price_confirmed=False, url=listing_url(f"https://es.wallapop.com/item/{slug}"),
+        platform="wallapop",
+        external_id=f"wallapop_{ident}",
+        feed="browse",
+        origin="observado",
+        state=state(row),
+        price=amount,
+        currency="EUR",
+        price_confirmed=False,
+        url=listing_url(f"https://es.wallapop.com/item/{slug}"),
         title=clean_text(row["title"], 150),
         description=clean_text(row.get("description") or "", 2000),
         category=clean_text(category, 80),
         category_ids=category_ids[:32],
         location=clean_text(city, 80) if isinstance(city, str) and city else None,
-        photos=photos_list, image_url=photos_list[0] if photos_list else None,
+        photos=photos_list,
+        image_url=photos_list[0] if photos_list else None,
         favorites=row.get("favorites"),
-        created=created, updated=timestamp(row["modified_at"]) if row.get("modified_at") else created,
+        created=created,
+        updated=timestamp(row["modified_at"]) if row.get("modified_at") else created,
     )
 
 
@@ -135,8 +150,11 @@ class Browse(Browser):
 
     def parameters(self, job, cfg, cash):
         low, high = window(job, cfg, cash)
-        params = {"order_by": "newest", "min_sale_price": f"{low/100:.2f}",
-                  "max_sale_price": f"{high/100:.2f}"}
+        params = {
+            "order_by": "newest",
+            "min_sale_price": f"{low / 100:.2f}",
+            "max_sale_price": f"{high / 100:.2f}",
+        }
         if job.term:
             params["keywords"] = job.term
         if job.category_id:
@@ -167,7 +185,13 @@ class Browse(Browser):
         for row in rows:
             try:
                 item = listing(row, job)
-            except (KeyError, TypeError, ValueError, DecimalException, OverflowError) as exc:
+            except (
+                KeyError,
+                TypeError,
+                ValueError,
+                DecimalException,
+                OverflowError,
+            ) as exc:
                 rejected += 1
                 name = type(exc).__name__
                 seen[name] = seen.get(name, 0) + 1
@@ -178,14 +202,23 @@ class Browse(Browser):
                 if old is None or old.updated < item.updated:
                     items[item.external_id] = item
         if rows and not valid:
-            raise Unavailable("ningún anuncio válido · " + ",".join(
-                f"{k}:{v}" for k, v in seen.items()), 300)
+            raise Unavailable(
+                "ningún anuncio válido · "
+                + ",".join(f"{k}:{v}" for k, v in seen.items()),
+                300,
+            )
         meta = data.get("meta") if isinstance(data, dict) else None
         meta = meta if isinstance(meta, dict) else {}
         # Opaque next_page token; the provider no longer echoes start or total.
         more = bool(meta.get("next_page")) and len(rows) == 40
-        return list(items.values()), dict(
-            offset=cursor.offset, step=40, ids=list(items), more=more, rejected=rejected,
-            signature=self.signature(job, cfg, cash), partial=True, total=0,
-            limit=cfg.browse_pages * 40,
-        )
+        return list(items.values()), {
+            "offset": cursor.offset,
+            "step": 40,
+            "ids": list(items),
+            "more": more,
+            "rejected": rejected,
+            "signature": self.signature(job, cfg, cash),
+            "partial": True,
+            "total": 0,
+            "limit": cfg.browse_pages * 40,
+        }
