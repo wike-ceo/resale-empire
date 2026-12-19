@@ -1,67 +1,23 @@
-// Decisions use the version shown when the dialogue opened, even across a refresh.
-let pendingReason;
-const dispositions = { discard: "Descartar", accept: "Aceptar", reopen: "Reabrir" };
-function resetCommercial() {
-  pendingReason = null;
-  el("reasonDialog").close();
-  for (const id of ["reasonForm", "capitalForm"]) el(id).reset();
-  for (const id of [
-    "results",
-    "models",
-    "modelStatus",
-    "reasonTitle",
-    "reasonError",
-    "scenarios",
-  ])
-    el(id).replaceChildren();
-}
-function askReason(title, path, payload, experimental = false) {
-  pendingReason = { path, payload };
-  el("reasonForm").reset();
-  el("reasonTitle").textContent = title;
-  el("reasonError").textContent = "";
-  el("experimentalField").hidden = !experimental;
-  el("experimental").required = experimental;
-  el("reasonDialog").showModal();
-}
-function decisionControls(line, a) {
-  if (!a.original) {
-    line.append(node("small", "Registro anterior sin predicción vinculable"));
-    return;
-  }
-  const plan = a.original.plans["rápida"];
-  line.append(
-    node(
-      "small",
-      "Predicción original #" +
-        a.seq +
-        " · v" +
-        plan.version +
-        " · Beneficio rápido " +
-        money(plan.expected) +
-        " · " +
-        duration(plan.days),
-    ),
+// The optional inventory, capital and learning views share these controls.
+function renderInventory({ inventory, capital: c }) {
+  el("stockTitle").textContent =
+    "Inventario y movimientos · " + c.open + " en cartera · " + c.closed + " vendidos";
+  el("stock").replaceChildren(
+    ...inventory.map((unit) => {
+      const line = node("div", "");
+      line.className = "line";
+      paintStock(line, unit, c);
+      stockDetails(line, unit);
+      if (!unit.sold)
+        line.append(
+          action("Gasto", () => movement("expense", unit.item)),
+          action("Vender", () => movement("sell", unit.item)),
+        );
+      return line;
+    }),
   );
-  for (const c of a.decisions)
-    line.append(node("small", date(c.stamp) + " · " + dispositions[c.kind] + " · " + c.reason));
-  if (a.purchased) return;
-  const last = a.decisions[0];
-  const options =
-    last?.kind === "discard" ? ["reopen"] : last?.kind === "accept" ? ["discard"] : ["accept", "discard"];
-  for (const kind of options) {
-    const label = dispositions[kind];
-    line.append(
-      action(label, () =>
-        askReason(label + " · " + a.title, "decisions", {
-          request: crypto.randomUUID(),
-          prediction: a.seq,
-          kind,
-          previous: last?.seq || 0,
-        }),
-      ),
-    );
-  }
+  if (!inventory.length)
+    el("stock").append(empty("Sin productos", "Registra una compra para seguir su coste y evolución."));
 }
 function stockDetails(line, u) {
   line.append(
@@ -318,53 +274,37 @@ function renderCommercial({ performance: p, models: m, analytics }) {
       node("small", (c.stamp ? date(c.stamp) : "Inicio") + " · v" + c.version + " · " + c.reason),
     );
 }
-document.addEventListener("DOMContentLoaded", () => {
-  el("cancelReason").onclick = () => el("reasonDialog").close();
-  el("reasonForm").onsubmit = async (event) => {
-    event.preventDefault();
-    const { path, payload } = pendingReason;
-    if (path === "models") payload.experimental = el("experimental").checked;
-    try {
-      await api(path, "POST", { ...payload, reason: el("reason").value });
-      el("reasonDialog").close();
-      el("detail").close();
-      await refresh();
-    } catch {
-      if (session) el("reasonError").textContent = "Revisa el motivo y actualiza la decisión o la versión.";
-    }
-  };
-  el("capitalForm").onsubmit = async (event) => {
-    event.preventDefault();
-    const target = el("scenarios");
-    target.textContent = "Calculando con el inventario actual…";
-    try {
-      const rows = await api("capital", "POST", { amount: Math.round(el("virtualCash").value * 100) });
-      target.replaceChildren(
-        node("p", "Simulación puntual · " + date(new Date()) + " · El saldo real permanece intacto"),
-      );
-      for (const row of rows) {
-        target.append(node("strong", money(row.cash)));
-        if (!Object.keys(row.portfolios).length) target.append(node("p", "Sin oportunidades compatibles"));
-        for (const [name, p] of Object.entries(row.portfolios)) {
-          portfolioTable(target, p);
-          target.append(
-            node(
-              "p",
-              [
-                name,
-                p.units + " compras virtuales",
-                "Coste " + money(p.cost),
-                "Beneficio esperado " + money(p.expected),
-                "Bajo caída " + money(p.stress),
-                p.unsupported + " sin probabilidad a 30 días",
-                p.gap == null ? "Sin contraste exhaustivo" : "Brecha de utilidad " + p.gap,
-              ].join(" · "),
-            ),
-          );
-        }
+el("capitalForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const target = el("scenarios");
+  target.textContent = "Calculando con el inventario actual…";
+  try {
+    const rows = await api("capital", "POST", { amount: Math.round(el("virtualCash").value * 100) });
+    target.replaceChildren(
+      node("p", "Simulación puntual · " + date(new Date()) + " · El saldo real permanece intacto"),
+    );
+    for (const row of rows) {
+      target.append(node("strong", money(row.cash)));
+      if (!Object.keys(row.portfolios).length) target.append(node("p", "Sin oportunidades compatibles"));
+      for (const [name, p] of Object.entries(row.portfolios)) {
+        portfolioTable(target, p);
+        target.append(
+          node(
+            "p",
+            [
+              name,
+              p.units + " compras virtuales",
+              "Coste " + money(p.cost),
+              "Beneficio esperado " + money(p.expected),
+              "Bajo caída " + money(p.stress),
+              p.unsupported + " sin probabilidad a 30 días",
+              p.gap == null ? "Sin contraste exhaustivo" : "Brecha de utilidad " + p.gap,
+            ].join(" · "),
+          ),
+        );
       }
-    } catch {
-      if (session) target.textContent = "No se pudo completar la comparación.";
     }
-  };
-});
+  } catch {
+    if (session) target.textContent = "No se pudo completar la comparación.";
+  }
+};

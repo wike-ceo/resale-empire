@@ -598,7 +598,7 @@ function offerPager(total) {
   });
 }
 function renderBusiness(data) {
-  const { capital: c, limits, settings, inventory, journal, catalog, sectors, health, queue } = data;
+  const { capital: c, limits, settings, journal, catalog, sectors, health, queue } = data;
   for (const id of ["manage","addTrade"]) el(id).disabled = !!health.observation;
   el("balances").replaceChildren(
     ...[
@@ -626,24 +626,7 @@ function renderBusiness(data) {
     money(settings.reserve) +
     " · Gastos " +
     money(limits.fees);
-  el("stockTitle").textContent =
-    "Inventario y movimientos · " + c.open + " en cartera · " + c.closed + " vendidos";
-  el("stock").replaceChildren(
-    ...inventory.map((unit) => {
-      const line = node("div", "");
-      line.className = "line";
-      paintStock(line, unit, c);
-      stockDetails(line, unit);
-      if (!unit.sold)
-        line.append(
-          action("Gasto", () => movement("expense", unit.item)),
-          action("Vender", () => movement("sell", unit.item)),
-        );
-      return line;
-    }),
-  );
-  if (!inventory.length)
-    el("stock").append(empty("Sin productos", "Registra una compra para seguir su coste y evolución."));
+  if (!el("inventory").hidden) renderInventory(data);
   el("journal").replaceChildren(
     ...journal.map((j) =>
       node(
