@@ -8,7 +8,6 @@
     <script defer src="/analytics.js"></script>
     <script defer src="/tracking.js"></script>
     <script defer src="/commercial.js"></script>
-    <script defer src="/performance.js"></script>
     <script defer src="/app.js"></script>
     <script defer src="/shell.js"></script>
     <script defer src="/reports.js"></script>
@@ -51,7 +50,7 @@
         <button id="monitorLink" data-route="system"><span id="running"></span></button>
         <button class="iconBtn" aria-label="Cambiar tema" id="theme"></button>
         <button class="iconBtn" aria-label="Notificaciones" data-route="notifications" id="bell"></button>
-        <button class="iconBtn" id="edit" aria-label="Ajustes"></button>
+        <button class="iconBtn" id="edit" aria-label="Ajustes" hidden></button>
       </header>
       <main id="content" tabindex="-1">
         <div class="bar heading">
@@ -117,7 +116,7 @@
         <section id="opportunities" class="view" hidden>
           <div class="bar overview">
             <strong id="effective"></strong
-            ><button class="textBtn" data-route="capital" id="cashLink"></button>
+            ><span id="cashLink"></span>
           </div>
           <div class="filters">
             <div class="controls">

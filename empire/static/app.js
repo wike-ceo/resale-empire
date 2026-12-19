@@ -293,7 +293,6 @@ async function refresh(rowsOnly = false) {
   renderBusiness(next);
   renderTracking(next);
   renderAnalytics(next);
-  renderCommercial(next);
   renderTransport(next);
   const { health, alerts, settings } = next;
   el("desk").hidden = el("exit").hidden = false;
@@ -302,7 +301,7 @@ async function refresh(rowsOnly = false) {
   el("running").textContent = health.busy ? "Consultando…" : health.running ? "Activo" : "En pausa";
   el("toggle").textContent = health.running ? "Detener monitor" : "Iniciar monitor";
   el("last").textContent = date(health.last_success || next.service.last_success);
-  el("count").textContent = health.count ?? "—";
+  el("count").textContent = health.count ?? "Sin consulta reciente";
   el("budget").textContent = money(settings.budget);
   el("health").textContent =
     (health.error ? "Último fallo de " + health.error + ". " : "") +

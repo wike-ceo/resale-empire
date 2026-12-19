@@ -303,35 +303,10 @@ function renderHome(data) {
   el("guidance").replaceChildren();
   for (const [title, detail, route] of [
     [
-      "Saldo libre · " + money(l.spendable),
-      l.suspended ? "Las alertas de compra están suspendidas." : el("range").textContent,
-      "capital",
-    ],
-    [
-      "Inventario · " + money(p.market_value),
-      p.priced +
-        " de " +
-        c.open +
-        " con referencia de mercado. " +
-        money(p.stale) +
-        " llevan al menos 30 días inmovilizados.",
-      "inventory",
-    ],
-    [
-      "Beneficio potencial · " + money(p.potential),
-      "ROI estimado " +
-        (p.potential_roi == null ? "sin datos" : gainPct(p.potential_roi)) +
-        " sobre " +
-        p.known +
-        " objetivos conocidos.",
-      "learning",
-    ],
-    [
       "Revisión · " + s.risk + " anuncios con riesgo",
       s.best[0]?.priority_reason || "Revisa los riesgos y los precios sin confirmar.",
       "opportunities",
     ],
-    ...p.attention.map((a) => [a.title, a.note, "inventory"]),
     ...data.analytics.trends
       .slice(0, 2)
       .map((t) => [
@@ -356,7 +331,6 @@ window.addEventListener("resize", () => {
   resizeTimer = setTimeout(() => {
     if (dashboard) {
       paintCharts();
-      if (currentRoute === "learning") renderLearning(dashboard);
     }
   }, 130);
 });

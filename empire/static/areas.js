@@ -105,7 +105,6 @@ function renderCapital({ performance: p, journal }) {
           ),
         ),
     ),
-    routeButton("ledger", "Consultar libro"),
   );
 }
 function portfolioTable(target, p) {
@@ -481,7 +480,6 @@ function renderSystem({ health: h, summary: s, connectors }) {
       ]),
       "Salud de conectores",
     ),
-    routeButton("preferences", "Almacenamiento y copias"),
   );
 }
 function renderLearning({ performance: p }) {

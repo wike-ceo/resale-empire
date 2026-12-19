@@ -184,7 +184,7 @@ const routes = {
     "Oportunidades",
     "radar",
     "Oportunidades",
-    "Compara anuncios, costes y señales de demanda.",
+    "Filtra anuncios por categoría, precio y señales de demanda.",
   ],
   markets: ["Mercados", "globe", "Explorador de mercados", "Categorías y productos de la muestra local."],
   intelligence: [
@@ -193,45 +193,8 @@ const routes = {
     "Inteligencia comercial",
     "Probabilidades desde la primera oferta observada. Cobertura parcial.",
   ],
-  capital: [
-    "Capital",
-    "wallet",
-    "Capital y optimización",
-    "Distingue los saldos actuales de las carteras hipotéticas.",
-  ],
-  inventory: ["Inventario", "box", "Inventario", "Coste acumulado, tiempo y estrategia de salida."],
-  ledger: [
-    "Operaciones",
-    "ledger",
-    "Historial de operaciones",
-    "Libro local · Fechas UTC e importes efectivos.",
-  ],
-  following: [
-    "Favoritos",
-    "star",
-    "Favoritos y seguimiento",
-    "Última observación, variaciones y avisos vinculados.",
-  ],
   notifications: ["Notificaciones", "bell", "Notificaciones", "Historial local y estado del transporte."],
-  learning: [
-    "Rendimiento",
-    "chart",
-    "Aprendizaje y rendimiento",
-    "Resultados, errores de predicción y versiones.",
-  ],
-  simulation: [
-    "Simulador",
-    "lab",
-    "Simulador comercial",
-    "Las pruebas se mantienen fuera del libro contable.",
-  ],
   system: ["Estado del sistema", "server", "Estado del sistema", "Supervisión, conexiones y consumo."],
-  preferences: [
-    "Configuración",
-    "settings",
-    "Configuración",
-    "Preferencias del panel y límites de operación.",
-  ],
 };
 let currentRoute = "home";
 function routeButton(id, label) {
@@ -243,7 +206,7 @@ function routeButton(id, label) {
 }
 for (const nav of document.querySelectorAll("#rail nav,#drawer nav")) {
   for (const key in routes) {
-    const group = { home: "Principal", capital: "Gestión", learning: "Análisis", system: "Sistema" }[key];
+    const group = { home: "Principal", system: "Sistema" }[key];
     if (group) nav.append(ui("small", "group", group));
     nav.append(routeButton(key));
   }
@@ -252,7 +215,7 @@ function openMenu() {
   el("drawer").showModal();
 }
 el("menu").onclick = openMenu;
-for (const k of ["home", "opportunities", "inventory", "notifications"])
+for (const k of ["home", "opportunities", "markets", "notifications"])
   el("dock").append(routeButton(k, { opportunities: "Ofertas", notifications: "Avisos" }[k]));
 const more = action("Más", openMenu);
 more.prepend(icon("menu"));
@@ -323,13 +286,9 @@ function notify(text) {
 function renderActive() {
   const pages = {
     home: renderHome,
-    ledger: renderLedger,
     notifications: renderInbox,
-    following: renderFollowing,
     intelligence: renderHorizon,
     markets: renderMarkets,
-    capital: renderCapital,
-    learning: renderLearning,
     system: renderSystem,
   };
   pages[currentRoute]?.(dashboard);
@@ -351,7 +310,7 @@ function renderShell(data, first) {
   el("bell").replaceChildren(icon("bell"));
   if (data.summary.unread) el("bell").append(ui("b", "badge", Math.min(data.summary.unread, 99)));
   el("effective").textContent = el("range").textContent;
-  el("cashLink").textContent = data.health.observation ? "Observación · sin operaciones" : money(data.capital.available) + " disponibles →";
+  el("cashLink").textContent = data.health.observation ? "Observación · sin operaciones" : money(data.capital.available) + " disponibles";
   el("disk").textContent =
     "Base de datos local · " +
     (data.summary.db_bytes / 1048576).toFixed(2) +
