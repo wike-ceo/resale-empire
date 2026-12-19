@@ -18,7 +18,9 @@ def tab():
     page.close = AsyncMock()
     page.goto = AsyncMock(return_value=SimpleNamespace(status=200))
     page.title = AsyncMock(return_value="Wallapop")
+    page.get_by_text.return_value.first.is_visible = AsyncMock(return_value=True)
     page.get_by_text.return_value.first.click = AsyncMock()
+    page.keyboard.press = AsyncMock()
     return page
 
 
@@ -60,9 +62,15 @@ class SearchPaging(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("start=", self.a.goto.call_args.args[0])
         self.a.get_by_text.return_value.first.click.assert_awaited_once()
         self.b.get_by_text.return_value.first.click.assert_not_awaited()
-        response(self.a, 80, 403)
+        self.a.get_by_text.return_value.first.is_visible.return_value = False
+        response(self.a, 80)
+        _, third = await self.fetch(self.one, 80)
+        self.assertEqual(third["offset"], 80)
+        self.a.keyboard.press.assert_awaited_once_with("End")
+        self.a.get_by_text.return_value.first.click.assert_awaited_once()
+        response(self.a, 120, 403)
         with self.assertRaises(Unavailable) as error:
-            await self.fetch(self.one, 80)
+            await self.fetch(self.one, 120)
         self.assertEqual(error.exception.wait, 3600)
         self.a.close.assert_awaited_once()
         self.b.close.assert_not_awaited()

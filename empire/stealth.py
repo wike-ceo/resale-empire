@@ -450,7 +450,7 @@ async def _search(tab, url):
 
     async with tab.expect_response(matches, timeout=20000) as event:
         if url is None:
-            await tab.get_by_text("Cargar más", exact=False).first.click(timeout=15000)
+            await _advance(tab)
         else:
             await _navigate(tab, url)
     response = await event.value
@@ -463,6 +463,15 @@ async def _search(tab, url):
         return await response.json()
     except ValueError:
         raise Unavailable("búsqueda · HTTP 200 · JSON inválido", 300) from None
+
+
+async def _advance(tab):
+    # The first continuation has a button. Some longer result lists load on scroll.
+    button = tab.get_by_text("Cargar más", exact=False).first
+    if await button.is_visible():
+        await button.click(timeout=15000)
+    else:
+        await tab.keyboard.press("End")
 
 
 async def _navigate(tab, url):
