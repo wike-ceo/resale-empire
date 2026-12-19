@@ -189,3 +189,7 @@ Conservar las 176 pruebas anteriores, verificar las nuevas y entregar los docume
 ## 8.9 experimental · feature/wallapop
 
 Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chromium, cobertura y validación externa autorizada. Ver [informe 8.9](PHASE_8_9_REPORT.md). Sin fusión ni fase 9.
+
+### Alcance web actualizado en feature/wallapop
+
+El monitor web se centra en Inicio, Oportunidades, Mercados, Inteligencia, Notificaciones y Estado del sistema. Se conserva el motor de simulación y se retira su interfaz junto con el comparador. El catálogo autenticado complementa el árbol público. Sin cambios en Android ni en las reglas contables. Ver [validación en Windows](PHASE_8_9_REPORT.md).

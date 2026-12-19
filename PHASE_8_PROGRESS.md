@@ -57,3 +57,7 @@ Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chro
 ### 8.9.2 · Estado del conector y laboratorio local
 
 El panel distingue suspensión y monitor activo, así como rechazos anteriores sin código. Laboratorio simulado con opción --edge, sin perfil persistente, sin modificar la fuente en vivo ni la espera. 208 pruebas Python y cuatro casos de presentación con Node correctos. Pendiente en Windows ejecutar python -m tests.wallapop_lab y python -m tests.wallapop_lab --edge. Faltan los ejecutables en el entorno de desarrollo. Sin validación externa.
+
+### 8.9 · Paginación y panel de observación
+
+Se comprobaron la profundidad de 50 páginas, el intervalo de 120 segundos, el reinicio por búsqueda y la tercera página de una búsqueda con 120 identificadores distintos en tres lecturas. El libro registró 343 altas en la hora medida, que incluyó un tiempo de espera y un reinicio. Pasaron 220 pruebas unitarias, laboratorio, navegador e interacciones. Ver [mediciones y limitaciones](PHASE_8_9_REPORT.md).

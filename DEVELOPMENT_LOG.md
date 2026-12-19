@@ -176,3 +176,7 @@ Conector opcional en observación. 203 pruebas Python correctas. Pendientes Chro
 ### 8.9.2 · Estado del conector y laboratorio local
 
 El panel distingue suspensión y monitor activo, así como rechazos anteriores sin código. Laboratorio simulado con opción --edge, sin perfil persistente, sin modificar la fuente en vivo ni la espera. 208 pruebas Python y cuatro casos de presentación con Node correctos. Pendiente en Windows ejecutar python -m tests.wallapop_lab y python -m tests.wallapop_lab --edge. Faltan los ejecutables en el entorno de desarrollo. Sin validación externa.
+
+### Monitor de anuncios y paginación profunda · diciembre de 2026
+
+En `feature/wallapop` se separó el navegador, se corrigieron las continuaciones por pestaña y los errores 422 que devolvían datos privados. El panel tiene seis rutas, paginación de 12, filtros por jerarquía y caché por revisión. Pasaron 220 pruebas, el laboratorio sin conexión, la consulta real de 40 anuncios, las interacciones y las pruebas visuales. Tras un tiempo de espera al intentar avanzar sin botón, la tercera página se comprobó con 40 anuncios distintos en una búsqueda de texto. Otras consultas se solapan. Ver [resultados y límites](PHASE_8_9_REPORT.md).
