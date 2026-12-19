@@ -3,6 +3,7 @@
 import asyncio
 import os
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, time
 from urllib.parse import urlsplit
@@ -177,6 +178,13 @@ async def wait_challenge(tab, budget=CHALLENGE_BUDGET):
     return False
 
 
+@dataclass
+class SearchCursor:
+    """Requested offset, reset to the actual position if the page was lost."""
+
+    offset: int
+
+
 class Browser:
     def __init__(self, handler, *, runtime):
         self.runtime = runtime
@@ -184,6 +192,7 @@ class Browser:
         self.rung = 0
         self.lock = asyncio.Lock()
         self.handler = handler
+        self.search_tabs = {}
 
     async def aclose(self):
         async with self.lock:
@@ -197,6 +206,7 @@ class Browser:
 
     async def close_resources(self):
         await self.close_page()
+        self.search_tabs.clear()
         context, self.context = self.context, None
         if context is not None:
             with suppress(Exception):
@@ -267,7 +277,10 @@ class Browser:
         if self.context is None:
             await self.open()
         pages = self.context.pages
-        self.tab = pages[0] if pages else await self.context.new_page()
+        if pages and not self.search_tabs:
+            self.tab = pages[0]
+        else:
+            self.tab = await self.context.new_page()
         await self.tab.route("**/*", self.handler or self.runtime.restrict)
 
     async def has_clearance(self):
@@ -302,7 +315,22 @@ class Browser:
             return f"HTTP {status} · {label(await self.tab.title())}"
         return None
 
-    async def capture(self, url):
+    async def select_search(self, url, cursor):
+        # The site owns the continuation. Keep one tab per rotating query, never
+        # serialize session data or replay all preceding pages on a cold start.
+        previous = self.search_tabs.pop(url, None)
+        if previous is not None:
+            expected, self.tab = previous
+            if cursor.offset == expected and not self.tab.is_closed():
+                return True
+            await self.close_page()
+        elif len(self.search_tabs) >= 12:
+            _, self.tab = self.search_tabs.pop(next(iter(self.search_tabs)))
+            await self.close_page()
+        cursor.offset = 0
+        return False
+
+    async def capture(self, url, *, cursor=None):
         try:
             from playwright.async_api import async_playwright  # noqa: F401
         except ImportError as exc:
@@ -312,13 +340,18 @@ class Browser:
             started = self.runtime.monotonic()
             ready = None
             warm = None
+            advance = cursor is not None and await self.select_search(url, cursor)
             cold = self.tab is None
             try:
                 await self.ensure_page()
                 if cold:
                     warm = await self.warm()
                 ready = self.runtime.monotonic()
-                return await self.runtime.read_search(self.tab, url)
+                data = await self.runtime.read_search(self.tab, None if advance else url)
+                if cursor is not None:
+                    self.search_tabs[url] = cursor.offset + 40, self.tab
+                    self.tab = None
+                return data
             except Unavailable as exc:
                 end = self.runtime.monotonic()
                 launch = round(1000 * ((ready or end) - started)) if cold else 0
@@ -386,20 +419,27 @@ async def _search(tab, url):
                 and u.path == "/api/v3/search/section" and response.request.method == "GET")
 
     async with tab.expect_response(matches, timeout=20000) as event:
-        document = await tab.goto(url, wait_until="commit", timeout=15000)
-        if document is None:
-            raise Unavailable("sin documento", 300)
-        if document.status in (403, 503):
-            if not await wait_challenge(tab):
-                tag = label(await tab.title())
-                if tag == "reto":
-                    raise Unavailable(f"reto no resuelto · HTTP {document.status}", 1800)
-                check(document, "documento", tag)
+        if url is None:
+            await tab.get_by_text("Cargar más", exact=False).first.click(timeout=15000)
         else:
-            check(document)
+            await _navigate(tab, url)
     response = await event.value
     check(response, "búsqueda", label(await tab.title()) if response.status in (403, 503) else "")
     try:
         return await response.json()
     except ValueError:
         raise Unavailable("búsqueda · HTTP 200 · JSON inválido", 300) from None
+
+
+async def _navigate(tab, url):
+    document = await tab.goto(url, wait_until="commit", timeout=15000)
+    if document is None:
+        raise Unavailable("sin documento", 300)
+    if document.status in (403, 503):
+        if not await wait_challenge(tab):
+            tag = label(await tab.title())
+            if tag == "reto":
+                raise Unavailable(f"reto no resuelto · HTTP {document.status}", 1800)
+            check(document, "documento", tag)
+    else:
+        check(document)

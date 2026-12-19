@@ -20,6 +20,7 @@ from .stealth import (
     CONTEXT_DIR as CONTEXT_DIR,
     LADDER_FILE as LADDER_FILE,
     Browser,
+    SearchCursor,
     check as check,
     label as label,
     read_search as read_search,
@@ -150,8 +151,10 @@ class Browse(Browser):
         if offset < 0 or offset % 40 or offset >= cfg.browse_pages * 40:
             raise Unavailable("página inválida")
         params = self.parameters(job, cfg, cash)
-        data = await self.capture("https://es.wallapop.com/app/search?" +
-                                  urlencode(params | {"start": offset}))
+        cursor = SearchCursor(offset)
+        data = await self.capture(
+            "https://es.wallapop.com/app/search?" + urlencode(params), cursor=cursor
+        )
         body = data.get("data") if isinstance(data, dict) else None
         body = body.get("section") if isinstance(body, dict) else None
         rows = body.get("items") if isinstance(body, dict) else None
@@ -166,7 +169,7 @@ class Browse(Browser):
                 item = listing(row, job)
             except (KeyError, TypeError, ValueError, DecimalException, OverflowError) as exc:
                 rejected += 1
-                name = type(exc).__name__ + ":" + str(exc)[:60]
+                name = type(exc).__name__
                 seen[name] = seen.get(name, 0) + 1
                 continue
             valid += 1
@@ -182,7 +185,7 @@ class Browse(Browser):
         # Opaque next_page token; the provider no longer echoes start or total.
         more = bool(meta.get("next_page")) and len(rows) == 40
         return list(items.values()), dict(
-            offset=offset, step=40, ids=list(items), more=more, rejected=rejected,
+            offset=cursor.offset, step=40, ids=list(items), more=more, rejected=rejected,
             signature=self.signature(job, cfg, cash), partial=True, total=0,
             limit=cfg.browse_pages * 40,
         )
