@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import datetime
 from decimal import DecimalException
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import urlencode, urlsplit
 
 from security import clean_text, listing_url, photo_url
@@ -28,7 +28,111 @@ EDGE_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
 )
+CHROME_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+INIT = r"""
+(() => {
+    const spoofed = new WeakSet();
+    const native = Function.prototype.toString;
+    Function.prototype.toString = function () {
+        if (spoofed.has(this)) return 'function ' + (this.name || '') + '() { [native code] }';
+        return native.call(this);
+    };
+    const define = (obj, prop, get) => {
+        spoofed.add(get);
+        try { Object.defineProperty(obj, prop, { get, configurable: true, enumerable: true }); } catch (e) {}
+    };
+    const ua = navigator.userAgent;
+    const headless = !navigator.userAgentData || /HeadlessChrome/.test(ua);
+
+    define(Navigator.prototype, 'webdriver', () => undefined);
+    define(Navigator.prototype, 'languages', () => ['es-ES', 'es', 'en']);
+    define(Navigator.prototype, 'hardwareConcurrency', () => 8);
+    define(Navigator.prototype, 'deviceMemory', () => 8);
+    define(Navigator.prototype, 'pdfViewerEnabled', () => true);
+    define(Navigator.prototype, 'connection', () => ({ rtt: 50, downlink: 10, effectiveType: '4g', saveData: false, onchange: null }));
+
+    const names = ['PDF Viewer', 'Chrome PDF Viewer', 'Chromium PDF Viewer'];
+    const mk = (n) => ({ name: n, filename: 'internal-pdf-viewer', description: 'Portable Document Format', length: 1, item: () => ({ type: 'application/pdf' }), namedItem: () => ({ type: 'application/pdf' }) });
+    const plugins = names.map(mk);
+    plugins.item = (i) => plugins[i] || null;
+    plugins.namedItem = (n) => plugins.find((p) => p.name === n) || null;
+    plugins.refresh = () => {};
+    define(Navigator.prototype, 'plugins', () => plugins);
+    define(Navigator.prototype, 'mimeTypes', () => {
+        const list = [{ type: 'application/pdf', suffixes: 'pdf', description: 'Portable Document Format' }];
+        list.item = (i) => list[i] || null;
+        list.namedItem = () => list[0];
+        return list;
+    });
+
+    const stub = window.chrome || {};
+    define(window, 'chrome', () => stub);
+    stub.runtime = {
+        id: undefined,
+        connect: () => ({ postMessage() {}, disconnect() {}, onMessage: { addListener() {}, removeListener() {} } }),
+        sendMessage: () => {},
+        onMessage: { addListener() {}, removeListener() {} },
+    };
+    window.chrome.app = { isInstalled: false, InstallState: {}, RunningState: {} };
+    window.chrome.csi = () => ({});
+    window.chrome.loadTimes = () => ({});
+
+    if (headless) {
+        const clean = ua.replace('HeadlessChrome', 'Chrome');
+        define(Navigator.prototype, 'userAgent', () => clean);
+        define(Navigator.prototype, 'appVersion', () => clean.replace('Mozilla/', ''));
+        if (/Linux/.test(ua)) define(Navigator.prototype, 'platform', () => 'Win32');
+        const v = '131';
+        const brands = [
+            { brand: 'Chromium', version: v },
+            { brand: 'Google Chrome', version: v },
+            { brand: 'Not_A Brand', version: '24' },
+        ];
+        define(Navigator.prototype, 'userAgentData', () => ({
+            brands, mobile: false, platform: 'Windows',
+            getHighEntropyValues: () => Promise.resolve({
+                brands, mobile: false, platform: 'Windows', platformVersion: '15.0.0',
+                architecture: 'x86', bitness: '64', model: '', wow64: false,
+                uaFullVersion: v + '.0.0.0', fullVersionList: brands,
+            }),
+            toJSON: () => ({ brands, mobile: false, platform: 'Windows' }),
+        }));
+    }
+
+    const query = Permissions.prototype.query;
+    Permissions.prototype.query = new Proxy(query, {
+        apply: (target, self, args) => {
+            const d = args && args[0];
+            if (d && d.name === 'notifications') {
+                return Promise.resolve({ state: Notification.permission, onchange: null });
+            }
+            return Reflect.apply(target, self, args);
+        },
+    });
+
+    const params = (proto) => {
+        if (!proto) return;
+        const orig = proto.getParameter;
+        proto.getParameter = new Proxy(orig, {
+            apply: (target, self, args) => {
+                const p = args && args[0];
+                if (p === 37445) return 'Intel Inc.';
+                if (p === 37446) return 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)';
+                return Reflect.apply(target, self, args);
+            },
+        });
+    };
+    params(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+    params(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+})();
+"""
+
 CHALLENGE = ("just a moment", "un momento", "checking your browser", "verificando")
+TURNSTILE = ('iframe[src*="challenges.cloudflare.com"], .cf-turnstile, #challenge-stage')
 
 
 def label(title):
@@ -46,21 +150,38 @@ def _cause(exc):
     text = str(exc).lower() if exc else ""
     if "already in use" in text or "singleton" in text:
         return "perfil ocupado"
-    if "executable" in text or "channel" in text:
+    if ("not found" in text or "distribution" in text
+        or "executable" in text or "channel" in text):
         return "canal ausente"
     return "desconocido"
 
 
 async def wait_challenge(tab, budget=CHALLENGE_BUDGET):
-    try:
-        await tab.wait_for_function(
-            "() => document.title && !/just a moment|un momento|checking your browser"
-            "|verificando/i.test(document.title) && document.readyState === 'complete'",
-            timeout=budget,
-        )
-        return True
-    except Exception:
-        return False
+    deadline = monotonic() + budget / 1000
+    saw = False
+    while monotonic() < deadline:
+        context = getattr(tab, "context", None)
+        if context is not None:
+            with suppress(Exception):
+                for cookie in await context.cookies("https://es.wallapop.com"):
+                    if cookie.get("name") == "cf_clearance":
+                        return True
+        with suppress(Exception):
+            hits = await tab.locator(TURNSTILE).count()
+            if isinstance(hits, int) and hits:
+                saw = True
+                await asyncio.sleep(0.4)
+                continue
+        with suppress(Exception):
+            title = (await tab.title() or "").lower()
+            if title and any(mark in title for mark in CHALLENGE):
+                saw = True
+            elif saw and title:
+                return True
+            elif title and not saw:
+                return False
+        await asyncio.sleep(0.4)
+    return False
 
 
 def window(job, cfg, cash):
@@ -140,6 +261,7 @@ class Browse:
 
     def __init__(self, handler=None):
         self.driver = self.context = self.tab = None
+        self.rung = 0
         self.lock = asyncio.Lock()
         self.handler = handler
 
@@ -235,25 +357,41 @@ class Browse:
         while rung < len(LADDER):
             channel, headless = LADDER[rung]
             options = dict(
-                chromium_sandbox=True, locale="es-ES", timezone_id="Europe/Madrid",
-                viewport={"width": 1366, "height": 768}, service_workers="allow",
-                args=["--disable-blink-features=AutomationControlled", "--no-first-run"],
+                chromium_sandbox=not hasattr(os, "geteuid") or os.geteuid() != 0,
+                ignore_default_args=["--enable-automation"],
+                locale="es-ES", timezone_id="Europe/Madrid",
+                viewport={"width": 1366, "height": 768},
+                screen={"width": 1366, "height": 768},
+                device_scale_factor=1, color_scheme="light",
+                service_workers="allow",
+                args=["--disable-blink-features=AutomationControlled",
+                    "--no-first-run", "--window-size=1366,768"],
             )
             if channel:
                 options["channel"] = channel
             if headless:
                 options["headless"] = True
-            if channel != "msedge":
-                options["user_agent"] = EDGE_UA
+                options["user_agent"] = CHROME_UA
             try:
                 self.context = await self.driver.chromium.launch_persistent_context(
                     str(CONTEXT_DIR), **options)
-                return
             except Exception as exc:
+                if _cause(exc) == "perfil ocupado":
+                    with suppress(Exception):
+                        await self.driver.stop()
+                    raise Unavailable("perfil ocupado", 60) from exc
                 last = exc
                 rung += 1
                 self._save(rung)
-        raise Unavailable(f"navegador no disponible · {_cause(last)}", 3600) from last
+                continue
+            self.rung = rung
+            with suppress(Exception):
+                await self.context.add_init_script(INIT)
+            return
+        with suppress(Exception):
+            await self.driver.stop()
+        raise Unavailable("navegador no disponible: " + _cause(last), 3600) from last
+
 
     async def ensure_page(self):
         if self.tab is not None:
@@ -265,10 +403,18 @@ class Browse:
         await self.tab.route("**/*", self.handler or restrict)
 
     async def has_clearance(self):
-        try:
-            return any(c.get("name") == "cf_clearance" for c in await self.context.cookies())
-        except Exception:
+        if self.context is None:
             return False
+        now = time()
+        with suppress(Exception):
+            for cookie in await self.context.cookies("https://es.wallapop.com"):
+                if cookie.get("name") != "cf_clearance":
+                    continue
+                expires = cookie.get("expires")
+                if not expires or expires > now + 120:
+                    return True
+        return False
+
 
     async def warm(self, budget=30000):
         if self.tab is None or await self.has_clearance():
@@ -290,10 +436,14 @@ class Browse:
             cold = self.tab is None
             try:
                 await self.ensure_page()
-                if cold:
-                    await self.warm()
+                if cold and not await self.warm():
+                    raise Unavailable("calentamiento fallido", 300)
                 ready = monotonic()
-                return await read_search(self.tab, url)
+                data = await read_search(self.tab, url)
+                if self.rung:
+                    self._save(0)
+                    self.rung = 0
+                return data
             except Unavailable as exc:
                 end = monotonic()
                 launch = round(1000 * ((ready or end) - started)) if cold else 0
@@ -315,9 +465,9 @@ async def restrict(route):
     u = urlsplit(route.request.url)
     if (u.scheme == "https" and u.hostname in {
         "wallapop.com", "www.wallapop.com", "es.wallapop.com",
-        "api.wallapop.com", "cdn.wallapop.com", "challenges.cloudflare.com",
+        "api.wallapop.com", "cdn.wallapop.com", "challenges.cloudflare.com", "static.cloudflareinsights.com",
     } and u.port in (None, 443) and route.request.method in ("GET", "OPTIONS", "POST")
-            and route.request.resource_type not in {"image", "media", "font"}):
+            and route.request.resource_type not in {"image", "media"}):
         await route.continue_()
     else:
         await route.abort()
@@ -344,6 +494,15 @@ def check(response, stage="documento", tag=""):
 
 
 async def read_search(tab, url):
+    from playwright.async_api import TimeoutError as Slow
+
+    try:
+        return await _search(tab, url)
+    except (Slow, asyncio.TimeoutError) as exc:
+        raise Unavailable("busqueda sin respuesta", 300) from exc
+
+
+async def _search(tab, url):
     def matches(response):
         u = urlsplit(response.url)
         return (u.scheme == "https" and u.netloc == "api.wallapop.com"
