@@ -31,15 +31,8 @@ SCREENS = [
     "opportunities",
     "markets",
     "intelligence",
-    "capital",
-    "inventory",
-    "ledger",
-    "following",
     "notifications",
-    "learning",
-    "simulation",
     "system",
-    "preferences",
 ]
 SIZES = {
     320: 700,
@@ -150,7 +143,7 @@ def goto(page, key):
     t = time.perf_counter()
     if page.viewport_size["width"] > 970:
         page.locator('#rail [data-route="' + key + '"]').click()
-    elif key in ("home", "opportunities", "inventory", "notifications"):
+    elif key in ("home", "opportunities", "markets", "notifications"):
         page.locator('#dock [data-route="' + key + '"]').click()
     else:
         page.click("#menu")
@@ -165,10 +158,6 @@ def check(page, key):
         page.wait_for_selector("#chart svg")
     if key == "notifications":
         page.wait_for_selector("#notices section")
-    if key == "ledger":
-        page.wait_for_selector("#ledgerResult table")
-    if key == "learning":
-        page.wait_for_selector("#lab small")
     page.evaluate("window.scrollTo(0,0)")
     width = page.viewport_size["width"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
@@ -185,6 +174,17 @@ def visual(b, url, token, output):
     times = []
     for w, h in SIZES.items():
         page, errors, _, _, ready = open_panel(b, url, token, w, h)
+        assert (
+            page.locator("#rail nav [data-route]").evaluate_all(
+                "links => links.map(link => link.dataset.route)"
+            )
+            == SCREENS
+        )
+        assert page.locator("#drawer nav [data-route]").count() == len(SCREENS)
+        assert not page.locator("#edit").is_visible()
+        assert not page.locator(
+            'script[src="/commercial.js"],script[src="/performance.js"]'
+        ).count()
         page.on(
             "console",
             lambda m, errors=errors: (
@@ -216,13 +216,10 @@ def visual(b, url, token, output):
                     page.wait_for_selector("#detailBody .metrics")
                     snap("detail", theme)
                     page.keyboard.press("Escape")
-                    for i in [0, 1]:
-                        page.locator(".offer .pick input").nth(i).check()
-                    page.click("#compare")
-                    page.wait_for_selector("#compBody table")
-                    snap("comparison", theme)
-                    page.locator("#comparison [data-close]").click()
-                    page.click("#clearCompare")
+                    assert not page.locator("#compare, #comparison, .pick").count()
+                    assert not page.locator("#simulation, #hypothesis, #lab").count()
+                    assert not page.locator("#cards .forecastData").count()
+                    assert page.locator("#categorySelect optgroup").count() >= 17
         assert not errors, errors
         print("OK", w, round(ready), "ms", flush=True)
         page.close()

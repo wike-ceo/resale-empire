@@ -103,6 +103,29 @@ def open_panel(browser, url, token, width=1280, height=900):
     return page, errors, calls, load, 1000 * (time.perf_counter() - t)
 
 
+def retained_view(page, key):
+    """Exercise retained controls in the fixture, independently of navigation."""
+    assert key in {"inventory", "capital", "ledger", "learning", "preferences"}
+    assert not page.locator(f'[data-route="{key}"]').count()
+    if key in {"inventory", "capital", "learning"} and not page.evaluate(
+        "typeof renderInventory === 'function'"
+    ):
+        page.add_script_tag(url="/commercial.js")
+    if key == "learning":
+        page.add_script_tag(url="/performance.js")
+        page.evaluate("renderCommercial(dashboard)")
+    page.evaluate(
+        """id => {
+            for (const section of document.querySelectorAll(".view"))
+                section.hidden = section.id !== id;
+            if (id === "ledger") renderLedger(dashboard);
+            if (id === "inventory") renderInventory(dashboard);
+        }""",
+        key,
+    )
+    page.wait_for_selector("#" + key, state="visible")
+
+
 def performance():
     base = Fixtures(DEMO)._read()[0]
     rows = [

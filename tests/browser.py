@@ -18,6 +18,7 @@ from empire.adapters import Fixtures
 from empire.storage import Store
 from tests.prediction_demo import synthetic
 from tests.test_engine import DEMO
+from tests.ui_lab import retained_view
 
 
 def exercise(browser, base, token, width):
@@ -67,10 +68,15 @@ def exercise(browser, base, token, width):
     expect(page.locator("#notices")).to_contain_text("IC 95 %")
     page.evaluate("go('opportunities')")
     page.locator("article").first.get_by_role("button", name="Seguir anuncio").click()
-    page.evaluate("go('following')")
-    expect(page.locator("#favorites")).to_contain_text("<img src=x onerror=alert(1)>")
-    page.locator("#favorites").get_by_role("button", name="Quitar favorito").click()
-    expect(page.locator("#favorites")).to_contain_text("Usa")
+    only_saved = page.locator("#criteria [name=favorite]")
+    expect(page.locator(".offer").first.get_by_text("Quitar favorito")).to_be_visible()
+    only_saved.check()
+    expect(page.locator(".offer")).to_have_count(1)
+    expect(page.locator(".offer")).to_contain_text("<img src=x onerror=alert(1)>")
+    page.locator(".offer").get_by_role("button", name="Quitar favorito").click()
+    expect(page.locator(".offer")).to_have_count(0)
+    only_saved.uncheck()
+    expect(page.locator(".offer")).to_have_count(7)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("go('home')")
     page.locator("#toggle").click()
@@ -86,24 +92,26 @@ def exercise(browser, base, token, width):
     expect(page.locator("#analytics")).to_contain_text("Muestra local parcial")
     expect(page.locator("#analytics")).to_contain_text("sin probabilidad")
     page.evaluate("go('opportunities')")
-    page.locator("article .forecastData summary").first.click()
-    forecast = page.locator("article .forecastData").first
+    expect(page.locator("#cards .forecastData")).to_have_count(0)
+    page.locator(".offer button.primary").nth(1).click()
+    forecast = page.locator("#detailBody .forecastData")
+    expect(forecast).to_contain_text("Datos insuficientes")
+    page.keyboard.press("Escape")
+    page.locator(".offer button.primary").first.click()
     expect(forecast).to_contain_text("IC 95 %")
-    expect(page.locator("article .forecastData").nth(1)).to_contain_text(
-        "Datos insuficientes"
-    )
     expect(page.locator("#analytics")).to_contain_text("Capital recuperable estimado")
     expect(page.locator("#analytics")).to_contain_text("Mejor compra individual")
     expect(forecast).to_contain_text("Mayor margen")
     expect(forecast.locator("meter").first).to_be_visible()
+    page.keyboard.press("Escape")
     page.evaluate("go('system')")
     with page.expect_response(lambda response: "/api/dashboard?" in response.url):
         page.locator("#scan").click()
     expect(page.locator("#scan")).to_be_enabled()
     page.evaluate("go('opportunities')")
-    expect(
-        page.locator('article[data-listing="demo-0"] .forecastData meter').first
-    ).to_be_visible()
+    page.locator('article[data-listing="demo-0"] button.primary').click()
+    expect(forecast.locator("meter").first).to_be_visible()
+    page.keyboard.press("Escape")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("go('markets')")
     expect(page.locator("#sources")).to_contain_text("demo")
@@ -144,19 +152,19 @@ def exercise(browser, base, token, width):
     page.locator("#searchRows button").click()
     page.get_by_text("Guardar", exact=True).click()
     expect(page.locator("#settings")).not_to_be_visible()
-    page.evaluate("go('capital')")
+    retained_view(page, "capital")
     page.locator("#manage").click()
     page.locator("#initial").fill("450")
     page.locator("#amount").fill("480")
     page.locator("#confirmTrade").click()
     expect(page.locator("#balances")).to_contain_text("450,00")
     expect(page.locator("#balances")).to_contain_text("480,00")
-    page.evaluate("go('capital')")
+    retained_view(page, "capital")
     page.locator("#manage").click()
     page.locator("#amount").fill("10")
     page.locator("#confirmTrade").click()
     expect(page.locator("#rangeInfo")).to_contain_text("suspendidas")
-    page.evaluate("go('capital')")
+    retained_view(page, "capital")
     page.locator("#manage").click()
     page.locator("#amount").fill("500")
     page.locator("#confirmTrade").click()
@@ -182,7 +190,7 @@ def exercise(browser, base, token, width):
     expect(page.locator("article")).to_have_count(1)
     page.locator("#mode").select_option("all")
     expect(page.locator("article")).to_have_count(7)
-    page.evaluate("go('inventory')")
+    retained_view(page, "inventory")
     page.locator("#stockTitle").click()
     page.locator("#addTrade").click()
     page.locator("#unit").fill(f"manual-{width}")
@@ -200,34 +208,27 @@ def exercise(browser, base, token, width):
             balance
         )
     expect(page.locator("#stock")).to_contain_text("Beneficio 20,00")
-    page.evaluate("go('capital')")
+    retained_view(page, "capital")
     expect(page.locator("#cashChart canvas")).to_be_visible()
-    page.evaluate("go('learning')")
+    retained_view(page, "learning")
     expect(page.locator("#results")).to_contain_text("ROI")
     page.get_by_role("button", name="Evaluar candidato").click()
     expect(page.locator("#modelStatus")).to_contain_text("insuficientes")
-    page.evaluate("go('capital')")
+    retained_view(page, "capital")
     page.locator("#capitalForm button").click()
     expect(page.locator("#scenarios")).to_contain_text("Brecha de utilidad")
     from tests.test_strategies import history
 
-    page.evaluate("go('simulation')")
-    page.locator("#replayFile").set_input_files(
-        {
-            "name": "test.json",
-            "mimeType": "application/json",
-            "buffer": json.dumps(history()).encode(),
-        }
-    )
-    page.locator("#replayForm button").click()
-    expect(page.locator("#replayResult")).to_contain_text("Reinvertir")
+    assert not page.locator("#simulation, #replayForm, #lab").count()
+    replay = page.evaluate('data => api("simulate", "POST", data)', history())
+    assert replay["simulation"] and len(replay["results"]) == 4
     page.evaluate("go('opportunities')")
     for kind, expected in (("Descartar", "Reabrir"), ("Reabrir", "Descartar")):
         page.get_by_role("button", name=kind, exact=True).click()
         page.locator("#reason").fill("Revisión local")
         page.locator("#reasonForm button").last.click()
         expect(page.get_by_role("button", name=expected, exact=True)).to_be_visible()
-    page.evaluate("go('inventory')")
+    retained_view(page, "inventory")
     page.locator("#stock").get_by_role("button", name="Incidencia").first.click()
     page.locator("#incident").fill("Prueba local")
     page.locator("#confirmTrade").click()
@@ -238,7 +239,7 @@ def exercise(browser, base, token, width):
     else:
         page.locator("#menu").click()
         page.locator("#exitMobile").click()
-    expect(page.locator("#replayResult")).to_be_empty()
+    expect(page.locator("#replayResult")).to_have_count(0)
     expect(page.locator("#results")).to_be_empty()
     expect(page.locator("#notices")).to_be_empty()
     expect(page.locator("#favorites")).to_be_empty()

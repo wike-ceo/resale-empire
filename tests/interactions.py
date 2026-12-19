@@ -7,6 +7,7 @@ from statistics import median
 
 from playwright.sync_api import expect
 
+from tests.ui_lab import retained_view
 from tests.visual import goto, local_server, market, open_panel, seed
 
 
@@ -27,7 +28,14 @@ def exercise(browser, url, token, store):
     page.wait_for_selector("#chart .trace")
 
     goto(page, "opportunities")
-    page.click("#showFilters")
+    expect(page.locator("#filterForm")).to_be_visible()
+    categories = page.locator("#categorySelect")
+    expect(categories.locator("optgroup")).to_have_count(17)
+    assert categories.locator("optgroup option").count() >= 333
+    categories.select_option("Sin clasificar")
+    expect(page.locator("#cards")).to_contain_text("Sin coincidencias")
+    categories.select_option("")
+    expect(page.locator(".offer")).to_have_count(12)
     page.fill("#criteria [name=minimum]", "100")
     page.fill("#criteria [name=maximum]", "145")
     page.click("#filterForm .primary")
@@ -37,7 +45,7 @@ def exercise(browser, url, token, store):
     page.click("#layout [data-mode=list]")
     expect(page.locator(".offer")).to_contain_text("Mediana vendida")
     page.click("#filterForm [type=reset]")
-    expect(page.locator(".offer")).to_have_count(13)
+    expect(page.locator(".offer")).to_have_count(12)
     page.click("#showFilters")
     samples = []
     for query in ["studio", "acustica", "taladro", "oled", "teléfono"]:
@@ -50,16 +58,15 @@ def exercise(browser, url, token, store):
         expect(page.locator(".offer")).to_have_count(1)
     print("Búsqueda, mediana con debounce (ms)", round(median(samples), 2), flush=True)
     page.fill("#term", "")
-    expect(page.locator(".offer")).to_have_count(13)
-    page.locator(".offer .pick input").first.check()
-    page.fill("#term", "taladro")
+    expect(page.locator(".offer")).to_have_count(12)
+    expect(page.locator("#matches")).to_contain_text("13 anuncios")
+    page.locator("#pager").get_by_text("Siguiente").click()
     expect(page.locator(".offer")).to_have_count(1)
-    page.locator(".offer .pick input").first.check()
-    page.click("#compare")
-    expect(page.locator("#compBody")).to_contain_text("Studio")
-    expect(page.locator("#compBody")).to_contain_text("Taladro")
-    page.keyboard.press("Escape")
+    page.locator("#pager").get_by_text("Anterior").click()
+    expect(page.locator(".offer")).to_have_count(12)
+    assert not page.locator("#comparison, #compare, .pick").count()
     page.fill("#term", "studio")
+    expect(page.locator(".offer")).to_have_count(1)
     expect(page.locator(".offer .productHead h3")).to_have_text(
         "Auriculares Studio Pro"
     )
@@ -74,7 +81,7 @@ def exercise(browser, url, token, store):
     page.click("#theme")
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
 
-    goto(page, "ledger")
+    retained_view(page, "ledger")
     page.select_option("#ledgerFilter [name=kind]", "sell")
     page.click("#ledgerFilter .primary")
     expect(page.locator("#ledgerResult h2")).to_have_text("28 movimientos")
@@ -100,19 +107,19 @@ def exercise(browser, url, token, store):
     page.check("#inboxFilter [name=unread]")
     expect(page.locator("#notices")).to_contain_text("Sin avisos")
 
-    goto(page, "inventory")
+    retained_view(page, "inventory")
     page.locator("#stock select").first.select_option("preparado")
     page.get_by_role("button", name="Cambiar etapa").first.click()
     expect(page.locator("#stock .chip").first).to_have_text("preparado")
     previous = store.dashboard()["capital"]
-    goto(page, "capital")
+    retained_view(page, "capital")
     page.click("#manage")
     page.fill("#amount", "45")
     expect(page.locator("#preview")).to_contain_text("45,00")
     page.click("#cancelTrade")
     page.click("#capitalForm button")
     expect(page.locator("#scenarios")).to_contain_text("10.000,00")
-    goto(page, "simulation")
+    assert not page.locator("#simulation, #hypothesis, #lab").count()
     event = {
         "event_id": "test",
         "available_at": "2025-12-01T00:00:00Z",
@@ -123,20 +130,12 @@ def exercise(browser, url, token, store):
         "actual_days": 2,
         "score": 99,
     }
-    page.set_input_files(
-        "#hypFile",
-        {
-            "name": "case.json",
-            "mimeType": "application/json",
-            "buffer": json.dumps([event]).encode(),
-        },
+    result = page.evaluate(
+        """event => api("simulate", "POST", {events: [event], compare: true})""",
+        event | {"sale_probability": 1.0, "fill_probability": 1.0},
     )
-    for key in ["sale_probability", "fill_probability"]:
-        page.fill(f"#hypothesis [name={key}]", "100")
-    page.click("#hypothesis button")
-    expect(page.locator("#simResult>div tbody tr")).to_have_count(4)
-    page.locator("#simResult summary").first.click()
-    page.wait_for_selector("#simResult .trace")
+    assert len(result) == 4
+    assert result["equilibrada"]["curve"]
     assert previous == store.dashboard()["capital"]
     page.reload()
     page.fill("#token", token)
@@ -144,7 +143,7 @@ def exercise(browser, url, token, store):
     page.wait_for_selector("#desk")
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
     expect(page.locator("#cards")).to_have_class("list")
-    goto(page, "preferences")
+    retained_view(page, "preferences")
     page.select_option("#appearance", "auto")
     page.emulate_media(color_scheme="dark")
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -182,7 +181,7 @@ def reconnect(browser, url, token):
     p.wait_for_selector("#desk")
     p.wait_for_timeout(3300)
     assert calls.count("events") == 2 and calls.count("dashboard") == 2, calls
-    assert p.locator("#cards .offer").count() == 13
+    assert p.locator("#cards .offer").count() == 12
     p.route("**/api/statement", lambda r: r.fulfill(status=503, body="{}"), times=1)
     p.select_option("#period", "90")
     p.get_by_role("button", name="Reintentar").click()
