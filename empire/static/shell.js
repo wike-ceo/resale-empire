@@ -30,7 +30,6 @@ const paths = {
   mobile: "M6 3h12v18H6z M11 18h2",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
   flag: "M5 22V4q3-3 7 0t7 0v10q-3 3-7 0t-7 0",
-  compare: "M5 3h5v18H5z M14 3h5v18h-5z",
 };
 function svgNode(tag, props = {}) {
   const x = document.createElementNS("http://www.w3.org/2000/svg", tag);

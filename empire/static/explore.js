@@ -124,7 +124,6 @@ function investigate(category, origin) {
   el("mode").value = "all";
   go("opportunities");
 }
-const selected = new Set();
 let layout = preference("layout", ["cards", "table", "list"]);
 for (const [mode, label] of [
   ["cards", "Tarjetas"],
@@ -141,33 +140,6 @@ for (const [mode, label] of [
   button.setAttribute("aria-label", label);
   button.append(icon(mode === "cards" ? "home" : mode));
   el("layout").append(button);
-}
-function compareStatus() {
-  el("compare").textContent = "Comparar" + (selected.size ? " (" + selected.size + ")" : "");
-  el("compare").disabled = selected.size < 2;
-  for (const input of document.querySelectorAll(".pick input")) input.checked = selected.has(input.value);
-  el("clearCompare").hidden = !selected.size;
-}
-const clearCompare = action("Vaciar selección", () => {
-  selected.clear();
-  compareStatus();
-});
-clearCompare.id = "clearCompare";
-el("compare").after(clearCompare);
-function picker(item) {
-  const wrap = ui("label", "pick", "Comparar"),
-    input = node("input", "");
-  input.type = "checkbox";
-  input.value = item.external_id;
-  input.setAttribute("aria-label", "Comparar " + item.title);
-  input.onchange = () => {
-    if (!input.checked) selected.delete(input.value);
-    else if (selected.size >= 4) notify("Puedes comparar hasta cuatro anuncios.");
-    else selected.add(input.value);
-    compareStatus();
-  };
-  wrap.prepend(input);
-  return wrap;
 }
 const gainPct = (v) => (v == null ? "Sin datos" : v.toLocaleString("es-ES") + " %");
 const p30 = (v) => v.forecast.horizons["30"];
@@ -251,7 +223,6 @@ function offerCard({ item: i, value: v }, expanded) {
     detail,
     action("Ver historial", () => historyFor(id)),
     favoriteButton(id, isSaved(id)),
-    picker(i),
   );
   if (i.url) actions.append(link(i));
 
@@ -294,7 +265,6 @@ function renderOffers(data) {
           "Ventas",
           "Plazo",
           "Riesgo",
-          "Selección",
         ],
         data.rows.map(({ item: i, value: v }) => [
           action(i.title, () => detailFor(i.external_id)),
@@ -306,13 +276,11 @@ function renderOffers(data) {
           v.comparable_count,
           duration(v.days_mean),
           riskLabel(v),
-          picker(i),
         ]),
         "Ofertas",
       ),
     );
   else root.replaceChildren(...data.rows.map((r) => offerCard(r, opened)));
-  compareStatus();
   el("matches").textContent =
     data.total +
     " anuncios" +
@@ -385,7 +353,6 @@ async function detailFor(id) {
     );
     top.append(productIcon(i.category + i.title), intro);
     const controls = card.querySelector(".controls");
-    controls.append(picker(i));
     gallery(controls, i);
     if (v.prediction && !v.owned) {
       const kind = v.decision === "discard" ? "reopen" : "discard";
@@ -457,7 +424,6 @@ async function detailFor(id) {
       root.append(node("h3", "Alternativas de esta página · Beneficio estimado"), alternatives);
     el("detail").scrollTop = 0;
     card.querySelector(".forecastData").open = true;
-    compareStatus();
   } catch (e) {
     if (session)
       root.replaceChildren(
@@ -469,45 +435,4 @@ async function detailFor(id) {
 el("detail").onclose = () => {
   ++detailRequest;
   el("detailBody").replaceChildren();
-};
-el("compare").onclick = async () => {
-  try {
-    const entries = await lookup([...selected]);
-    if (entries.length !== selected.size) {
-      notify("Algún anuncio ya no está disponible. Actualiza la selección.");
-      return;
-    }
-    const fields = [
-      ["Origen", (v, i) => i.origin + " · " + i.platform],
-      ["Inversión", (v) => money(v.cost)],
-      ["Gastos iniciales", (v, i) => money(v.cost - i.price)],
-      ["Reventa estimada", (v) => money(v.estimate)],
-      ["Beneficio estimado", (v) => money(v.margin)],
-      ["ROI", (v) => gainPct(v.roi)],
-      ["Neto por día", (v) => money(v.daily)],
-      ["Ventas comparables", (v) => v.comparable_count],
-      ["Venta a 30 días", (v) => band(p30(v))],
-      ["Plazo medio", (v) => duration(v.days_mean)],
-      ["Liquidez", (v) => (v.days_mean == null ? "Sin datos" : v.components.turnover + "/100")],
-      ["Riesgos", (v) => riskLabel(v)],
-      ["Confianza", (v) => v.confidence],
-      ["Exposición actual", (v, i) => i.category + " · " + money(v.exposure.category)],
-      ["Prioridad", (v) => v.priority_reason],
-      ["Revisar", (v) => v.invalidation.join(", ") || "Muestra parcial"],
-    ];
-    el("compBody").replaceChildren(
-      node(
-        "p",
-        "Alternativas individuales. La probabilidad parte de la primera observación y puede basarse en una muestra parcial.",
-      ),
-      table(
-        ["Indicador", ...entries.map((r) => r.item.title)],
-        fields.map(([label, read]) => [label, ...entries.map(({ value, item }) => read(value, item))]),
-        "Comparación de oportunidades",
-      ),
-    );
-    el("comparison").showModal();
-  } catch (e) {
-    report(e);
-  }
 };

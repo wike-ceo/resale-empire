@@ -900,7 +900,7 @@ details,
 .list > .offer details {
   grid-column: 1/-1;
 }
-.offer > .controls:has(.pick) {
+.offer > .controls:last-child {
   margin-top: auto;
 }
 .offer button,
@@ -1682,13 +1682,6 @@ dialog {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-  }
-  .filters > .controls > #compare {
-    justify-self: start;
-  }
-  #clearCompare {
-    grid-column: 1/-1;
-    grid-row: 3;
   }
   .filters > .bar {
     display: grid;

@@ -733,7 +733,6 @@ function resetPanel() {
   clearTimeout(searchTimer);
   clearTimeout(inboxTimer);
   inboxStack = [];
-  selected.clear();
   filters = {};
   categorySeen.clear();
   categorySeen.add("Sin clasificar");
@@ -766,7 +765,6 @@ function resetPanel() {
     "simResult",
     "runtime",
     "disk",
-    "compBody",
     "detailBody",
     "origin",
     "preview",
