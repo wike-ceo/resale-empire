@@ -4,8 +4,10 @@ import asyncio
 import os
 import shutil
 import sqlite3
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 
 import httpx
@@ -300,10 +302,16 @@ def create_app():
     def trial():
         return observation.report(store) if observe else problem(409)
 
+    # Bounded per application/book. Serialize misses so parallel tabs share one analysis.
+    dashboard_lock = Lock()
+    cached_revision = None
+    cached_pages = OrderedDict()
+    analysis = {}
+
     @app.get("/api/dashboard")
     def dashboard(
         page: Page = 1,
-        size: Size = 24,
+        size: Size = 12,
         mode: Literal["all", "in_range", "opportunity"] = "all",
         order: Literal[
             "new",
@@ -331,23 +339,44 @@ def create_app():
             criteria = panel.Filters.model_validate_json(filters)
         except ValueError:
             return problem(422)
-        status = monitor.status()
-        status["observation"] = observe
-        return {
-            **monitor.store.dashboard(
-                page,
-                size,
-                mode,
-                order,
-                alert_page,
-                catalog_page,
-                stock_page,
-                watch,
-                criteria,
-                rows_only,
-            ),
-            "health": status,
-        }
+        nonlocal cached_revision
+        key = (
+            page,
+            size,
+            mode,
+            order,
+            alert_page,
+            catalog_page,
+            stock_page,
+            watch,
+            criteria.model_dump_json(),
+            rows_only,
+        )
+        with dashboard_lock:
+            status = monitor.status()
+            status["observation"] = observe
+            if cached_revision != status["revision"]:
+                cached_revision = status["revision"]
+                cached_pages.clear()
+                analysis.clear()
+            if key not in cached_pages:
+                cached_pages[key] = monitor.store.dashboard(
+                    page,
+                    size,
+                    mode,
+                    order,
+                    alert_page,
+                    catalog_page,
+                    stock_page,
+                    watch,
+                    criteria,
+                    rows_only,
+                    analysis_cache=analysis,
+                )
+                if len(cached_pages) > 8:
+                    cached_pages.popitem(last=False)
+            cached_pages.move_to_end(key)
+            return {**cached_pages[key], "health": status}
 
     @app.post("/api/stock-page")
     def stock_page(query: panel.StockPage):
@@ -448,7 +477,9 @@ def create_app():
             return problem(403)
         try:
             if isinstance(cmd, DecisionInput):
-                return await asyncio.to_thread(store.record_decision, cmd)
+                result = await asyncio.to_thread(store.record_decision, cmd)
+                monitor.revision += 1
+                return result
             await asyncio.to_thread(store.decide, cmd)
         except ValueError:
             return problem(409)
@@ -567,7 +598,9 @@ def create_app():
     @app.post("/api/outcomes")
     async def create_outcome(data: OutcomeInput):
         try:
-            return await asyncio.to_thread(monitor.store.record_outcome, data)
+            result = await asyncio.to_thread(monitor.store.record_outcome, data)
+            monitor.revision += 1
+            return result
         except ValueError:
             return problem(409)
 
@@ -577,19 +610,23 @@ def create_app():
 
     @app.post("/api/models/evaluate")
     async def evaluate_model(req: ModelEvalRequest):
-        return await asyncio.to_thread(
+        result = await asyncio.to_thread(
             monitor.store.evaluate_model,
             data_scope=req.data_scope,
             shadow=req.shadow,
             auto_promote=req.auto_promote,
         )
+        monitor.revision += 1
+        return result
 
     @app.post("/api/models/rollback")
     async def rollback_model(
         version: Annotated[str, Query(min_length=1, max_length=60)],
     ):
         try:
-            return await asyncio.to_thread(monitor.store.rollback_model, version)
+            result = await asyncio.to_thread(monitor.store.rollback_model, version)
+            monitor.revision += 1
+            return result
         except ValueError:
             return problem(404)
 
@@ -598,7 +635,9 @@ def create_app():
         version: Annotated[str, Query(min_length=1, max_length=60)],
     ):
         try:
-            return await asyncio.to_thread(monitor.store.activate_model, version)
+            result = await asyncio.to_thread(monitor.store.activate_model, version)
+            monitor.revision += 1
+            return result
         except ValueError:
             return problem(404)
 

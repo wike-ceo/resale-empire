@@ -744,13 +744,26 @@ class Store:
         watch=None,
         filters=None,
         rows_only=False,
+        *,
+        analysis_cache=None,
     ):
         with self.connection() as db:
             db.execute("BEGIN")
             cfg = self.settings(db)
             account = finance.balance(db)
-            items = self.live_items(db)
-            values = catalog.analyze(db, items, cfg)
+            if analysis_cache:
+                items, base = analysis_cache["catalog"]
+            else:
+                items = self.live_items(db)
+                base = catalog.analyze(db, items, cfg)
+                if analysis_cache is not None:
+                    analysis_cache["catalog"] = items, base
+            # Ranks, forecasts and details are added to each valuation per request.
+            values = (
+                {k: v.copy() for k, v in base.items()}
+                if analysis_cache is not None
+                else base
+            )
             generated = (
                 discovery.candidates(items, values, cfg, account["available"], db)
                 if watch or not rows_only
@@ -906,7 +919,9 @@ class Store:
                     datetime.now(UTC) - datetime.fromisoformat(c["stamp"])
                 ).total_seconds()
                 interval = (
-                    cfg.browse_interval if c["name"] in ("browse", "wallapop_live") else cfg.interval
+                    cfg.browse_interval
+                    if c["name"] in ("browse", "wallapop_live")
+                    else cfg.interval
                 )
                 c["inactive"] = gap > max(90, 3 * interval)
                 c["cooling"] = c["next_try"] > time.time()

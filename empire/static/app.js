@@ -500,7 +500,7 @@ el("config").addEventListener("submit", async (event) => {
     el("invalid").textContent = "No se pudo guardar. Comprueba los importes, pesos y estados.";
   }
 });
-const paging = { page: 1, alert_page: 1, catalog_page: 1, stock_page: 1 };
+const paging = { page: 1, size: 12, alert_page: 1, catalog_page: 1, stock_page: 1 };
 const kinds = {
   incident: "Incidencia",
   repair: "Reparación",
@@ -591,7 +591,7 @@ function pager(id, current, more, go) {
 }
 
 function offerPager(total) {
-  pager("pager", paging.page, paging.page * 24 < total, (n) => {
+  pager("pager", paging.page, paging.page * paging.size < total, (n) => {
     paging.page = n;
     refresh(true)
       .then(() => el("matches").scrollIntoView({ block: "center" }))
@@ -716,8 +716,8 @@ function renderBusiness(data) {
     (queue.cancelled || 0);
   offerPager(data.total);
   for (const [id, key, total, size] of [
-    ["stockPager", "stock_page", c.open + c.closed, 24],
-    ["catalogPager", "catalog_page", data.product_count, 24],
+    ["stockPager", "stock_page", c.open + c.closed, paging.size],
+    ["catalogPager", "catalog_page", data.product_count, paging.size],
     ["alertPager", "alert_page", data.alert_count, 50],
   ]) {
     pager(id, paging[key], paging[key] * size < total, (n) => {

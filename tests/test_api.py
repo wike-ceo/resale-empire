@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import httpx
 
+from empire import catalog
 from empire.web import create_app
 from security import authorized, listing_url
 from tests.test_engine import DEMO
@@ -94,6 +95,38 @@ class API(unittest.IsolatedAsyncioTestCase):
         js = await self.client.get("/app.js")
         self.assertNotIn("innerHTML", js.text)
         self.assertNotIn("localStorage", js.text)
+
+    async def test_dashboard_cache_scopes_queries_and_revisions(self):
+        self.client.headers.update(self.headers)
+        await self.client.post("/api/scan")
+        monitor = self.app.state.monitor
+        with (
+            patch.object(catalog, "analyze", wraps=catalog.analyze) as analyze,
+            patch.object(
+                monitor.store, "dashboard", wraps=monitor.store.dashboard
+            ) as build,
+        ):
+            url = "/api/dashboard"
+            first, second = await asyncio.gather(
+                self.client.get(url), self.client.get(url)
+            )
+            self.assertEqual(first.json()["rows"], second.json()["rows"])
+            self.assertEqual(build.call_count, 1)
+            self.assertEqual(build.call_args.args[1], 12)
+            partial = (
+                await self.client.get(url + "?rows_only=true&size=1&page=2")
+            ).json()
+            self.assertNotIn("summary", partial)
+            self.assertEqual(
+                partial["rows"][0]["item"], first.json()["rows"][1]["item"]
+            )
+            filtered = await self.client.get(url, params={"filters": '{"term":"LEGO"}'})
+            self.assertLess(filtered.json()["total"], first.json()["total"])
+            self.assertEqual(analyze.call_count, 1)
+            self.assertEqual(build.call_count, 3)
+            monitor.revision += 1
+            self.assertEqual((await self.client.get(url)).status_code, 200)
+            self.assertEqual(analyze.call_count, 2)
 
     async def test_authenticated_workflow(self):
         self.client.headers.update(self.headers)
