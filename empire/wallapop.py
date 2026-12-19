@@ -5,7 +5,7 @@ import hashlib
 import os
 import re
 from contextlib import suppress
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import DecimalException
 from pathlib import Path
 from time import monotonic, time
@@ -224,6 +224,13 @@ def photos(images):
 
 
 def timestamp(raw):
+    if isinstance(raw, dict):
+        raw = raw.get("seconds", raw.get("value"))
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        value = float(raw)
+        if value > 1e11:
+            value /= 1000
+        return datetime.fromtimestamp(value, UTC)
     if not isinstance(raw, str):
         raise ValueError("fecha")
     return datetime.fromisoformat(raw)
@@ -294,12 +301,15 @@ class Browse:
             raise Unavailable("formato de resultados desconocido", 300)
         low, high = window(job, cfg, cash)
         valid = rejected = 0
+        seen = {}
         items = {}
         for row in rows:
             try:
                 item = listing(row, job)
-            except (KeyError, TypeError, ValueError, DecimalException, OverflowError):
+            except (KeyError, TypeError, ValueError, DecimalException, OverflowError) as exc:
                 rejected += 1
+                name = type(exc).__name__ + ":" + str(exc)[:60]
+                seen[name] = seen.get(name, 0) + 1
                 continue
             valid += 1
             if low <= item.price <= high:
@@ -307,7 +317,8 @@ class Browse:
                 if old is None or old.updated < item.updated:
                     items[item.external_id] = item
         if rows and not valid:
-            raise Unavailable("ningún anuncio válido", 300)
+            raise Unavailable("ningún anuncio válido · " + ",".join(
+                f"{k}:{v}" for k, v in seen.items()), 300)
         meta = data.get("meta") if isinstance(data, dict) else None
         meta = meta if isinstance(meta, dict) else {}
         # Opaque next_page token; the provider no longer echoes start or total.
