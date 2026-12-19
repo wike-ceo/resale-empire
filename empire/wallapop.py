@@ -248,7 +248,8 @@ def taxonomy(row, job):
         str(x["id"]) for x in path
         if isinstance(x, dict) and str(x.get("id", "")).isdigit()
     ]
-    return (names[-1] if names else (job.category or "")), ids
+    label = " · ".join(names[-2:]) if names else (job.category or "")
+    return label[:80], ids
 
 
 def listing(row, job):
