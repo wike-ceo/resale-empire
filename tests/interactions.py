@@ -7,6 +7,8 @@ from statistics import median
 
 from playwright.sync_api import expect
 
+from empire import pagination
+from empire.domain import Search
 from tests.ui_lab import retained_view
 from tests.visual import goto, local_server, market, open_panel, seed
 
@@ -35,8 +37,23 @@ def exercise(browser, url, token, store):
     extra = categories.locator('optgroup[label="Otras categorías observadas"]')
     expect(extra).to_contain_text("Sin clasificar")
     expect(extra).to_contain_text("Audio")
-    categories.select_option("Sin clasificar")
+    categories.select_option("Coches")
     expect(page.locator("#cards")).to_contain_text("Sin coincidencias")
+    categories.select_option("Sin clasificar")
+    expect(page.locator(".offer")).to_have_count(1)
+    expect(page.locator(".offer")).to_contain_text("Piano digital")
+    for label in (
+        "Motor y accesorios",
+        "Recambios de coches y furgonetas · Accesorios",
+    ):
+        with page.expect_response(lambda r: "/api/dashboard?" in r.url):
+            categories.select_option(label)
+        expect(page.locator(".offer")).to_have_count(1)
+        expect(page.locator(".offer")).to_contain_text("Portátil 14 pulgadas")
+    expect(page.locator("#pageReport")).to_contain_text(
+        "2 anuncios únicos · Total desconocido"
+    )
+    expect(page.locator("#pageReport")).not_to_contain_text("≈0")
     categories.select_option("")
     expect(page.locator(".offer")).to_have_count(12)
     page.click("#showFilters")
@@ -205,6 +222,30 @@ if __name__ == "__main__":
     rows[0] = rows[0].model_copy(
         update={"image_url": "https://i.ebayimg.com/fixture.jpg"}
     )
+    rows[-2] = rows[-2].model_copy(update={"category": "Sin clasificar"})
+    rows[-1] = rows[-1].model_copy(
+        update={
+            "category": "Recambios de coches y furgonetas · Accesorios",
+            "category_ids": ["12800", "10167", "10328"],
+        }
+    )
     with local_server(rows, lambda s: seed(s, rows)) as (b, url, t, store):
+        with store.connection() as db:
+            pagination.record(
+                db,
+                Search(query="prueba", platform="wallapop"),
+                {
+                    "offset": 0,
+                    "step": 40,
+                    "limit": 2000,
+                    "total": 0,
+                    "signature": "fixture",
+                    "more": False,
+                    "partial": True,
+                    "ids": [r.external_id for r in rows[-2:]],
+                },
+                {},
+                set(),
+            )
         exercise(b, url, t, store)
         reconnect(b, url, t)
